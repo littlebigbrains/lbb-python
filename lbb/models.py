@@ -19553,9 +19553,12 @@ class SandboxEgress(BaseModel):
     """
     The network policy a sandbox was made with: its name and the rules as they
     were when the sandbox was created. A later change or removal of the policy
-    never changes this. Absent when the template names no policy. No backend
-    enforces a policy yet, so a create that would give a sandbox one answers 409
-    `sandbox_egress_not_available`.
+    never changes this. Absent when the template names no policy. A create that
+    would give a sandbox one needs a host that can enforce it. If the backend
+    cannot, it answers 409 `sandbox_egress_not_available`. That is the Docker
+    backend, a host that is not updated, or a host with egress off. If the proxy
+    of the host is down or full, it answers 503 `sandbox_capacity_unavailable`.
+    Both make nothing, and the 503 request works later.
     """
 
     hosts: Annotated[
