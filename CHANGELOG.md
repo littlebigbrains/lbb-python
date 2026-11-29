@@ -4,6 +4,8 @@ All notable changes to the `littlebigbrain` Python SDK are documented here.
 
 ## Unreleased
 
+## 0.37.0 (2026-11-29)
+
 - `client.evals.datasets.coco(id)` reads a `boxes` dataset in the COCO object
   detection format (`GET /v1/evals/datasets/coco`).
 - `client.evals.datasets.download(id, directory, only_done=False)` writes a
