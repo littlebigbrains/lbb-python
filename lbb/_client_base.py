@@ -5990,6 +5990,101 @@ class _EvalBoxExperimentsNamespace:
             params={"id": experiment_id, "arm": arm, "item": item},
         )
 
+    def estimate(
+        self, dataset: str, *, model: str, gpu: str, region: str
+    ) -> models.EvalBoxRunEstimate:
+        """What a run of ``model`` on ``dataset`` would take and cost
+        (``POST /v1/evals/experiments/boxes/estimate``): ``seconds`` (start-up
+        is billed), a ``quote`` that locks the price for 5 minutes (a run created
+        in that time with the same GPU and region is billed at it), and
+        ``max_eur``, the most a run with the default limits charges. It writes no
+        run and holds nothing. 403 ``run_data_not_allowed`` when the dataset was
+        not created ``public``, 403 ``run_plan_unavailable`` without the Pro plan,
+        409 ``run_gpu_unavailable`` when the region has no stock."""
+        return self._client._model_request(
+            models.EvalBoxRunEstimate,
+            "POST",
+            "/v1/evals/experiments/boxes/estimate",
+            body={"dataset": dataset, "model": model, "gpu": gpu, "region": region},
+        )
+
+    def add_run(
+        self,
+        experiment_id: str,
+        name: str,
+        *,
+        model: str,
+        gpu: str,
+        region: str,
+        max_eur: float | None = None,
+        max_minutes: int | None = None,
+        arm_model: str | None = None,
+        params: Mapping[str, str] | None = None,
+        idempotency_key: str | None = None,
+    ) -> models.EvalBoxExperiment:
+        """Add an arm that runs a model on a rented GPU
+        (``POST /v1/evals/experiments/boxes/arms`` with ``run``). The run uploads
+        its own predictions and the arm is scored when its ``status`` is
+        ``done``. ``model`` is a model of :meth:`~lbb.client._EvalsNamespace.run_models`,
+        ``gpu`` and ``region`` come from ``client.compute.gpus()``. ``max_eur``
+        (default 10, more than 0, two decimals) and ``max_minutes`` (default 120,
+        at most 720) limit it: the run holds what it can charge from the prepaid
+        balance and stops at either. The name of the arm uses letters, digits and
+        ``. _ : @ -``. One run at a time per environment. 402
+        ``balance_insufficient``, 403 ``run_plan_unavailable``, 403
+        ``run_data_not_allowed``, 409 ``run_in_progress``, 409
+        ``run_gpu_unavailable``. A call sent again answers the same arm."""
+        run: dict[str, Any] = {"model": model, "gpu": gpu, "region": region}
+        if max_eur is not None:
+            run["max_eur"] = max_eur
+        if max_minutes is not None:
+            run["max_minutes"] = max_minutes
+        body: dict[str, Any] = {"name": name, "run": run}
+        if arm_model is not None:
+            body["model"] = arm_model
+        if params is not None:
+            body["params"] = dict(params)
+        return self._client._model_request(
+            models.EvalBoxExperiment,
+            "POST",
+            "/v1/evals/experiments/boxes/arms",
+            params={"id": experiment_id},
+            body=body,
+            idempotency_key=idempotency_key
+            or self._client.idempotency_key("eval-box-experiments.add-run"),
+        )
+
+    def logs(
+        self, experiment_id: str, arm: str, *, cursor: str | None = None
+    ) -> models.EvalBoxArmLogs:
+        """The log of an arm that runs a model, oldest first
+        (``GET /v1/evals/experiments/boxes/arms/logs``): the lines the model
+        posted and the lines the service wrote. Pass ``next_cursor`` as ``cursor``
+        to read what came after; the last page has one too, so a follower asks
+        again."""
+        return self._client._model_request(
+            models.EvalBoxArmLogs,
+            "GET",
+            "/v1/evals/experiments/boxes/arms/logs",
+            params={"id": experiment_id, "arm": arm, "cursor": cursor},
+        )
+
+    def cancel_arm(
+        self, experiment_id: str, arm: str, *, idempotency_key: str | None = None
+    ) -> models.EvalBoxExperiment:
+        """Stop an arm that runs a model
+        (``POST /v1/evals/experiments/boxes/arms/cancel``). The GPU is released
+        at once and the run is charged for the time it held it (nothing when it
+        never started). A run that ended stays as it is."""
+        return self._client._model_request(
+            models.EvalBoxExperiment,
+            "POST",
+            "/v1/evals/experiments/boxes/arms/cancel",
+            params={"id": experiment_id, "arm": arm},
+            idempotency_key=idempotency_key
+            or self._client.idempotency_key("eval-box-experiments.cancel-arm"),
+        )
+
     def delete(
         self, experiment_id: str, *, idempotency_key: str | None = None
     ) -> models.EvalBoxExperimentDeleted:
@@ -6006,6 +6101,23 @@ class _EvalBoxExperimentsNamespace:
         )
 
 
+class _ComputeNamespace:
+    """Compute (``client.compute``): the GPUs a run can use."""
+
+    def __init__(self, client: _BaseLbbClient) -> None:
+        self._client = client
+
+    def gpus(self) -> models.ComputeGpuList:
+        """The GPU types a run can use (``GET /v1/compute/gpus``), in Europe: the
+        id to pass as ``gpu``, the memory, the price in EUR an hour with VAT, and
+        per region its id and the stock (``high``, ``medium``, ``low`` or
+        ``none``). The price follows the supplier's live price; an estimate
+        (``client.evals.experiments.boxes.estimate``) holds it for 5 minutes."""
+        return self._client._model_request(
+            models.ComputeGpuList, "GET", "/v1/compute/gpus"
+        )
+
+
 class _EvalsNamespace:
     """Managed evals: traces, labels (thumbs up or down), goldens, runs,
     datasets (:attr:`datasets`) and experiments (:attr:`experiments`)."""
@@ -6014,6 +6126,14 @@ class _EvalsNamespace:
         self._client = client
         self.datasets = _EvalDatasetsNamespace(client)
         self.experiments = _EvalExperimentsNamespace(client)
+
+    def run_models(self) -> models.EvalRunModelList:
+        """The models the operator lets people run on a GPU
+        (``GET /v1/evals/models``): ``id``, ``name``, ``task`` (``detect``), the GPU
+        memory it needs and the contract version it speaks."""
+        return self._client._model_request(
+            models.EvalRunModelList, "GET", "/v1/evals/models"
+        )
 
     def summary(self) -> Any:
         """Settings, golden counts, unlabeled traces, the latest run, and the score by commit."""

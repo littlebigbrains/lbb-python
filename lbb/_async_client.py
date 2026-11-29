@@ -54,6 +54,7 @@ from ._client_base import (
     _body_marks_terminal,
     _ChecksNamespace,
     _coco_download_plan,
+    _ComputeNamespace,
     _discard_download,
     _earlier_params,
     _EarlierList,
@@ -2061,6 +2062,62 @@ class _AsyncEvalBoxExperimentsNamespace(_EvalBoxExperimentsNamespace):
             await super().get(experiment_id, baseline=baseline),
         )
 
+    async def estimate(
+        self, dataset: str, *, model: str, gpu: str, region: str
+    ) -> models.EvalBoxRunEstimate:
+        return cast(
+            models.EvalBoxRunEstimate,
+            await super().estimate(dataset, model=model, gpu=gpu, region=region),
+        )
+
+    async def add_run(
+        self,
+        experiment_id: str,
+        name: str,
+        *,
+        model: str,
+        gpu: str,
+        region: str,
+        max_eur: float | None = None,
+        max_minutes: int | None = None,
+        arm_model: str | None = None,
+        params: Mapping[str, str] | None = None,
+        idempotency_key: str | None = None,
+    ) -> models.EvalBoxExperiment:
+        return cast(
+            models.EvalBoxExperiment,
+            await super().add_run(
+                experiment_id,
+                name,
+                model=model,
+                gpu=gpu,
+                region=region,
+                max_eur=max_eur,
+                max_minutes=max_minutes,
+                arm_model=arm_model,
+                params=params,
+                idempotency_key=idempotency_key,
+            ),
+        )
+
+    async def logs(
+        self, experiment_id: str, arm: str, *, cursor: str | None = None
+    ) -> models.EvalBoxArmLogs:
+        return cast(
+            models.EvalBoxArmLogs,
+            await super().logs(experiment_id, arm, cursor=cursor),
+        )
+
+    async def cancel_arm(
+        self, experiment_id: str, arm: str, *, idempotency_key: str | None = None
+    ) -> models.EvalBoxExperiment:
+        return cast(
+            models.EvalBoxExperiment,
+            await super().cancel_arm(
+                experiment_id, arm, idempotency_key=idempotency_key
+            ),
+        )
+
     async def list(
         self,
         *,
@@ -2296,6 +2353,16 @@ class _AsyncEvalsNamespace(_EvalsNamespace):
         self.datasets = _AsyncEvalDatasetsNamespace(client)
         self.experiments = _AsyncEvalExperimentsNamespace(client)
 
+    async def run_models(self) -> models.EvalRunModelList:
+        return cast(models.EvalRunModelList, await super().run_models())
+
+
+class _AsyncComputeNamespace(_ComputeNamespace):
+    __doc__ = _ComputeNamespace.__doc__
+
+    async def gpus(self) -> models.ComputeGpuList:
+        return cast(models.ComputeGpuList, await super().gpus())
+
 
 class _AsyncFileChunks:
     """A file's bytes in chunks for the async client, read off the event loop
@@ -2363,6 +2430,8 @@ class AsyncLbbClient(_AsyncStarterWorkflowMethods, _BaseLbbClient):
         self.query = _AsyncQueryNamespace(self)
         self.schema = _AsyncSchemaNamespace(self)
         self.evals = _AsyncEvalsNamespace(self)
+        # Compute: the GPUs a run of a model can use.
+        self.compute = _AsyncComputeNamespace(self)
         # Model checks: the call log, the judge's checks, and reviews. Each
         # method returns an awaitable here.
         self.checks = _ChecksNamespace(self)
