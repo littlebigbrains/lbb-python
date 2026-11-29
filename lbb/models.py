@@ -1017,6 +1017,30 @@ class CommitSeq(RootModel[int]):
     root: Annotated[int, Field(ge=0)]
 
 
+class ComputePrice(BaseModel):
+    """
+    The price of a GPU, with VAT.
+    """
+
+    eur_per_hour: Annotated[
+        float,
+        Field(
+            description="EUR an hour, VAT included. The live price of the GPU times the\nservice's markup, in euro, rounded to 4 decimals. It moves with the live\nprice; a quote (`POST …/boxes/estimate`) holds it for 5 minutes."
+        ),
+    ]
+
+
+class ComputeStock(Enum):
+    """
+    How much of a GPU type is in stock in a region.
+    """
+
+    high = 'high'
+    medium = 'medium'
+    low = 'low'
+    none = 'none'
+
+
 class ConceptMappingKind(Enum):
     equivalent_to = 'equivalent_to'
     close_to = 'close_to'
@@ -2128,6 +2152,52 @@ class EvalBoxArmInput(BaseModel):
     ] = None
 
 
+class EvalBoxArmLogLine(BaseModel):
+    """
+    One line of a run's log.
+    """
+
+    at: Annotated[str, Field(description='RFC 3339.')]
+    level: Annotated[str, Field(description='`info`, `warn` or `error`.')]
+    source: Annotated[
+        str,
+        Field(
+            description='`model` (the container posted it) or `lbb` (the service wrote it).'
+        ),
+    ]
+    text: str
+
+
+class EvalBoxArmReason(Enum):
+    """
+    Why a run failed.
+    """
+
+    no_capacity = 'no_capacity'
+    start_timeout = 'start_timeout'
+    oom = 'oom'
+    run_timeout = 'run_timeout'
+    max_cost = 'max_cost'
+    bad_output = 'bad_output'
+    supplier_error = 'supplier_error'
+    request = 'request'
+    balance = 'balance'
+
+
+class EvalBoxArmStatus(Enum):
+    """
+    Where an arm that runs a model is.
+    """
+
+    queued = 'queued'
+    starting = 'starting'
+    running = 'running'
+    uploading = 'uploading'
+    done = 'done'
+    failed = 'failed'
+    cancelled = 'cancelled'
+
+
 class EvalBoxBest(BaseModel):
     """
     The threshold of the sweep with the best F1, chosen on the scored items
@@ -2282,6 +2352,58 @@ class EvalBoxPredictionsFormat(Enum):
 
     coco_results = 'coco_results'
     jsonl = 'jsonl'
+
+
+class EvalBoxRunEstimateRequest(BaseModel):
+    """
+    `POST /v1/evals/experiments/boxes/estimate`: what a run on a dataset would
+    take and cost. It writes no run and reserves nothing.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    dataset: Annotated[
+        str, Field(description='A dataset of kind `boxes` that was created `public`.')
+    ]
+    gpu: Annotated[str, Field(description='A GPU of `GET /v1/compute/gpus`.')]
+    model: Annotated[str, Field(description='A model of `GET /v1/evals/models`.')]
+    region: Annotated[str, Field(description='A region of that GPU.')]
+
+
+class EvalBoxRunProgress(BaseModel):
+    """
+    How far a running model is.
+    """
+
+    done: Annotated[int, Field(ge=0)]
+    total: Annotated[int, Field(ge=0)]
+
+
+class EvalBoxRunRequest(BaseModel):
+    """
+    The run of an arm: a model on a GPU instead of uploaded predictions.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    gpu: Annotated[str, Field(description='A GPU of `GET /v1/compute/gpus`.')]
+    max_eur: Annotated[
+        float | None,
+        Field(
+            description='The most the run can charge, in EUR with VAT, more than 0 and at most\n1,000, two decimals. The same amount is reserved from the prepaid\nbalance, and the run stops when its cost reaches it. Default 10.'
+        ),
+    ] = None
+    max_minutes: Annotated[
+        int | None,
+        Field(
+            description='The longest the GPU is held, 1 to 720 minutes (12 hours). Default 120.',
+            ge=0,
+        ),
+    ] = None
+    model: Annotated[str, Field(description='A model of `GET /v1/evals/models`.')]
+    region: Annotated[str, Field(description='A region of that GPU.')]
 
 
 class EvalBoxSweepPoint(BaseModel):
@@ -2771,6 +2893,220 @@ class EvalQueryType(Enum):
     sparql = 'sparql'
     hybrid = 'hybrid'
     search = 'search'
+
+
+class Type(Enum):
+    log = 'log'
+
+
+class EvalRunEvent1(BaseModel):
+    """
+    A line of the model's log (at most 4,096 characters).
+    """
+
+    level: str | None = None
+    text: str
+    type: Type
+
+
+class Type1(Enum):
+    heartbeat = 'heartbeat'
+
+
+class EvalRunEvent2(BaseModel):
+    """
+    The container is alive.
+    """
+
+    type: Type1
+
+
+class Type2(Enum):
+    progress = 'progress'
+
+
+class EvalRunEvent3(BaseModel):
+    """
+    `done` of `total` images.
+    """
+
+    done: Annotated[int, Field(ge=0)]
+    total: Annotated[int, Field(ge=0)]
+    type: Type2
+
+
+class Type3(Enum):
+    state = 'state'
+
+
+class EvalRunEvent4(BaseModel):
+    """
+    The container's state: `running` (the model loaded, the images start)
+    or `uploading` (the predictions are ready).
+    """
+
+    state: EvalBoxArmStatus
+    type: Type3
+
+
+class Type4(Enum):
+    error = 'error'
+
+
+class EvalRunEvent5(BaseModel):
+    """
+    The run cannot go on: `reason` is `oom`, `bad_output` or `request`.
+    """
+
+    message: str | None = None
+    reason: EvalBoxArmReason
+    type: Type4
+
+
+class EvalRunEventsReceipt(BaseModel):
+    """
+    The answer to events: where the run is.
+    """
+
+    status: EvalBoxArmStatus
+    stop: Annotated[
+        bool,
+        Field(
+            description='The run must stop (it was cancelled, or its limits were reached): the\ncontainer exits.'
+        ),
+    ]
+
+
+class EvalRunEventsRequest(BaseModel):
+    """
+    `POST /v1/evals/runs/events`: up to 200 events.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    events: list[
+        EvalRunEvent1 | EvalRunEvent2 | EvalRunEvent3 | EvalRunEvent4 | EvalRunEvent5
+    ]
+
+
+class EvalRunInputEvents(BaseModel):
+    """
+    Where the container posts its events.
+    """
+
+    heartbeat_seconds: Annotated[
+        int,
+        Field(
+            description='The container posts at least this often, as a heartbeat.', ge=0
+        ),
+    ]
+    url: str
+
+
+class EvalRunInputImage(BaseModel):
+    """
+    An image of the input.
+    """
+
+    height: Annotated[int | None, Field(ge=0)] = None
+    id: Annotated[
+        int,
+        Field(
+            description="The image's place among the dataset's items, from 1: the `image_id` of\na COCO result.",
+            ge=0,
+        ),
+    ]
+    name: str
+    sha256: str
+    url: Annotated[
+        str, Field(description="Read the image's bytes from here with the run token.")
+    ]
+    width: Annotated[int | None, Field(ge=0)] = None
+
+
+class EvalRunInputLabel(BaseModel):
+    """
+    A label of the input: the id to use as `category_id`.
+    """
+
+    id: Annotated[int, Field(ge=0)]
+    name: str
+
+
+class EvalRunInputUpload(BaseModel):
+    """
+    Where the container sends its predictions.
+    """
+
+    content_type: str
+    format: Annotated[
+        str,
+        Field(
+            description='`coco_results`: a JSON array of `{image_id, category_id, bbox: [x, y,\nwidth, height], score}`.'
+        ),
+    ]
+    max_bytes: Annotated[
+        int, Field(description='The most bytes the upload holds.', ge=0)
+    ]
+    method: Annotated[str, Field(description='`POST`.')]
+    url: str
+
+
+class EvalRunModel(BaseModel):
+    """
+    A model the operator lets people run on a GPU.
+    """
+
+    contract: Annotated[
+        int,
+        Field(
+            description='The version of the input and output contract it speaks (1).',
+            ge=0,
+        ),
+    ]
+    id: Annotated[str, Field(description='The id to pass as `model`.')]
+    min_memory_gb: Annotated[
+        int, Field(description='The GPU memory it needs, in GB at least.', ge=0)
+    ]
+    name: str
+    task: Annotated[str, Field(description='`detect`: boxes on images.')]
+
+
+class EvalRunModelList(BaseModel):
+    """
+    `GET /v1/evals/models`: the models a run can use.
+    """
+
+    data: list[EvalRunModel]
+    object: Annotated[str, Field(description='`list`.')]
+
+
+class EvalRunQuote(BaseModel):
+    """
+    The price a run is billed at.
+    """
+
+    eur_per_hour: Annotated[float, Field(description='EUR an hour, VAT included.')]
+    locked_until: Annotated[
+        str,
+        Field(
+            description='RFC 3339: the quote holds this price until then. A run that starts\nby then is billed at it, and the run keeps it.'
+        ),
+    ]
+
+
+class EvalRunResultReceipt(BaseModel):
+    """
+    The answer to the upload of the predictions.
+    """
+
+    bytes: Annotated[int, Field(ge=0)]
+    rows: Annotated[
+        int, Field(description='Predictions that name an image of the run.', ge=0)
+    ]
+    sha256: str
+    status: EvalBoxArmStatus
 
 
 class EvalScorePoint(BaseModel):
@@ -10245,7 +10581,7 @@ class SourceSetupScope(BaseModel):
     tenant_id: str
 
 
-class Type(Enum):
+class Type5(Enum):
     null = 'null'
 
 
@@ -10255,10 +10591,10 @@ class SourceValue1(BaseModel):
     Missing columns are absent map entries; unchanged and NULL are distinct.
     """
 
-    type: Type
+    type: Type5
 
 
-class Type1(Enum):
+class Type6(Enum):
     unchanged = 'unchanged'
 
 
@@ -10268,10 +10604,10 @@ class SourceValue2(BaseModel):
     Missing columns are absent map entries; unchanged and NULL are distinct.
     """
 
-    type: Type1
+    type: Type6
 
 
-class Type2(Enum):
+class Type7(Enum):
     boolean = 'boolean'
 
 
@@ -10281,85 +10617,15 @@ class SourceValue3(BaseModel):
     Missing columns are absent map entries; unchanged and NULL are distinct.
     """
 
-    type: Type2
+    type: Type7
     value: bool
 
 
-class Type3(Enum):
+class Type8(Enum):
     integer = 'integer'
 
 
 class SourceValue4(BaseModel):
-    """
-    A source value never uses a JSON number for exact decimal/integer data.
-    Missing columns are absent map entries; unchanged and NULL are distinct.
-    """
-
-    type: Type3
-    value: str
-
-
-class Type4(Enum):
-    decimal = 'decimal'
-
-
-class SourceValue5(BaseModel):
-    """
-    A source value never uses a JSON number for exact decimal/integer data.
-    Missing columns are absent map entries; unchanged and NULL are distinct.
-    """
-
-    type: Type4
-    value: str
-
-
-class Type5(Enum):
-    float = 'float'
-
-
-class SourceValue6(BaseModel):
-    """
-    A source value never uses a JSON number for exact decimal/integer data.
-    Missing columns are absent map entries; unchanged and NULL are distinct.
-    """
-
-    type: Type5
-    value: str
-
-
-class Type6(Enum):
-    text = 'text'
-
-
-class SourceValue7(BaseModel):
-    """
-    A source value never uses a JSON number for exact decimal/integer data.
-    Missing columns are absent map entries; unchanged and NULL are distinct.
-    """
-
-    type: Type6
-    value: str
-
-
-class Type7(Enum):
-    uuid = 'uuid'
-
-
-class SourceValue8(BaseModel):
-    """
-    A source value never uses a JSON number for exact decimal/integer data.
-    Missing columns are absent map entries; unchanged and NULL are distinct.
-    """
-
-    type: Type7
-    value: str
-
-
-class Type8(Enum):
-    binary_hex = 'binary_hex'
-
-
-class SourceValue9(BaseModel):
     """
     A source value never uses a JSON number for exact decimal/integer data.
     Missing columns are absent map entries; unchanged and NULL are distinct.
@@ -10370,10 +10636,10 @@ class SourceValue9(BaseModel):
 
 
 class Type9(Enum):
-    date = 'date'
+    decimal = 'decimal'
 
 
-class SourceValue10(BaseModel):
+class SourceValue5(BaseModel):
     """
     A source value never uses a JSON number for exact decimal/integer data.
     Missing columns are absent map entries; unchanged and NULL are distinct.
@@ -10384,10 +10650,10 @@ class SourceValue10(BaseModel):
 
 
 class Type10(Enum):
-    time = 'time'
+    float = 'float'
 
 
-class SourceValue11(BaseModel):
+class SourceValue6(BaseModel):
     """
     A source value never uses a JSON number for exact decimal/integer data.
     Missing columns are absent map entries; unchanged and NULL are distinct.
@@ -10398,10 +10664,10 @@ class SourceValue11(BaseModel):
 
 
 class Type11(Enum):
-    timestamp = 'timestamp'
+    text = 'text'
 
 
-class SourceValue12(BaseModel):
+class SourceValue7(BaseModel):
     """
     A source value never uses a JSON number for exact decimal/integer data.
     Missing columns are absent map entries; unchanged and NULL are distinct.
@@ -10412,10 +10678,10 @@ class SourceValue12(BaseModel):
 
 
 class Type12(Enum):
-    timestamp_tz = 'timestamp_tz'
+    uuid = 'uuid'
 
 
-class SourceValue13(BaseModel):
+class SourceValue8(BaseModel):
     """
     A source value never uses a JSON number for exact decimal/integer data.
     Missing columns are absent map entries; unchanged and NULL are distinct.
@@ -10426,10 +10692,10 @@ class SourceValue13(BaseModel):
 
 
 class Type13(Enum):
-    json = 'json'
+    binary_hex = 'binary_hex'
 
 
-class SourceValue14(BaseModel):
+class SourceValue9(BaseModel):
     """
     A source value never uses a JSON number for exact decimal/integer data.
     Missing columns are absent map entries; unchanged and NULL are distinct.
@@ -10440,6 +10706,76 @@ class SourceValue14(BaseModel):
 
 
 class Type14(Enum):
+    date = 'date'
+
+
+class SourceValue10(BaseModel):
+    """
+    A source value never uses a JSON number for exact decimal/integer data.
+    Missing columns are absent map entries; unchanged and NULL are distinct.
+    """
+
+    type: Type14
+    value: str
+
+
+class Type15(Enum):
+    time = 'time'
+
+
+class SourceValue11(BaseModel):
+    """
+    A source value never uses a JSON number for exact decimal/integer data.
+    Missing columns are absent map entries; unchanged and NULL are distinct.
+    """
+
+    type: Type15
+    value: str
+
+
+class Type16(Enum):
+    timestamp = 'timestamp'
+
+
+class SourceValue12(BaseModel):
+    """
+    A source value never uses a JSON number for exact decimal/integer data.
+    Missing columns are absent map entries; unchanged and NULL are distinct.
+    """
+
+    type: Type16
+    value: str
+
+
+class Type17(Enum):
+    timestamp_tz = 'timestamp_tz'
+
+
+class SourceValue13(BaseModel):
+    """
+    A source value never uses a JSON number for exact decimal/integer data.
+    Missing columns are absent map entries; unchanged and NULL are distinct.
+    """
+
+    type: Type17
+    value: str
+
+
+class Type18(Enum):
+    json = 'json'
+
+
+class SourceValue14(BaseModel):
+    """
+    A source value never uses a JSON number for exact decimal/integer data.
+    Missing columns are absent map entries; unchanged and NULL are distinct.
+    """
+
+    type: Type18
+    value: str
+
+
+class Type19(Enum):
     array = 'array'
 
 
@@ -14696,6 +15032,17 @@ class CdcStatus(BaseModel):
     enabled: bool
 
 
+class ComputeRegion(BaseModel):
+    """
+    A region a GPU type is offered in.
+    """
+
+    available: Annotated[bool, Field(description='`stock` is not `none`.')]
+    id: str
+    name: str
+    stock: ComputeStock
+
+
 class ConformanceResult(BaseModel):
     focus_node: Annotated[
         str,
@@ -15384,44 +15731,34 @@ class EvalAskInput(BaseModel):
     ] = None
 
 
-class EvalBoxArm(BaseModel):
+class EvalBoxArmLogs(BaseModel):
     """
-    One arm: a model's predictions.
+    `GET /v1/evals/experiments/boxes/arms/logs`: the log of a run, oldest
+    first.
     """
 
-    added: Annotated[str, Field(description='When the arm was added, RFC 3339.')]
-    categories: Annotated[
-        dict[str, int] | None,
+    data: list[EvalBoxArmLogLine]
+    has_more: bool
+    next_cursor: Annotated[
+        str | None,
         Field(
-            description="What the file's labels meant when the arm was added: the file's label\ntoken (a `coco_results` `category_id`, a JSONL label name) to the stable\nid of the dataset's label. The report reads the arm through it, so a\nrename, a reorder or a removal of a label never changes what the arm\nmeans. An arm added before this field has none and is read with the\ndataset's current labels."
+            description='Pass as `cursor` to read the lines after these. It is also set on the\nlast page: a client that follows a run asks again with it.'
         ),
     ] = None
-    format: EvalBoxPredictionsFormat
-    model: Annotated[
-        str | None, Field(description='The model and its checkpoint, free text.')
-    ] = None
-    name: Annotated[str, Field(description="The arm's name, unique in the experiment.")]
-    params: Annotated[
-        dict[str, str] | None,
-        Field(description='The settings the predictions were made with, free text.'),
-    ] = None
-    predictions: Annotated[
-        str,
-        Field(
-            description="The SHA-256 of the graph's file that holds the predictions\n(`POST /v1/files`)."
-        ),
-    ]
+    object: Annotated[str, Field(description='`list`.')]
+    status: EvalBoxArmStatus
 
 
 class EvalBoxArmRequest(BaseModel):
     """
-    One arm of a request: a model's predictions.
+    One arm of a request: a model's predictions, or a run of a model on a
+    GPU.
     """
 
     model_config = ConfigDict(
         extra='forbid',
     )
-    format: EvalBoxPredictionsFormat
+    format: EvalBoxPredictionsFormat | None = None
     model: Annotated[
         str | None,
         Field(
@@ -15429,7 +15766,10 @@ class EvalBoxArmRequest(BaseModel):
         ),
     ] = None
     name: Annotated[
-        str, Field(description='1 to 100 characters, unique in the experiment.')
+        str,
+        Field(
+            description="1 to 100 characters, unique in the experiment. The name of a run arm\nuses letters, digits and `. _ : @ -` only: it is the reference of the\nrun's charge."
+        ),
     ]
     params: Annotated[
         dict[str, str] | None,
@@ -15438,11 +15778,12 @@ class EvalBoxArmRequest(BaseModel):
         ),
     ] = None
     predictions: Annotated[
-        str,
+        str | None,
         Field(
-            description='The SHA-256 of a file of the graph that holds the predictions\n(`POST /v1/files`): at most 64 MiB.'
+            description='The SHA-256 of a file of the graph that holds the predictions\n(`POST /v1/files`): at most 64 MiB. With `format`; not with `run`.'
         ),
-    ]
+    ] = None
+    run: EvalBoxRunRequest | None = None
 
 
 class EvalBoxDelta(BaseModel):
@@ -15515,6 +15856,71 @@ class EvalBoxPredictionList(BaseModel):
     file: Annotated[str, Field(description="The SHA-256 of the item's file.")]
     item: Annotated[str, Field(description="The item's name.")]
     object: Annotated[str, Field(description='`list`.')]
+
+
+class EvalBoxRun(BaseModel):
+    """
+    The run of an arm: what it was asked to do and what it cost.
+    """
+
+    charged_eur: Annotated[
+        float | None,
+        Field(
+            description='What the run charged, EUR with VAT, at most `reserved_eur`. Set when\nthe run ends.'
+        ),
+    ] = None
+    ended: Annotated[str | None, Field(description='When the run ended, RFC 3339.')] = (
+        None
+    )
+    gpu: str
+    gpu_seconds: Annotated[
+        int | None,
+        Field(
+            description='How long the GPU was held, in seconds, start-up included. Set when the\nrun ends.',
+            ge=0,
+        ),
+    ] = None
+    max_eur: Annotated[float, Field(description="The run's limits.")]
+    max_minutes: Annotated[int, Field(ge=0)]
+    model: str
+    progress: EvalBoxRunProgress | None = None
+    quote: Annotated[
+        EvalRunQuote,
+        Field(
+            description='The price the run is billed at, fixed when the run was created.'
+        ),
+    ]
+    region: str
+    reserved_eur: Annotated[
+        float,
+        Field(
+            description='What the run holds back from the prepaid balance, EUR with VAT.'
+        ),
+    ]
+    started: Annotated[
+        str | None, Field(description='When the GPU was asked for, RFC 3339.')
+    ] = None
+
+
+class EvalBoxRunEstimate(BaseModel):
+    """
+    The estimate of a run.
+    """
+
+    max_eur: Annotated[
+        float,
+        Field(
+            description='The most a run with the default limits charges, in EUR with VAT: what\nit reserves from the prepaid balance.'
+        ),
+    ]
+    quote: EvalRunQuote
+    seconds: Annotated[
+        int,
+        Field(
+            description='About how long the GPU is held, in seconds: the start-up and the\nimages. Start-up seconds are billed.',
+            ge=0,
+        ),
+    ]
 
 
 class EvalBoxScore(BaseModel):
@@ -15886,6 +16292,29 @@ class EvalRouteCheck(BaseModel):
     ]
     right: Annotated[bool, Field(description='`router == expected`.')]
     router: Annotated[QueryRoute, Field(description="The router's pick this time.")]
+
+
+class EvalRunInput(BaseModel):
+    """
+    `GET /v1/evals/runs/input`: what a container reads as `/run/input.json`.
+    The container authenticates with the run token (`LBB_RUN_TOKEN`), which
+    reads this dataset's images, posts events and uploads one file, and
+    expires 5 minutes after the run's deadline.
+    """
+
+    contract: Annotated[int, Field(description='1.', ge=0)]
+    deadline: Annotated[
+        str, Field(description='RFC 3339: the run is stopped at this time.')
+    ]
+    events: EvalRunInputEvents
+    images: list[EvalRunInputImage]
+    labels: list[EvalRunInputLabel]
+    params: Annotated[
+        dict[str, str] | None, Field(description="The arm's `params`.")
+    ] = None
+    run_id: str
+    task: Annotated[str, Field(description='`detect`.')]
+    upload: EvalRunInputUpload
 
 
 class EvalShown(BaseModel):
@@ -22809,6 +23238,32 @@ class CdcSourceDiscoveryStatus(BaseModel):
     scope: SourceSetupScope
 
 
+class ComputeGpu(BaseModel):
+    """
+    One GPU type.
+    """
+
+    available: Annotated[bool, Field(description='A region has stock.')]
+    id: Annotated[str, Field(description='The id to pass as `gpu`.')]
+    memory_gb: Annotated[int, Field(description='The memory of one GPU, in GB.', ge=0)]
+    name: str
+    price: ComputePrice
+    regions: Annotated[
+        list[ComputeRegion],
+        Field(description='The regions it is offered in. Europe only.'),
+    ]
+
+
+class ComputeGpuList(BaseModel):
+    """
+    `GET /v1/compute/gpus`: the GPU types a run can use, with the live price
+    and the stock of each region.
+    """
+
+    data: list[ComputeGpu]
+    object: Annotated[str, Field(description='`list`.')]
+
+
 class ConformanceReport(BaseModel):
     """
     Closed-world validation report for a commit. Mirrors the shape of a SHACL
@@ -23110,6 +23565,38 @@ class ErasureCreateResponse(RootModel[Erasure | ErasurePreview]):
             description='The answer to `POST /v1/erasures`: the erasure, or its preview for a dry\nrun.'
         ),
     ]
+
+
+class EvalBoxArm(BaseModel):
+    """
+    One arm: a model's predictions.
+    """
+
+    added: Annotated[str, Field(description='When the arm was added, RFC 3339.')]
+    categories: Annotated[
+        dict[str, int] | None,
+        Field(
+            description="What the file's labels meant when the arm was added: the file's label\ntoken (a `coco_results` `category_id`, a JSONL label name) to the stable\nid of the dataset's label. The report reads the arm through it, so a\nrename, a reorder or a removal of a label never changes what the arm\nmeans. An arm added before this field has none and is read with the\ndataset's current labels."
+        ),
+    ] = None
+    format: EvalBoxPredictionsFormat
+    model: Annotated[
+        str | None, Field(description='The model and its checkpoint, free text.')
+    ] = None
+    name: Annotated[str, Field(description="The arm's name, unique in the experiment.")]
+    params: Annotated[
+        dict[str, str] | None,
+        Field(description='The settings the predictions were made with, free text.'),
+    ] = None
+    predictions: Annotated[
+        str | None,
+        Field(
+            description="The SHA-256 of the graph's file that holds the predictions\n(`POST /v1/files`). An arm that runs a model has none until its run is\n`done`: the run uploads the file."
+        ),
+    ] = None
+    reason: EvalBoxArmReason | None = None
+    run: EvalBoxRun | None = None
+    status: EvalBoxArmStatus | None = None
 
 
 class EvalBoxArmReport(BaseModel):
@@ -27161,6 +27648,12 @@ class EvalDataset(BaseModel):
         ),
     ] = None
     object: Annotated[str, Field(description='`eval_dataset`.')]
+    public: Annotated[
+        bool | None,
+        Field(
+            description='`boxes`: the images are public or test data, so an arm of a box\nexperiment may run a model on them on a rented GPU. Set when the\ndataset is created (`public: true`) and never changes. Absent reads as\n`false`.'
+        ),
+    ] = None
     storage: EvalDatasetStorage | None = None
 
 
@@ -27181,6 +27674,12 @@ class EvalDatasetCreateRequest(BaseModel):
     items: list[EvalDatasetItem] | None = None
     kind: EvalDatasetKind
     name: str
+    public: Annotated[
+        bool | None,
+        Field(
+            description='`boxes` only: the images are public or test data, so a box experiment\nmay run a model on them on a rented GPU (`run` arms). A dataset that\nis not public never runs a model on a GPU. It cannot be changed\nlater. Default `false`.'
+        ),
+    ] = None
     source: EvalDatasetSource | None = None
 
 
@@ -28698,7 +29197,7 @@ class SourceValue15(BaseModel):
     Missing columns are absent map entries; unchanged and NULL are distinct.
     """
 
-    type: Type14
+    type: Type19
     value: list[
         SourceValue1
         | SourceValue2

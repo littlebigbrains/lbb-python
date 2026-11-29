@@ -44,6 +44,7 @@ from ._client_base import (
     _ChecksNamespace,
     _claim_options,
     _coco_download_plan,
+    _ComputeNamespace,
     _earlier_params,
     _EarlierList,
     _EmbeddingsNamespace,
@@ -1007,6 +1008,7 @@ class LbbClient(_BaseLbbClient):
     query: _SyncQueryNamespace
     schema: _SchemaNamespace
     evals: _SyncEvalsNamespace
+    compute: _ComputeNamespace
     checks: _ChecksNamespace
     embeddings: _EmbeddingsNamespace
     integrations: IntegrationsNamespace
@@ -1047,6 +1049,8 @@ class LbbClient(_BaseLbbClient):
         self.query = _SyncQueryNamespace(self)
         self.schema = _SchemaNamespace(self)
         self.evals = _SyncEvalsNamespace(self)
+        # Compute: the GPUs a run of a model can use.
+        self.compute = _ComputeNamespace(self)
         # Model checks: the call log, the judge's checks, and reviews.
         self.checks = _ChecksNamespace(self)
         self.instructions = _InstructionsNamespace(self)

@@ -322,5 +322,191 @@ class VerdictTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("fix", json.loads(seen[0].content))
 
 
+RUN_ARM = {
+    "name": "rf-1",
+    "format": "coco_results",
+    "added": "2026-11-29T10:00:00.000000Z",
+    "status": "starting",
+    "run": {
+        "model": "detector-a",
+        "gpu": "fake-gpu-24",
+        "region": "EU-RO-1",
+        "quote": {"eur_per_hour": 0.7134, "locked_until": "2026-11-29T10:05:00.000000Z"},
+        "max_eur": 10.0,
+        "max_minutes": 120,
+        "reserved_eur": 1.43,
+    },
+}
+GPUS = {
+    "object": "list",
+    "data": [
+        {
+            "id": "fake-gpu-24",
+            "name": "Fake 24 GB",
+            "memory_gb": 24,
+            "price": {"eur_per_hour": 0.7134},
+            "available": True,
+            "regions": [{"id": "EU-RO-1", "name": "Romania", "available": True, "stock": "high"}],
+        }
+    ],
+}
+RUN_MODELS = {
+    "object": "list",
+    "data": [
+        {"id": "detector-a", "name": "Detector A", "task": "detect", "min_memory_gb": 16, "contract": 1}
+    ],
+}
+ESTIMATE = {
+    "seconds": 98,
+    "quote": {"eur_per_hour": 0.7134, "locked_until": "2026-11-29T10:05:00.000000Z"},
+    "max_eur": 1.43,
+}
+LOGS = {
+    "object": "list",
+    "data": [
+        {
+            "at": "2026-11-29T10:00:01.000000Z",
+            "level": "info",
+            "source": "lbb",
+            "text": "the model is running",
+        }
+    ],
+    "has_more": False,
+    "next_cursor": "c1.0",
+    "status": "running",
+}
+
+
+def with_run_arm() -> dict[str, Any]:
+    body = experiment()
+    body["arms"] = [*body["arms"], RUN_ARM]
+    return body
+
+
+class EvalBoxRunTests(unittest.TestCase):
+    def test_each_operation_maps_to_its_route_with_typed_answers(self) -> None:
+        seen: list[httpx.Request] = []
+        responses: list[dict[str, Any]] = [
+            {"json": GPUS},
+            {"json": RUN_MODELS},
+            {"json": ESTIMATE},
+            {"json": with_run_arm()},
+            {"json": LOGS},
+            {"json": with_run_arm()},
+        ]
+        with LbbClient("http://h", graph="drawings", transport=capturing_transport(seen, responses)) as client:
+            gpus = client.compute.gpus()
+            run_models = client.evals.run_models()
+            boxes = client.evals.experiments.boxes
+            estimate = boxes.estimate(DATASET_ID, model="detector-a", gpu="fake-gpu-24", region="EU-RO-1")
+            added = boxes.add_run(
+                EXPERIMENT_ID,
+                "rf-1",
+                model="detector-a",
+                gpu="fake-gpu-24",
+                region="EU-RO-1",
+                max_minutes=60,
+            )
+            logs = boxes.logs(EXPERIMENT_ID, "rf-1", cursor="c0.0")
+            cancelled = boxes.cancel_arm(EXPERIMENT_ID, "rf-1")
+        self.assertIsInstance(gpus, models.ComputeGpuList)
+        self.assertEqual(gpus.data[0].regions[0].stock, models.ComputeStock.high)
+        self.assertIsInstance(run_models, models.EvalRunModelList)
+        self.assertEqual(run_models.data[0].contract, 1)
+        self.assertIsInstance(estimate, models.EvalBoxRunEstimate)
+        self.assertEqual(estimate.max_eur, 1.43)
+        self.assertEqual(added.arms[1].status, models.EvalBoxArmStatus.starting)
+        assert added.arms[1].run is not None
+        self.assertEqual(added.arms[1].run.reserved_eur, 1.43)
+        self.assertIsNone(added.arms[1].predictions)
+        self.assertIsInstance(logs, models.EvalBoxArmLogs)
+        self.assertEqual(logs.next_cursor, "c1.0")
+        self.assertEqual(cancelled.arms[1].name, "rf-1")
+        self.assertEqual(
+            [(r.method, r.url.path) for r in seen],
+            [
+                ("GET", "/v1/compute/gpus"),
+                ("GET", "/v1/evals/models"),
+                ("POST", "/v1/evals/experiments/boxes/estimate"),
+                ("POST", "/v1/evals/experiments/boxes/arms"),
+                ("GET", "/v1/evals/experiments/boxes/arms/logs"),
+                ("POST", "/v1/evals/experiments/boxes/arms/cancel"),
+            ],
+        )
+        self.assertEqual(
+            json.loads(seen[2].content),
+            {"dataset": DATASET_ID, "model": "detector-a", "gpu": "fake-gpu-24", "region": "EU-RO-1"},
+        )
+        self.assertEqual(dict(seen[3].url.params)["id"], EXPERIMENT_ID)
+        self.assertEqual(
+            json.loads(seen[3].content),
+            {
+                "name": "rf-1",
+                "run": {"model": "detector-a", "gpu": "fake-gpu-24", "region": "EU-RO-1", "max_minutes": 60},
+            },
+        )
+        self.assertTrue(
+            seen[3].headers["idempotency-key"].startswith("eval-box-experiments.add-run:")
+        )
+        self.assertEqual(dict(seen[4].url.params)["arm"], "rf-1")
+        self.assertEqual(dict(seen[4].url.params)["cursor"], "c0.0")
+        self.assertNotIn("idempotency-key", seen[4].headers)
+        self.assertTrue(
+            seen[5].headers["idempotency-key"].startswith("eval-box-experiments.cancel-arm:")
+        )
+        self.assertNotIn("idempotency-key", seen[2].headers)
+
+    def test_a_refusal_carries_its_code_and_details(self) -> None:
+        seen: list[httpx.Request] = []
+        body = {
+            "error": {
+                "type": "quota_error",
+                "code": "balance_insufficient",
+                "message": "the prepaid balance does not cover this run",
+                "param": None,
+                "details": {"balance_eur": 1.0, "max_eur": 1.43, "short_eur": 0.43},
+            }
+        }
+        with LbbClient("http://h", transport=capturing_transport(seen, {"status": 402, "json": body})) as client:
+            with self.assertRaises(LbbError) as raised:
+                client.evals.experiments.boxes.add_run(
+                    EXPERIMENT_ID, "rf-1", model="detector-a", gpu="fake-gpu-24", region="EU-RO-1"
+                )
+        self.assertEqual(raised.exception.code, "balance_insufficient")
+        self.assertEqual(raised.exception.status_code, 402)
+        self.assertEqual(
+            raised.exception.details, {"balance_eur": 1.0, "max_eur": 1.43, "short_eur": 0.43}
+        )
+
+
+class AsyncEvalBoxRunTests(unittest.IsolatedAsyncioTestCase):
+    async def test_the_async_namespace_awaits_each_run_method(self) -> None:
+        seen: list[httpx.Request] = []
+        responses: list[dict[str, Any]] = [
+            {"json": GPUS},
+            {"json": RUN_MODELS},
+            {"json": ESTIMATE},
+            {"json": with_run_arm()},
+            {"json": LOGS},
+            {"json": with_run_arm()},
+        ]
+        async with AsyncLbbClient("http://h", transport=capturing_transport(seen, responses)) as client:
+            gpus = await client.compute.gpus()
+            run_models = await client.evals.run_models()
+            boxes = client.evals.experiments.boxes
+            estimate = await boxes.estimate(DATASET_ID, model="detector-a", gpu="fake-gpu-24", region="EU-RO-1")
+            added = await boxes.add_run(
+                EXPERIMENT_ID, "rf-1", model="detector-a", gpu="fake-gpu-24", region="EU-RO-1"
+            )
+            logs = await boxes.logs(EXPERIMENT_ID, "rf-1")
+            cancelled = await boxes.cancel_arm(EXPERIMENT_ID, "rf-1")
+        self.assertEqual(gpus.data[0].id, "fake-gpu-24")
+        self.assertEqual(run_models.data[0].id, "detector-a")
+        self.assertEqual(estimate.seconds, 98)
+        self.assertEqual(added.arms[1].name, "rf-1")
+        self.assertEqual(logs.status, models.EvalBoxArmStatus.running)
+        self.assertEqual(cancelled.id, EXPERIMENT_ID)
+
+
 if __name__ == "__main__":
     unittest.main()
