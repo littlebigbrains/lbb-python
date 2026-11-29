@@ -4,6 +4,8 @@ All notable changes to the `littlebigbrain` Python SDK are documented here.
 
 ## Unreleased
 
+## 0.38.0 (2026-11-29)
+
 
 - `client.evals.datasets.set_labels(id, labels, rename=)` sets a `boxes` dataset's
   labels: the full new ordered list, and `rename` (old to new). A label has an id that
