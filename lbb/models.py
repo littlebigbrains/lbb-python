@@ -2080,13 +2080,271 @@ class EvalBox(BaseModel):
     """
 
     box: list[float]
+    by: Annotated[
+        str | None,
+        Field(
+            description='Who saved the box (`account:<id>`, `key:<id>`). The server sets it on\na write; a value in a request is ignored.'
+        ),
+    ] = None
     label: Annotated[str, Field(description="One of the dataset's `install.labels`.")]
+    source: Annotated[
+        str | None,
+        Field(
+            description="Where the box came from: `person` (the default), or `arm:<experiment\nid>/<arm name>` for a box accepted from a model's prediction. A\n`graph` dataset keeps it with the box."
+        ),
+    ] = None
     uncertain: Annotated[
         bool | None,
         Field(
             description='The person who drew it was not sure. A scorer may leave it out.'
         ),
     ] = None
+
+
+class EvalBoxArmInput(BaseModel):
+    """
+    How many predicted boxes the scorer read for an arm.
+    """
+
+    boxes: Annotated[int, Field(description='Boxes read for the scored images.', ge=0)]
+    ignored: Annotated[
+        int,
+        Field(
+            description='Boxes left out: a label the dataset does not have, a box with no\narea or a coordinate that is not a number, a box beyond the 5,000 most\nconfident of its image, and the boxes of images that are not scored.',
+            ge=0,
+        ),
+    ]
+    images: Annotated[
+        int, Field(description='Scored images the file has at least one row for.', ge=0)
+    ]
+    rows: Annotated[
+        int, Field(description='Rows of the file that name an item (an image).', ge=0)
+    ]
+    unknown_labels: Annotated[
+        list[str] | None,
+        Field(
+            description='Predicted labels the dataset does not have, at most 20, sorted.'
+        ),
+    ] = None
+
+
+class EvalBoxBest(BaseModel):
+    """
+    The threshold of the sweep with the best F1, chosen on the scored items
+    themselves: the F1 is optimistic, and a threshold to use elsewhere
+    should be chosen on other items.
+    """
+
+    chosen_on_this_set: Annotated[
+        bool,
+        Field(
+            description='Always `true`: the threshold was chosen on the items it is\nreported for.'
+        ),
+    ]
+    confidence: float
+    f1: float
+    fn: Annotated[int, Field(ge=0)]
+    fp: Annotated[int, Field(ge=0)]
+    precision: float
+    recall: float
+    tp: Annotated[int, Field(ge=0)]
+
+
+class EvalBoxExperimentDeleted(BaseModel):
+    """
+    `DELETE /v1/evals/experiments/boxes?id=`: the experiment was deleted.
+    Its predictions files stay in the graph's files.
+    """
+
+    deleted: Annotated[bool, Field(description='Always `true`.')]
+    id: str
+    object: Annotated[str, Field(description='`eval_experiment`.')]
+
+
+class EvalBoxFalsePositives(BaseModel):
+    """
+    False positives of an arm, by cause (a reduced form of the TIDE
+    taxonomy). Their sum is `fp`, less the predictions an ignore region
+    dropped.
+    """
+
+    background: Annotated[int, Field(description='None of the above.', ge=0)]
+    class_: Annotated[
+        int,
+        Field(
+            alias='class', description='It matches a reference of another label.', ge=0
+        ),
+    ]
+    duplicate: Annotated[
+        int,
+        Field(
+            description='The prediction overlaps a reference that another prediction matched.',
+            ge=0,
+        ),
+    ]
+    localisation: Annotated[
+        int,
+        Field(
+            description='It overlaps a reference of its label (IoU 0.1 or more) but does not\nmatch it.',
+            ge=0,
+        ),
+    ]
+
+
+class EvalBoxLabelChange(Enum):
+    """
+    What a verdict write did to the item's labels.
+    """
+
+    added = 'added'
+    moved = 'moved'
+    relabelled = 'relabelled'
+
+
+class EvalBoxMatching(BaseModel):
+    """
+    The matching rule a box experiment scores with.
+    """
+
+    centre_scale: Annotated[
+        float,
+        Field(
+            description="A prediction also matches a reference whose box, scaled by this\nfactor, holds the prediction's centre. 0 turns the rule off. Default\n1.5."
+        ),
+    ]
+    confidence: Annotated[
+        float,
+        Field(
+            description='Predictions below this confidence are not counted. Default 0.5.'
+        ),
+    ]
+    iou: Annotated[
+        float,
+        Field(
+            description='A prediction and a reference match at this IoU or more. Default 0.3.'
+        ),
+    ]
+
+
+class EvalBoxMatchingRequest(BaseModel):
+    """
+    The matching rule of a request: each field that is absent keeps its
+    default.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    centre_scale: Annotated[
+        float | None,
+        Field(description='0 to 10; 0 turns the centre rule off. Default 1.5.'),
+    ] = None
+    confidence: Annotated[float | None, Field(description='0 to 1. Default 0.5.')] = (
+        None
+    )
+    iou: Annotated[
+        float | None, Field(description='More than 0, at most 1. Default 0.3.')
+    ] = None
+
+
+class EvalBoxMisses(BaseModel):
+    """
+    Missed references of an arm, by cause.
+    """
+
+    class_: Annotated[
+        int,
+        Field(
+            alias='class', description='A prediction of another label covers it.', ge=0
+        ),
+    ]
+    localisation: Annotated[
+        int,
+        Field(
+            description='A prediction of its label overlaps the reference (IoU 0.1 or more)\nbut does not match it.',
+            ge=0,
+        ),
+    ]
+    low_confidence: Annotated[
+        int,
+        Field(
+            description='A prediction of its label below the confidence threshold covers it.',
+            ge=0,
+        ),
+    ]
+    missed: Annotated[int, Field(description='None of the above.', ge=0)]
+
+
+class EvalBoxPredictionsFormat(Enum):
+    """
+    The format of a predictions file.
+    """
+
+    coco_results = 'coco_results'
+    jsonl = 'jsonl'
+
+
+class EvalBoxSweepPoint(BaseModel):
+    """
+    The precision, recall and F1 at one confidence threshold of the sweep.
+    """
+
+    confidence: float
+    f1: float
+    fn: Annotated[int, Field(ge=0)]
+    fp: Annotated[int, Field(ge=0)]
+    precision: float
+    recall: float
+    tp: Annotated[int, Field(ge=0)]
+
+
+class EvalBoxVerdictFix(Enum):
+    """
+    What a `right` verdict does to the label box the prediction overlaps best.
+    Each happens in the commit of the verdict, with `source:
+    arm:<experiment id>/<arm>`.
+    """
+
+    none = 'none'
+    box = 'box'
+    label = 'label'
+
+
+class EvalBoxVerdictKind(Enum):
+    """
+    What a person says of one prediction of an arm.
+    """
+
+    right = 'right'
+    wrong = 'wrong'
+
+
+class EvalBoxVerdictRequest(BaseModel):
+    """
+    `POST /v1/evals/experiments/boxes/verdicts?id=`: a person's verdict on one
+    prediction of an arm. A later verdict on the same prediction replaces the
+    earlier; there is no delete.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    arm: Annotated[str, Field(description="The arm's name.")]
+    fix: EvalBoxVerdictFix | None = None
+    item: Annotated[
+        str,
+        Field(
+            description='The item: its name in the dataset, or the SHA-256 of its file (64\nlowercase hex characters).'
+        ),
+    ]
+    n: Annotated[
+        int,
+        Field(
+            description="The prediction's place among the arm's predictions for that image, in\nfile order, counted from 0, after the predictions the scorer drops (a\nlabel the dataset does not have, a box with no area, the boxes past the\n5,000 most confident of an image). `GET …/boxes/predictions` lists them\nwith their `n`.",
+            ge=0,
+        ),
+    ]
+    verdict: EvalBoxVerdictKind
 
 
 class EvalCocoAnnotation(BaseModel):
@@ -2109,7 +2367,8 @@ class EvalCocoAnnotation(BaseModel):
 
 class EvalCocoCategory(BaseModel):
     """
-    One label: its id is its place in `install.labels`, from 1.
+    One label: its id is the label's stable id (`install.label_ids`; the place
+    in `install.labels`, from 1, for a dataset that was never edited).
     """
 
     id: Annotated[int, Field(ge=0)]
@@ -2148,6 +2407,12 @@ class EvalDatasetInstall(BaseModel):
     """
 
     context: str | None = None
+    label_ids: Annotated[
+        list[int] | None,
+        Field(
+            description="A `boxes` dataset's answer: the stable id of each label of `labels`, in\nthe same order. An id is given when the label is made (the position, for\nthe labels a dataset starts with), never changes and is never used\nagain: a rename or a reorder keeps it. The ids of the COCO export are\nthese. A request does not send them (a create ignores them); a dataset not yet in the graph has\nnone, and its labels have the ids 1, 2, … by position."
+        ),
+    ] = None
     labels: Annotated[
         list[str] | None,
         Field(
@@ -2165,6 +2430,29 @@ class EvalDatasetKind(Enum):
 
     values = 'values'
     boxes = 'boxes'
+
+
+class EvalDatasetLabelsRequest(BaseModel):
+    """
+    `POST /v1/evals/datasets/labels?id=`: set the labels of a `boxes` dataset.
+    `labels` is the full new ordered list (the order is what the number keys
+    pick: 1 to 64 distinct labels of 1 to 64 characters, no space at either
+    end). `rename` maps an old label to its new name. A label has an id that
+    does not change (`install.label_ids`), so a rename, a reorder or a new label
+    is one graph commit that rewrites no box. Each new name is in `labels` and no
+    label of the dataset has it yet, no two old labels share a new name, and each
+    old name is a label of the dataset and is not in `labels`. A label of the
+    dataset that is in neither is removed, which needs that no box, ignore region
+    and item use it (409 `eval_dataset_label_in_use`).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    labels: list[str]
+    rename: Annotated[
+        dict[str, str] | None, Field(description='Old label to new name.')
+    ] = None
 
 
 class EvalDatasetRecord(BaseModel):
@@ -2186,6 +2474,15 @@ class EvalDatasetSourceKind(Enum):
     test = 'test'
     review = 'review'
     answer_key = 'answer_key'
+
+
+class EvalDatasetStorage(Enum):
+    """
+    Where a dataset keeps its items.
+    """
+
+    object = 'object'
+    graph = 'graph'
 
 
 class EvalExperimentApplied(BaseModel):
@@ -2722,6 +3019,35 @@ class FileCounts(BaseModel):
     files: Annotated[
         int, Field(description='The files: the `Document` entities.', ge=0)
     ]
+
+
+class FileDatasetEntry(BaseModel):
+    """
+    A file's place in a `boxes` dataset of the graph: the item that names the
+    file, where labelling stands, and how many boxes and ignore regions it
+    has.
+    """
+
+    boxes: Annotated[
+        int,
+        Field(description='Boxes the item holds, without its ignore regions.', ge=0),
+    ]
+    dataset: Annotated[str, Field(description='The dataset (`ds_…`).')]
+    ignore: Annotated[int, Field(ge=0)]
+    item: Annotated[str, Field(description="The item's name in the dataset.")]
+    name: Annotated[str, Field(description="The dataset's name.")]
+    sha256: Annotated[str, Field(description="The file's SHA-256.")]
+    status: EvalItemStatus
+
+
+class FileDatasetList(BaseModel):
+    """
+    `GET /v1/files/datasets?sha256=`: the datasets a file is in, newest
+    dataset first, at most [`FILE_DATASETS_MAX`].
+    """
+
+    data: list[FileDatasetEntry]
+    object: Annotated[str, Field(description='`list`.')]
 
 
 class FileDeleteResponse(BaseModel):
@@ -15058,6 +15384,248 @@ class EvalAskInput(BaseModel):
     ] = None
 
 
+class EvalBoxArm(BaseModel):
+    """
+    One arm: a model's predictions.
+    """
+
+    added: Annotated[str, Field(description='When the arm was added, RFC 3339.')]
+    categories: Annotated[
+        dict[str, int] | None,
+        Field(
+            description="What the file's labels meant when the arm was added: the file's label\ntoken (a `coco_results` `category_id`, a JSONL label name) to the stable\nid of the dataset's label. The report reads the arm through it, so a\nrename, a reorder or a removal of a label never changes what the arm\nmeans. An arm added before this field has none and is read with the\ndataset's current labels."
+        ),
+    ] = None
+    format: EvalBoxPredictionsFormat
+    model: Annotated[
+        str | None, Field(description='The model and its checkpoint, free text.')
+    ] = None
+    name: Annotated[str, Field(description="The arm's name, unique in the experiment.")]
+    params: Annotated[
+        dict[str, str] | None,
+        Field(description='The settings the predictions were made with, free text.'),
+    ] = None
+    predictions: Annotated[
+        str,
+        Field(
+            description="The SHA-256 of the graph's file that holds the predictions\n(`POST /v1/files`)."
+        ),
+    ]
+
+
+class EvalBoxArmRequest(BaseModel):
+    """
+    One arm of a request: a model's predictions.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    format: EvalBoxPredictionsFormat
+    model: Annotated[
+        str | None,
+        Field(
+            description='The model and its checkpoint, free text, at most 200 characters.'
+        ),
+    ] = None
+    name: Annotated[
+        str, Field(description='1 to 100 characters, unique in the experiment.')
+    ]
+    params: Annotated[
+        dict[str, str] | None,
+        Field(
+            description='The settings the predictions were made with: at most 50 entries, a\nkey of at most 100 characters and a value of at most 500.'
+        ),
+    ] = None
+    predictions: Annotated[
+        str,
+        Field(
+            description='The SHA-256 of a file of the graph that holds the predictions\n(`POST /v1/files`): at most 64 MiB.'
+        ),
+    ]
+
+
+class EvalBoxDelta(BaseModel):
+    """
+    An arm's F1 minus the baseline arm's, over the scored images, with the
+    95% interval of a paired bootstrap that resamples the images
+    ([`EVAL_BOX_BOOTSTRAP_DRAWS`] draws, the fixed seed
+    [`EVAL_BOX_BOOTSTRAP_SEED`]).
+    """
+
+    ci_high: float
+    ci_low: float
+    f1: float
+    outcome: Annotated[
+        ModelTrialOutcome,
+        Field(
+            description='`too_few` under 10 images, else `better` (the interval is above 0),\n`worse` (below 0) or `same`.'
+        ),
+    ]
+
+
+class EvalBoxExperimentCreateRequest(BaseModel):
+    """
+    `POST /v1/evals/experiments/boxes`: a box experiment on a `boxes`
+    dataset, with its first arms.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    arms: Annotated[list[EvalBoxArmRequest], Field(description='One to 20 arms.')]
+    dataset: Annotated[str, Field(description='A dataset of kind `boxes` (`ds_…`).')]
+    matching: EvalBoxMatchingRequest | None = None
+    name: Annotated[
+        str | None,
+        Field(description="At most 200 characters. Default: the dataset's name."),
+    ] = None
+
+
+class EvalBoxPrediction(BaseModel):
+    """
+    One prediction of an arm on one image, with the verdict it has.
+    """
+
+    at: str | None = None
+    box: Annotated[list[float], Field(description='`[x0, y0, x1, y1]` in pixels.')]
+    by: str | None = None
+    conf: Annotated[
+        float, Field(description="The model's confidence, 1 when the file has none.")
+    ]
+    label: str
+    n: Annotated[
+        int,
+        Field(
+            description="The place among the arm's predictions for the image, from 0.",
+            ge=0,
+        ),
+    ]
+    verdict: EvalBoxVerdictKind | None = None
+
+
+class EvalBoxPredictionList(BaseModel):
+    """
+    `GET /v1/evals/experiments/boxes/predictions`: an arm's predictions on one
+    image, in file order.
+    """
+
+    arm: str
+    data: list[EvalBoxPrediction]
+    file: Annotated[str, Field(description="The SHA-256 of the item's file.")]
+    item: Annotated[str, Field(description="The item's name.")]
+    object: Annotated[str, Field(description='`list`.')]
+
+
+class EvalBoxScore(BaseModel):
+    """
+    One arm's figures: of one label, or (`label` absent) of all labels
+    together, with the counts summed. The precision, recall, F1 and counts
+    are at the experiment's confidence threshold: `tp` is the matches, `fp`
+    the predictions counted that matched no reference, `fn` the references no
+    prediction matched.
+    """
+
+    best: EvalBoxBest | None = None
+    f1: float
+    fn: Annotated[int, Field(ge=0)]
+    fp: Annotated[int, Field(ge=0)]
+    fp_types: EvalBoxFalsePositives
+    images: Annotated[
+        int, Field(description='Scored images the label counts on.', ge=0)
+    ]
+    label: Annotated[
+        str | None,
+        Field(description='The label; absent for the figures of all labels.'),
+    ] = None
+    mean_iou: Annotated[
+        float | None,
+        Field(description='The mean IoU of the matches; absent without a match.'),
+    ] = None
+    miss_types: EvalBoxMisses
+    offsets: Annotated[
+        list[float] | None,
+        Field(
+            description="The mean signed offset of a matched box's edges from the reference's,\nin pixels: `[x0, y0, x1, y1]`. A positive `x0` is a left edge too far\nright. Absent without a match."
+        ),
+    ] = None
+    precision: float
+    recall: float
+    right_below_threshold: Annotated[
+        int | None,
+        Field(
+            description="Verdicts `right` on this arm's predictions below `matching.confidence`\n(of the label; in `total`, of all labels). The F1 at the threshold does\nnot count them. Absent when there are none.",
+            ge=0,
+        ),
+    ] = None
+    sweep: Annotated[
+        list[EvalBoxSweepPoint] | None,
+        Field(description='The sweep: the figures at each threshold of the grid.'),
+    ] = None
+    tp: Annotated[int, Field(ge=0)]
+    vs_baseline: EvalBoxDelta | None = None
+
+
+class EvalBoxVerdict(BaseModel):
+    """
+    One stored verdict: the prediction it is about is kept with it (its label
+    and box), so a verdict stays true when the arm's file is read again.
+    """
+
+    arm: str
+    at: Annotated[str, Field(description='When, RFC 3339.')]
+    box: Annotated[list[float], Field(description='`[x0, y0, x1, y1]` in pixels.')]
+    by: Annotated[
+        str,
+        Field(
+            description='Who gave the verdict (`account:<id>`, `key:<id>`, `token`).'
+        ),
+    ]
+    commit_seq: Annotated[
+        int | None,
+        Field(
+            description='A write: the graph commit of the verdict, absent when it changed\nnothing (the same verdict was stored already).',
+            ge=0,
+        ),
+    ] = None
+    conf: Annotated[
+        float, Field(description="The model's confidence in the prediction.")
+    ]
+    experiment: Annotated[str, Field(description="The experiment's id.")]
+    file: Annotated[str, Field(description="The SHA-256 of the item's file.")]
+    item: Annotated[str, Field(description="The item's name in the dataset.")]
+    label: str
+    label_change: EvalBoxLabelChange | None = None
+    n: Annotated[
+        int,
+        Field(
+            description="The prediction's place, as in [`EvalBoxVerdictRequest::n`].",
+            ge=0,
+        ),
+    ]
+    verdict: EvalBoxVerdictKind
+
+
+class EvalBoxVerdictList(BaseModel):
+    """
+    `GET /v1/evals/experiments/boxes/verdicts`: the verdicts of an experiment,
+    by arm and item.
+    """
+
+    as_of_commit_seq: Annotated[
+        int | None, Field(description='The graph commit the page was read at.', ge=0)
+    ] = None
+    data: list[EvalBoxVerdict]
+    has_more: bool
+    next_cursor: Annotated[
+        str | None,
+        Field(
+            description='Pass as `cursor` for the next page; absent on the last page.'
+        ),
+    ] = None
+    object: Annotated[str, Field(description='`list`.')]
+
+
 class EvalCocoImage(BaseModel):
     """
     One image: an item of the dataset.
@@ -15416,6 +15984,12 @@ class FileList(BaseModel):
         Field(
             description="With `parse_status` or `name`: the commit of the published\ngeneration whose `Document` facts the filter read. A file uploaded,\nrenamed or parsed after it matches once a generation holds the\nchange. Absent for the plain list, and before the graph's first\npublication (a filtered list is then empty).",
             ge=0,
+        ),
+    ] = None
+    datasets: Annotated[
+        list[FileDatasetEntry] | None,
+        Field(
+            description="With `dataset`: one entry per listed file, in the same order, with\nthe file's place in that dataset (its item's name, status and box\ncount). Absent in every other list."
         ),
     ] = None
     files: list[FileRecord]
@@ -22538,6 +23112,59 @@ class ErasureCreateResponse(RootModel[Erasure | ErasurePreview]):
     ]
 
 
+class EvalBoxArmReport(BaseModel):
+    """
+    One arm's report.
+    """
+
+    error: Annotated[
+        str | None,
+        Field(
+            description='Why the arm has no figures: its file is gone or does not read now.'
+        ),
+    ] = None
+    input: EvalBoxArmInput
+    labels: Annotated[
+        list[EvalBoxScore],
+        Field(
+            description='One entry per label of the dataset, in the order of `install.labels`.'
+        ),
+    ]
+    name: str
+    total: Annotated[EvalBoxScore, Field(description='All labels together.')]
+
+
+class EvalBoxReport(BaseModel):
+    """
+    The report of a box experiment: every arm scored against the dataset's
+    current labels.
+    """
+
+    arms: Annotated[
+        list[EvalBoxArmReport],
+        Field(description='One entry per arm, in the order of the arms.'),
+    ]
+    baseline: Annotated[
+        str,
+        Field(
+            description='The arm the others are compared with: the one `baseline` of the read\nnames, else the first.'
+        ),
+    ]
+    items: Annotated[
+        int,
+        Field(
+            description='Scored images: the items with status `done`, or with none.',
+            ge=0,
+        ),
+    ]
+    labels_etag: Annotated[
+        str,
+        Field(
+            description="What it was scored with: the etag of the dataset's items, `#` and the\nscorer's version (`…#b1`)."
+        ),
+    ]
+
+
 class EvalCocoExport(BaseModel):
     """
     `GET /v1/evals/datasets/coco?id=`: a `boxes` dataset in the COCO object
@@ -25614,6 +26241,46 @@ class EntityPropertiesInput(BaseModel):
     type: str
 
 
+class EvalBoxExperiment(BaseModel):
+    """
+    A box experiment. `get` returns it with its report; a list and the
+    writes leave the report out.
+    """
+
+    arms: Annotated[
+        list[EvalBoxArm], Field(description='The arms, in the order they were added.')
+    ]
+    created: Annotated[str, Field(description='When it was created, RFC 3339.')]
+    created_by: str | None = None
+    dataset: EvalExperimentDataset
+    id: Annotated[str, Field(description='`exp_` and an opaque suffix.')]
+    kind: Annotated[
+        EvalDatasetKind,
+        Field(description='Always `boxes`: the kind of the dataset it runs on.'),
+    ]
+    matching: EvalBoxMatching
+    name: str
+    object: Annotated[str, Field(description='`eval_experiment`.')]
+    report: EvalBoxReport | None = None
+
+
+class EvalBoxExperimentList(BaseModel):
+    """
+    `GET /v1/evals/experiments/boxes`: the graph's box experiments, newest
+    first, without their reports.
+    """
+
+    data: list[EvalBoxExperiment]
+    has_more: bool
+    next_cursor: Annotated[
+        str | None,
+        Field(
+            description='Pass as `cursor` for the next page; absent on the last page.'
+        ),
+    ] = None
+    object: Annotated[str, Field(description='`list`.')]
+
+
 class EvalDatasetItem(BaseModel):
     """
     One example of a dataset: an input text with its values (`values`), or
@@ -25675,6 +26342,25 @@ class EvalDatasetItem(BaseModel):
         Field(description='Values a correct run writes.'),
     ] = None
     width: Annotated[int | None, Field(ge=0)] = None
+
+
+class EvalDatasetItemRead(BaseModel):
+    """
+    `GET /v1/evals/datasets/item`: one item of a dataset with its boxes. For a
+    `graph` dataset it is the item at the head, or, with `as_of_commit_seq`,
+    as an earlier save left it.
+    """
+
+    commit_seq: Annotated[
+        int | None,
+        Field(
+            description='A `graph` dataset: the graph commit the item was read at.',
+            ge=0,
+        ),
+    ] = None
+    dataset: Annotated[str, Field(description="The dataset's id.")]
+    item: EvalDatasetItem
+    object: Annotated[str, Field(description='`dataset_item`.')]
 
 
 class EvalDatasetItemsRequest(BaseModel):
@@ -26449,6 +27135,13 @@ class EvalDataset(BaseModel):
             description='What the dataset is, in sentences, as an answer key has it.'
         ),
     ] = None
+    commit_seq: Annotated[
+        int | None,
+        Field(
+            description="A `graph` dataset's write: the graph commit of the last save. Read the\nitems as of it (`GET …/item?as_of_commit_seq=`) to see this state\nlater, after another save replaced it.",
+            ge=0,
+        ),
+    ] = None
     created: Annotated[str, Field(description='RFC 3339, UTC.')]
     id: Annotated[str, Field(description='`ds_` and an opaque suffix.')]
     install: EvalDatasetInstall | None = None
@@ -26456,12 +27149,19 @@ class EvalDataset(BaseModel):
     items: Annotated[
         list[EvalDatasetItem] | None,
         Field(
-            description='The items, in the order they were added. A list leaves them out.'
+            description='The items, in the order they were added. A list leaves them out. A\nget of a `graph` dataset returns one page (`limit`, `cursor`), and a\nwrite returns the items it wrote.'
         ),
     ] = None
     kind: EvalDatasetKind
     name: str
+    next_cursor: Annotated[
+        str | None,
+        Field(
+            description="A `graph` dataset's get: pass as `cursor` for the next page of items;\nabsent on the last page."
+        ),
+    ] = None
     object: Annotated[str, Field(description='`eval_dataset`.')]
+    storage: EvalDatasetStorage | None = None
 
 
 class EvalDatasetCreateRequest(BaseModel):

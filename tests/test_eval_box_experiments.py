@@ -1,0 +1,326 @@
+"""``client.evals.experiments.boxes``: each operation maps to its route with
+typed answers, the sync and async clients page the same way, and the three
+writes carry idempotency keys while a read carries none."""
+
+from __future__ import annotations
+
+import json
+import unittest
+from typing import Any
+
+import httpx
+
+from lbb import AsyncLbbClient, LbbClient, LbbError, models
+
+from test_client import capturing_transport  # isort: skip
+
+EXPERIMENT_ID = "exp_1791967648726a1b2c3d4e5f6"
+DATASET_ID = "ds_1791967648726a1b2c3d4e5f6"
+SHA = "ab" * 32
+ARM = {
+    "name": "D4",
+    "predictions": SHA,
+    "format": "jsonl",
+    "model": "rf-detr d4 s1",
+    "params": {"imgsz": "1280"},
+}
+
+SCORE = {
+    "images": 15,
+    "precision": 0.8,
+    "recall": 0.5,
+    "f1": 0.6154,
+    "tp": 4,
+    "fp": 1,
+    "fn": 4,
+    "fp_types": {"duplicate": 0, "localisation": 1, "class": 0, "background": 0},
+    "miss_types": {"localisation": 0, "class": 0, "low_confidence": 2, "missed": 2},
+}
+
+
+def experiment(id: str = EXPERIMENT_ID, report: bool = False) -> dict[str, Any]:
+    body: dict[str, Any] = {
+        "id": id,
+        "object": "eval_experiment",
+        "kind": "boxes",
+        "created": "2026-11-28T10:00:00.000000Z",
+        "name": "cvc test",
+        "dataset": {"id": DATASET_ID, "name": "cvc test", "items": 15},
+        "matching": {"iou": 0.3, "centre_scale": 1.5, "confidence": 0.5},
+        "arms": [{**ARM, "added": "2026-11-28T10:00:00.000000Z"}],
+    }
+    if report:
+        body["report"] = {
+            "items": 15,
+            "baseline": "D4",
+            "labels_etag": "etag#b1",
+            "arms": [
+                {
+                    "name": "D4",
+                    "input": {"rows": 15, "images": 15, "boxes": 300, "ignored": 0},
+                    "total": SCORE,
+                    "labels": [{**SCORE, "label": "door"}],
+                }
+            ],
+        }
+    return body
+
+
+class EvalBoxExperimentsTests(unittest.TestCase):
+    def test_each_operation_maps_to_its_route_with_typed_answers(self) -> None:
+        seen: list[httpx.Request] = []
+        responses: list[dict[str, Any]] = [
+            {"json": experiment()},
+            {"json": experiment()},
+            {"json": experiment(report=True)},
+            {"json": {"id": EXPERIMENT_ID, "object": "eval_experiment", "deleted": True}},
+        ]
+        with LbbClient("http://h", graph="drawings", transport=capturing_transport(seen, responses)) as client:
+            boxes = client.evals.experiments.boxes
+            created = boxes.create(
+                DATASET_ID, [ARM], name="cvc test", matching={"confidence": 0.25}
+            )
+            added = boxes.add_arm(
+                EXPERIMENT_ID, {"name": "D7", "predictions": SHA, "format": "coco_results"}
+            )
+            read = boxes.get(EXPERIMENT_ID, baseline="D7")
+            deleted = boxes.delete(EXPERIMENT_ID)
+        self.assertIsInstance(created, models.EvalBoxExperiment)
+        self.assertEqual(created.kind, models.EvalDatasetKind.boxes)
+        self.assertEqual(created.arms[0].format, models.EvalBoxPredictionsFormat.jsonl)
+        self.assertIsNone(created.report)
+        self.assertEqual(added.id, EXPERIMENT_ID)
+        assert read.report is not None
+        self.assertEqual(read.report.baseline, "D4")
+        self.assertEqual(read.report.arms[0].labels[0].label, "door")
+        self.assertEqual(read.report.arms[0].total.fn, 4)
+        self.assertIsInstance(deleted, models.EvalBoxExperimentDeleted)
+        self.assertTrue(deleted.deleted)
+        self.assertEqual(
+            [(r.method, r.url.path, dict(r.url.params)) for r in seen],
+            [
+                ("POST", "/v1/evals/experiments/boxes", {"graph": "drawings"}),
+                (
+                    "POST",
+                    "/v1/evals/experiments/boxes/arms",
+                    {"graph": "drawings", "id": EXPERIMENT_ID},
+                ),
+                (
+                    "GET",
+                    "/v1/evals/experiments/boxes/get",
+                    {"graph": "drawings", "id": EXPERIMENT_ID, "baseline": "D7"},
+                ),
+                (
+                    "DELETE",
+                    "/v1/evals/experiments/boxes",
+                    {"graph": "drawings", "id": EXPERIMENT_ID},
+                ),
+            ],
+        )
+        self.assertEqual(
+            json.loads(seen[0].content),
+            {
+                "dataset": DATASET_ID,
+                "arms": [ARM],
+                "name": "cvc test",
+                "matching": {"confidence": 0.25},
+            },
+        )
+        self.assertEqual(
+            json.loads(seen[1].content),
+            {"name": "D7", "predictions": SHA, "format": "coco_results"},
+        )
+        self.assertTrue(
+            seen[0].headers["idempotency-key"].startswith("eval-box-experiments.create:")
+        )
+        self.assertTrue(
+            seen[1].headers["idempotency-key"].startswith("eval-box-experiments.add-arm:")
+        )
+        self.assertNotIn("idempotency-key", seen[2].headers)
+        self.assertTrue(
+            seen[3].headers["idempotency-key"].startswith("eval-box-experiments.delete:")
+        )
+
+    def test_a_read_without_a_baseline_sends_none_and_a_key_is_kept(self) -> None:
+        seen: list[httpx.Request] = []
+        responses: list[dict[str, Any]] = [{"json": experiment()}, {"json": experiment()}]
+        with LbbClient("http://h", transport=capturing_transport(seen, responses)) as client:
+            client.evals.experiments.boxes.get(EXPERIMENT_ID)
+            client.evals.experiments.boxes.create(DATASET_ID, [ARM], idempotency_key="mine-1")
+        self.assertNotIn("baseline", dict(seen[0].url.params))
+        self.assertEqual(seen[1].headers["idempotency-key"], "mine-1")
+        self.assertEqual(json.loads(seen[1].content), {"dataset": DATASET_ID, "arms": [ARM]})
+
+    def test_all_pages_through_the_list_with_its_filter(self) -> None:
+        seen: list[httpx.Request] = []
+        first = "exp_1791967648726a1b2c3d4e5f8"
+        second = "exp_1791967648726a1b2c3d4e5f7"
+        responses: list[dict[str, Any]] = [
+            {"json": {"object": "list", "data": [experiment(id=first)], "has_more": True, "next_cursor": second}},
+            {"json": {"object": "list", "data": [experiment(id=second)], "has_more": False}},
+        ]
+        with LbbClient("http://h", transport=capturing_transport(seen, responses)) as client:
+            ids = [
+                item.id
+                for item in client.evals.experiments.boxes.all(dataset=DATASET_ID, limit=1)
+            ]
+        self.assertEqual(ids, [first, second])
+        self.assertEqual(dict(seen[0].url.params).get("dataset"), DATASET_ID)
+        self.assertEqual(dict(seen[0].url.params).get("limit"), "1")
+        self.assertEqual(dict(seen[1].url.params).get("cursor"), second)
+
+    def test_a_refusal_raises_with_its_param(self) -> None:
+        seen: list[httpx.Request] = []
+        body = {
+            "error": {
+                "type": "invalid_request_error",
+                "code": "invalid_request",
+                "message": "`arms[0].predictions` names a file the graph does not have",
+                "param": "arms",
+            }
+        }
+        with LbbClient("http://h", transport=capturing_transport(seen, {"status": 400, "json": body})) as client:
+            with self.assertRaises(LbbError) as raised:
+                client.evals.experiments.boxes.create(DATASET_ID, [ARM])
+        self.assertEqual(raised.exception.code, "invalid_request")
+        self.assertEqual(raised.exception.param, "arms")
+
+    def test_the_boxes_namespace_sits_beside_the_experiments_of_workflows(self) -> None:
+        with LbbClient("http://h") as client:
+            self.assertIsNot(client.evals.experiments.boxes, client.evals.experiments)
+            self.assertTrue(callable(client.evals.experiments.create))
+            self.assertTrue(callable(client.evals.experiments.boxes.create))
+
+
+class AsyncEvalBoxExperimentsTests(unittest.IsolatedAsyncioTestCase):
+    async def test_the_async_namespace_awaits_each_method(self) -> None:
+        seen: list[httpx.Request] = []
+        responses: list[dict[str, Any]] = [
+            {"json": experiment()},
+            {"json": experiment()},
+            {"json": experiment(report=True)},
+            {"json": {"object": "list", "data": [experiment()], "has_more": False}},
+            {"json": {"object": "list", "data": [experiment()], "has_more": False}},
+            {"json": {"id": EXPERIMENT_ID, "object": "eval_experiment", "deleted": True}},
+        ]
+        async with AsyncLbbClient("http://h", transport=capturing_transport(seen, responses)) as client:
+            boxes = client.evals.experiments.boxes
+            created = await boxes.create(DATASET_ID, [ARM])
+            added = await boxes.add_arm(EXPERIMENT_ID, ARM)
+            read = await boxes.get(EXPERIMENT_ID, baseline="D4")
+            page = await boxes.list(dataset=DATASET_ID)
+            ids = [item.id async for item in boxes.all()]
+            deleted = await boxes.delete(EXPERIMENT_ID)
+        self.assertEqual(created.id, EXPERIMENT_ID)
+        self.assertEqual(added.id, EXPERIMENT_ID)
+        assert read.report is not None
+        self.assertEqual(read.report.items, 15)
+        self.assertEqual(page.data[0].id, EXPERIMENT_ID)
+        self.assertEqual(ids, [EXPERIMENT_ID])
+        self.assertTrue(deleted.deleted)
+
+
+VERDICT = {
+    "experiment": EXPERIMENT_ID,
+    "arm": "D4",
+    "item": "plan-1",
+    "file": SHA,
+    "n": 2,
+    "verdict": "right",
+    "label": "door",
+    "box": [1.0, 2.0, 11.0, 12.0],
+    "conf": 0.9,
+    "by": "key:k1",
+    "at": "2026-11-28T10:00:00.000000Z",
+    "commit_seq": 7,
+    "label_change": "added",
+}
+
+
+class VerdictTests(unittest.IsolatedAsyncioTestCase):
+    def test_a_verdict_is_one_write_and_verdicts_and_predictions_read_back(self) -> None:
+        seen: list[httpx.Request] = []
+        responses: list[dict[str, Any]] = [
+            {"json": VERDICT},
+            {"json": {"object": "list", "data": [VERDICT], "has_more": True, "next_cursor": "c1"}},
+            {"json": {"object": "list", "data": [VERDICT], "has_more": False}},
+            {
+                "json": {
+                    "object": "list",
+                    "arm": "D4",
+                    "item": "plan-1",
+                    "file": SHA,
+                    "data": [
+                        {"n": 0, "label": "door", "box": [1.0, 2.0, 11.0, 12.0], "conf": 0.9},
+                        {
+                            "n": 1,
+                            "label": "window",
+                            "box": [20.0, 0.0, 40.0, 4.0],
+                            "conf": 0.4,
+                            "verdict": "wrong",
+                            "by": "key:k1",
+                            "at": "2026-11-28T10:00:00.000000Z",
+                        },
+                    ],
+                }
+            },
+        ]
+        client = LbbClient("http://h", transport=capturing_transport(seen, responses))
+        boxes = client.evals.experiments.boxes
+        written = boxes.verdict(
+            EXPERIMENT_ID, arm="D4", item="plan-1", n=2, verdict="right", fix="box"
+        )
+        self.assertIsInstance(written, models.EvalBoxVerdict)
+        self.assertEqual(written.label_change, models.EvalBoxLabelChange.added)
+        self.assertEqual(written.verdict, models.EvalBoxVerdictKind.right)
+        self.assertEqual(seen[0].method, "POST")
+        self.assertEqual(seen[0].url.path, "/v1/evals/experiments/boxes/verdicts")
+        self.assertEqual(seen[0].url.params["id"], EXPERIMENT_ID)
+        self.assertEqual(
+            json.loads(seen[0].content),
+            {"arm": "D4", "item": "plan-1", "n": 2, "verdict": "right", "fix": "box"},
+        )
+        self.assertTrue(
+            seen[0].headers["idempotency-key"].startswith("eval-box-experiments.verdict:")
+        )
+        found = [
+            verdict.n
+            for verdict in boxes.all_verdicts(
+                EXPERIMENT_ID, arm="D4", verdict="right", limit=1, as_of_commit_seq=7
+            )
+        ]
+        self.assertEqual(found, [2, 2])
+        self.assertEqual(seen[1].url.params["arm"], "D4")
+        self.assertEqual(seen[1].url.params["as_of_commit_seq"], "7")
+        self.assertNotIn("cursor", seen[1].url.params)
+        self.assertEqual(seen[2].url.params["cursor"], "c1")
+        predictions = boxes.predictions(EXPERIMENT_ID, arm="D4", item="plan-1")
+        self.assertEqual(predictions.data[1].verdict, models.EvalBoxVerdictKind.wrong)
+        self.assertEqual(seen[3].url.path, "/v1/evals/experiments/boxes/predictions")
+        self.assertEqual(seen[3].url.params["item"], "plan-1")
+
+    async def test_the_async_namespace_awaits_the_verdict_methods(self) -> None:
+        seen: list[httpx.Request] = []
+        responses: list[dict[str, Any]] = [
+            {"json": VERDICT},
+            {"json": {"object": "list", "data": [VERDICT], "has_more": False}},
+            {"json": {"object": "list", "data": [VERDICT], "has_more": False}},
+            {"json": {"object": "list", "arm": "D4", "item": "plan-1", "file": SHA, "data": []}},
+        ]
+        async with AsyncLbbClient("http://h", transport=capturing_transport(seen, responses)) as client:
+            boxes = client.evals.experiments.boxes
+            written = await boxes.verdict(
+                EXPERIMENT_ID, arm="D4", item="plan-1", n=2, verdict="wrong"
+            )
+            page = await boxes.verdicts(EXPERIMENT_ID, arm="D4")
+            found = [verdict.n async for verdict in boxes.all_verdicts(EXPERIMENT_ID)]
+            predictions = await boxes.predictions(EXPERIMENT_ID, arm="D4", item="plan-1")
+        self.assertEqual(written.n, 2)
+        self.assertEqual(page.data[0].arm, "D4")
+        self.assertEqual(found, [2])
+        self.assertEqual(predictions.data, [])
+        self.assertNotIn("fix", json.loads(seen[0].content))
+
+
+if __name__ == "__main__":
+    unittest.main()

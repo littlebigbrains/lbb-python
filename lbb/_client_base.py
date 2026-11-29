@@ -4226,6 +4226,7 @@ class _FilesNamespace:
         after: str | None = None,
         parse_status: str | None = None,
         name: str | None = None,
+        dataset: str | None = None,
     ) -> Any:
         """One page of the graph's files (``GET /v1/files``), the newest
         upload first, with what the parse made of each (``parse``:
@@ -4241,6 +4242,11 @@ class _FilesNamespace:
         name, in any case) filter the list: the server reads the
         ``Document`` facts of the published generation for the page, and
         ``as_of_commit_seq`` names the commit it read.
+
+        ``dataset`` (``ds_…``) lists the files of a ``boxes`` dataset in the
+        order of its items; ``datasets`` in the answer holds each file's place
+        in the dataset (the item's ``item`` name, ``status`` and ``boxes``
+        count), in the same order as ``files``. It takes no other filter.
         """
         if limit is not None and (isinstance(limit, bool) or not 1 <= limit <= 1000):
             raise ValueError("limit must be 1 to 1000")
@@ -4253,8 +4259,21 @@ class _FilesNamespace:
                     "after": after or None,
                     "parse_status": parse_status or None,
                     "name": name or None,
+                    "dataset": dataset or None,
                 }
             ),
+        )
+
+    def datasets(self, sha256: str) -> Any:
+        """The ``boxes`` datasets that hold one file
+        (``GET /v1/files/datasets``), newest dataset first, at most 100: for
+        each, the item's name, its status and how many boxes and ignore
+        regions it has. A dataset made before graph storage and not written
+        since is not searched. Validate with ``models.FileDatasetList``."""
+        return self._client._request(
+            "GET",
+            "/v1/files/datasets",
+            params=self._scope({"sha256": _sha256_of(sha256)}),
         )
 
     def get(self, sha256: str, *, deleted: bool = False) -> Any:
@@ -5420,8 +5439,11 @@ class _EvalDatasetsNamespace:
         test's answers (``source={"kind": "test", "id": ...}``). A test has
         one dataset, which the test names (``test.dataset``): saving the test
         again brings that dataset up to date and returns it with the same
-        id. At most 500 items. The client sends an idempotency key unless you
-        pass one, so a retry answers the same dataset."""
+        id. At most 500 items of a ``values`` dataset; a ``boxes`` dataset
+        keeps its items as graph facts on their files, with no limit on their
+        number and at most 4,000 boxes on an image. The client sends an
+        idempotency key unless you pass one, so a retry answers the same
+        dataset."""
         body: dict[str, Any] = {"name": name, "kind": kind}
         if items is not None:
             body["items"] = [dict(item) for item in items]
@@ -5453,13 +5475,47 @@ class _EvalDatasetsNamespace:
             params={"limit": limit, "cursor": cursor},
         )
 
-    def get(self, dataset_id: str) -> models.EvalDataset:
-        """One dataset with its items (``GET /v1/evals/datasets/get``)."""
+    def get(
+        self, dataset_id: str, *, limit: int | None = None, cursor: str | None = None
+    ) -> models.EvalDataset:
+        """One dataset with its items (``GET /v1/evals/datasets/get``). A
+        ``boxes`` dataset keeps its items in the graph (``storage`` is
+        ``graph``): the answer is one page of them (``limit`` 1 to 500,
+        default 100) and ``next_cursor``, the ``cursor`` of the next page.
+        :meth:`all_items` reads every page. A ``values`` dataset answers
+        every item."""
         return self._client._model_request(
             models.EvalDataset,
             "GET",
             "/v1/evals/datasets/get",
-            params={"id": dataset_id},
+            params={"id": dataset_id, "limit": limit, "cursor": cursor},
+        )
+
+    def item(
+        self,
+        dataset_id: str,
+        *,
+        name: str | None = None,
+        file: str | None = None,
+        as_of_commit_seq: int | None = None,
+    ) -> models.EvalDatasetItemRead:
+        """One item with its boxes (``GET /v1/evals/datasets/item``), by
+        ``name`` or by ``file`` (the SHA-256 of its image). With
+        ``as_of_commit_seq`` a ``boxes`` dataset in the graph answers the
+        item as the save at that graph commit left it (the ``commit_seq`` of
+        a save): the history of an image."""
+        if (name is None) == (file is None):
+            raise ValueError("name the item by name or by file, one of the two")
+        return self._client._model_request(
+            models.EvalDatasetItemRead,
+            "GET",
+            "/v1/evals/datasets/item",
+            params={
+                "id": dataset_id,
+                "name": name,
+                "file": file,
+                "as_of_commit_seq": as_of_commit_seq,
+            },
         )
 
     def add_items(
@@ -5470,8 +5526,13 @@ class _EvalDatasetsNamespace:
         idempotency_key: str | None = None,
     ) -> models.EvalDataset:
         """Add items (``POST /v1/evals/datasets/items``). An item with the
-        name of an item the dataset has replaces it in its place. The client
-        sends an idempotency key unless you pass one, so a retry is safe."""
+        name of an item the dataset has replaces it in its place. A ``boxes``
+        dataset saves each item as graph facts (saving one image is one
+        commit that replaces that item's boxes and status): the answer holds
+        the items as sent and the graph commit (``commit_seq``). A dataset
+        made before graph storage moves into the graph with its first write.
+        The client sends an idempotency key unless you pass one, so a retry
+        is safe."""
         return self._client._model_request(
             models.EvalDataset,
             "POST",
@@ -5479,6 +5540,43 @@ class _EvalDatasetsNamespace:
             body={"id": dataset_id, "items": [dict(item) for item in items]},
             idempotency_key=idempotency_key
             or self._client.idempotency_key("eval-datasets.items"),
+        )
+
+    def set_labels(
+        self,
+        dataset_id: str,
+        labels: Sequence[str],
+        *,
+        rename: Mapping[str, str] | None = None,
+        idempotency_key: str | None = None,
+    ) -> models.EvalDataset:
+        """Set the labels of a ``boxes`` dataset
+        (``POST /v1/evals/datasets/labels``). ``labels`` is the full new
+        ordered list (the order is what the number keys pick; 1 to 64 distinct
+        labels of 1 to 64 characters). ``rename`` maps an old label to its new
+        name. A label has an id that does not change (``install.label_ids``,
+        in the order of ``install.labels``): a rename, a reorder or a new label
+        is one graph commit that rewrites no box, and the history keeps the old
+        names. Each new name is in ``labels`` and no label has it yet, each old
+        name is a label and is not in ``labels``. A label of the dataset that
+        is in neither is removed: that raises :class:`LbbError` 409
+        ``eval_dataset_label_in_use`` (the message counts the boxes and images)
+        while a box or an item uses it, and nothing is written. Box experiment
+        arms keep what their files' labels meant when they were added, so no
+        change of the labels changes a score. Change the labels of one dataset
+        one request at a time. Answers the dataset's record, without its items.
+        The client sends an idempotency key unless you pass one."""
+        body: dict[str, Any] = {"labels": [str(label) for label in labels]}
+        if rename:
+            body["rename"] = dict(rename)
+        return self._client._model_request(
+            models.EvalDataset,
+            "POST",
+            "/v1/evals/datasets/labels",
+            params={"id": dataset_id},
+            body=body,
+            idempotency_key=idempotency_key
+            or self._client.idempotency_key("eval-datasets.labels"),
         )
 
     def export(self, dataset_id: str) -> models.EvalDatasetExport:
@@ -5564,8 +5662,11 @@ class _EvalExperimentsNamespace:
         print(done.report.delta, done.report.ci_low, done.report.ci_high)
     """
 
+    boxes: _EvalBoxExperimentsNamespace
+
     def __init__(self, client: _BaseLbbClient) -> None:
         self._client = client
+        self.boxes = _EvalBoxExperimentsNamespace(client)
 
     def create(
         self,
@@ -5686,6 +5787,223 @@ def _experiment_body(
     if max_cost_usd is not None:
         body["max_cost_usd"] = max_cost_usd
     return body
+
+
+class _EvalBoxExperimentsNamespace:
+    """Box experiments (``client.evals.experiments.boxes``): models' uploaded
+    predictions on a ``boxes`` dataset, scored on the server. An experiment
+    has one to 20 arms. An arm is one model's predictions: an LBB file (COCO
+    results or JSONL, uploaded with ``client.files.upload``) named by its
+    SHA-256, with the model's name and settings. LBB runs no model. The report
+    gives per arm and label the precision, recall and F1, the error types, a
+    sweep over the confidence threshold, and each arm's F1 difference against a
+    baseline arm with a paired bootstrap 95% interval over the images::
+
+        file = client.files.upload("d4-predictions.jsonl")
+        experiment = client.evals.experiments.boxes.create(
+            dataset.id,
+            [{"name": "D4", "predictions": file.file.sha256, "format": "jsonl",
+              "model": "rf-detr d4 s1", "params": {"imgsz": "1280"}}],
+        )
+        report = client.evals.experiments.boxes.get(experiment.id).report
+        print(report.arms[0].total.f1)
+    """
+
+    def __init__(self, client: _BaseLbbClient) -> None:
+        self._client = client
+
+    def create(
+        self,
+        dataset: str,
+        arms: Sequence[Mapping[str, Any]],
+        *,
+        name: str | None = None,
+        matching: Mapping[str, Any] | None = None,
+        idempotency_key: str | None = None,
+    ) -> models.EvalBoxExperiment:
+        """Create a box experiment (``POST /v1/evals/experiments/boxes``) on a
+        dataset of kind ``boxes`` with one to 20 ``arms``: each ``{"name",
+        "predictions", "format", "model", "params"}``. ``predictions`` is the
+        SHA-256 of a file of the graph; ``format`` is ``coco_results`` (a JSON
+        array of ``{image_id, category_id, bbox: [x, y, width, height],
+        score}`` with the ids of the dataset's COCO export) or ``jsonl`` (one
+        ``{image, boxes: [{label, box: [x0, y0, x1, y1], conf}]}`` per line,
+        ``image`` the item's name). ``matching`` sets ``iou`` (0.3),
+        ``centre_scale`` (1.5) and ``confidence`` (0.5). The server refuses with
+        400 ``invalid_request`` (and the ``param``) a file the graph does not
+        have, a file that is not in its format or names no item, a dataset of
+        another kind and more than 20 arms. The answer has no report: read it
+        with :meth:`get`. The client sends an idempotency key unless you pass
+        one, so a retry answers the same experiment."""
+        body: dict[str, Any] = {"dataset": dataset, "arms": [dict(arm) for arm in arms]}
+        if name is not None:
+            body["name"] = name
+        if matching is not None:
+            body["matching"] = dict(matching)
+        return self._client._model_request(
+            models.EvalBoxExperiment,
+            "POST",
+            "/v1/evals/experiments/boxes",
+            body=body,
+            idempotency_key=idempotency_key
+            or self._client.idempotency_key("eval-box-experiments.create"),
+        )
+
+    def add_arm(
+        self,
+        experiment_id: str,
+        arm: Mapping[str, Any],
+        *,
+        idempotency_key: str | None = None,
+    ) -> models.EvalBoxExperiment:
+        """Add an arm (``POST /v1/evals/experiments/boxes/arms``), checked as a
+        create checks it. An experiment holds at most 20 arms. An arm added
+        again with the same name and content answers the experiment as it
+        stands; the same name with other content is 400 ``invalid_request``
+        (``param: "name"``)."""
+        return self._client._model_request(
+            models.EvalBoxExperiment,
+            "POST",
+            "/v1/evals/experiments/boxes/arms",
+            params={"id": experiment_id},
+            body=dict(arm),
+            idempotency_key=idempotency_key
+            or self._client.idempotency_key("eval-box-experiments.add-arm"),
+        )
+
+    def get(
+        self, experiment_id: str, *, baseline: str | None = None
+    ) -> models.EvalBoxExperiment:
+        """One box experiment with its ``report``
+        (``GET /v1/evals/experiments/boxes/get``), scored against the dataset's
+        current labels: only items with status ``done`` count. ``baseline``
+        names the arm the others are compared with (default: the first arm).
+        The first read after a node restarts can take seconds on a large
+        experiment."""
+        return self._client._model_request(
+            models.EvalBoxExperiment,
+            "GET",
+            "/v1/evals/experiments/boxes/get",
+            params={"id": experiment_id, "baseline": baseline},
+        )
+
+    def list(
+        self,
+        *,
+        dataset: str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> models.EvalBoxExperimentList:
+        """One page of the graph's box experiments, newest first, without
+        reports (``GET /v1/evals/experiments/boxes``). Pass ``next_cursor`` as
+        ``cursor`` for the next page; ``limit`` is 1 to 50 (default 20)."""
+        return self._client._model_request(
+            models.EvalBoxExperimentList,
+            "GET",
+            "/v1/evals/experiments/boxes",
+            params={"dataset": dataset, "limit": limit, "cursor": cursor},
+        )
+
+    def verdict(
+        self,
+        experiment_id: str,
+        *,
+        arm: str,
+        item: str,
+        n: int,
+        verdict: str,
+        fix: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> models.EvalBoxVerdict:
+        """Give a verdict to one prediction of an arm
+        (``POST /v1/evals/experiments/boxes/verdicts``). ``item`` is the item's
+        name or the SHA-256 of its file. ``n`` is the prediction's place among
+        the arm's predictions for that image, from 0, in file order, after the
+        ones the scorer drops (:meth:`predictions` lists them). ``verdict`` is
+        ``right`` or ``wrong``. It is one graph commit. ``right`` on a
+        prediction that matches no label box also adds its box to the item's
+        labels in the same commit (``label_change == "added"``), so the next
+        :meth:`get` counts it. ``fix="box"`` moves the label box the prediction
+        overlaps best to the prediction's coordinates, ``fix="label"`` gives
+        that box the prediction's label. A prediction below
+        ``matching.confidence`` changes no label and takes no fix; the report
+        counts a ``right`` on one as ``right_below_threshold``. ``wrong``
+        stores only the verdict. A later verdict on the same prediction
+        replaces the earlier; the same verdict again changes nothing. The
+        client sends an idempotency key unless you pass one."""
+        body: dict[str, Any] = {"arm": arm, "item": item, "n": n, "verdict": verdict}
+        if fix is not None:
+            body["fix"] = fix
+        return self._client._model_request(
+            models.EvalBoxVerdict,
+            "POST",
+            "/v1/evals/experiments/boxes/verdicts",
+            params={"id": experiment_id},
+            body=body,
+            idempotency_key=idempotency_key
+            or self._client.idempotency_key("eval-box-experiments.verdict"),
+        )
+
+    def verdicts(
+        self,
+        experiment_id: str,
+        *,
+        arm: str | None = None,
+        item: str | None = None,
+        verdict: str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+        as_of_commit_seq: int | None = None,
+    ) -> models.EvalBoxVerdictList:
+        """One page of the experiment's verdicts
+        (``GET /v1/evals/experiments/boxes/verdicts``), filtered by arm, item
+        (name or file SHA-256) and value (``right`` or ``wrong``). Pass
+        ``next_cursor`` as ``cursor`` for the next page; ``limit`` is 1 to 500
+        (default 100). ``as_of_commit_seq`` reads them as they were at that
+        graph commit: who gave an earlier verdict, and when."""
+        return self._client._model_request(
+            models.EvalBoxVerdictList,
+            "GET",
+            "/v1/evals/experiments/boxes/verdicts",
+            params={
+                "id": experiment_id,
+                "arm": arm,
+                "item": item,
+                "verdict": verdict,
+                "limit": limit,
+                "cursor": cursor,
+                "as_of_commit_seq": as_of_commit_seq,
+            },
+        )
+
+    def predictions(
+        self, experiment_id: str, *, arm: str, item: str
+    ) -> models.EvalBoxPredictionList:
+        """An arm's predictions on one image, in file order
+        (``GET /v1/evals/experiments/boxes/predictions``): each has its place
+        ``n`` (what a verdict names), label, box, confidence and the verdict
+        stored for it."""
+        return self._client._model_request(
+            models.EvalBoxPredictionList,
+            "GET",
+            "/v1/evals/experiments/boxes/predictions",
+            params={"id": experiment_id, "arm": arm, "item": item},
+        )
+
+    def delete(
+        self, experiment_id: str, *, idempotency_key: str | None = None
+    ) -> models.EvalBoxExperimentDeleted:
+        """Delete a box experiment (``DELETE /v1/evals/experiments/boxes``).
+        Its predictions files stay in the graph's files. A repeated delete
+        returns the same answer."""
+        return self._client._model_request(
+            models.EvalBoxExperimentDeleted,
+            "DELETE",
+            "/v1/evals/experiments/boxes",
+            params={"id": experiment_id},
+            idempotency_key=idempotency_key
+            or self._client.idempotency_key("eval-box-experiments.delete"),
+        )
 
 
 class _EvalsNamespace:
