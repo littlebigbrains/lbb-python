@@ -9459,9 +9459,23 @@
             },
             "type": "array"
           },
+          "by": {
+            "description": "Who saved the box (`account:<id>`, `key:<id>`). The server sets it on\na write; a value in a request is ignored.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "label": {
             "description": "One of the dataset's `install.labels`.",
             "type": "string"
+          },
+          "source": {
+            "description": "Where the box came from: `person` (the default), or `arm:<experiment\nid>/<arm name>` for a box accepted from a model's prediction. A\n`graph` dataset keeps it with the box.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "uncertain": {
             "description": "The person who drew it was not sure. A scorer may leave it out.",
@@ -9471,6 +9485,1032 @@
         "required": [
           "label",
           "box"
+        ],
+        "type": "object"
+      },
+      "EvalBoxArm": {
+        "description": "One arm: a model's predictions.",
+        "properties": {
+          "added": {
+            "description": "When the arm was added, RFC 3339.",
+            "type": "string"
+          },
+          "categories": {
+            "additionalProperties": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "description": "What the file's labels meant when the arm was added: the file's label\ntoken (a `coco_results` `category_id`, a JSONL label name) to the stable\nid of the dataset's label. The report reads the arm through it, so a\nrename, a reorder or a removal of a label never changes what the arm\nmeans. An arm added before this field has none and is read with the\ndataset's current labels.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "format": {
+            "$ref": "#/components/schemas/EvalBoxPredictionsFormat"
+          },
+          "model": {
+            "description": "The model and its checkpoint, free text.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The arm's name, unique in the experiment.",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The settings the predictions were made with, free text.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "predictions": {
+            "description": "The SHA-256 of the graph's file that holds the predictions\n(`POST /v1/files`).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "predictions",
+          "format",
+          "added"
+        ],
+        "type": "object"
+      },
+      "EvalBoxArmInput": {
+        "description": "How many predicted boxes the scorer read for an arm.",
+        "properties": {
+          "boxes": {
+            "description": "Boxes read for the scored images.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ignored": {
+            "description": "Boxes left out: a label the dataset does not have, a box with no\narea or a coordinate that is not a number, a box beyond the 5,000 most\nconfident of its image, and the boxes of images that are not scored.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "images": {
+            "description": "Scored images the file has at least one row for.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rows": {
+            "description": "Rows of the file that name an item (an image).",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unknown_labels": {
+            "description": "Predicted labels the dataset does not have, at most 20, sorted.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows",
+          "images",
+          "boxes",
+          "ignored"
+        ],
+        "type": "object"
+      },
+      "EvalBoxArmReport": {
+        "description": "One arm's report.",
+        "properties": {
+          "error": {
+            "description": "Why the arm has no figures: its file is gone or does not read now.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "input": {
+            "$ref": "#/components/schemas/EvalBoxArmInput"
+          },
+          "labels": {
+            "description": "One entry per label of the dataset, in the order of `install.labels`.",
+            "items": {
+              "$ref": "#/components/schemas/EvalBoxScore"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "total": {
+            "$ref": "#/components/schemas/EvalBoxScore",
+            "description": "All labels together."
+          }
+        },
+        "required": [
+          "name",
+          "input",
+          "total",
+          "labels"
+        ],
+        "type": "object"
+      },
+      "EvalBoxArmRequest": {
+        "additionalProperties": false,
+        "description": "One arm of a request: a model's predictions.",
+        "properties": {
+          "format": {
+            "$ref": "#/components/schemas/EvalBoxPredictionsFormat"
+          },
+          "model": {
+            "description": "The model and its checkpoint, free text, at most 200 characters.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "1 to 100 characters, unique in the experiment.",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The settings the predictions were made with: at most 50 entries, a\nkey of at most 100 characters and a value of at most 500.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "predictions": {
+            "description": "The SHA-256 of a file of the graph that holds the predictions\n(`POST /v1/files`): at most 64 MiB.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "predictions",
+          "format"
+        ],
+        "type": "object"
+      },
+      "EvalBoxBest": {
+        "description": "The threshold of the sweep with the best F1, chosen on the scored items\nthemselves: the F1 is optimistic, and a threshold to use elsewhere\nshould be chosen on other items.",
+        "properties": {
+          "chosen_on_this_set": {
+            "description": "Always `true`: the threshold was chosen on the items it is\nreported for.",
+            "type": "boolean"
+          },
+          "confidence": {
+            "format": "double",
+            "type": "number"
+          },
+          "f1": {
+            "format": "double",
+            "type": "number"
+          },
+          "fn": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "fp": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "precision": {
+            "format": "double",
+            "type": "number"
+          },
+          "recall": {
+            "format": "double",
+            "type": "number"
+          },
+          "tp": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "confidence",
+          "precision",
+          "recall",
+          "f1",
+          "tp",
+          "fp",
+          "fn",
+          "chosen_on_this_set"
+        ],
+        "type": "object"
+      },
+      "EvalBoxDelta": {
+        "description": "An arm's F1 minus the baseline arm's, over the scored images, with the\n95% interval of a paired bootstrap that resamples the images\n([`EVAL_BOX_BOOTSTRAP_DRAWS`] draws, the fixed seed\n[`EVAL_BOX_BOOTSTRAP_SEED`]).",
+        "properties": {
+          "ci_high": {
+            "format": "double",
+            "type": "number"
+          },
+          "ci_low": {
+            "format": "double",
+            "type": "number"
+          },
+          "f1": {
+            "format": "double",
+            "type": "number"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/ModelTrialOutcome",
+            "description": "`too_few` under 10 images, else `better` (the interval is above 0),\n`worse` (below 0) or `same`."
+          }
+        },
+        "required": [
+          "f1",
+          "ci_low",
+          "ci_high",
+          "outcome"
+        ],
+        "type": "object"
+      },
+      "EvalBoxExperiment": {
+        "description": "A box experiment. `get` returns it with its report; a list and the\nwrites leave the report out.",
+        "properties": {
+          "arms": {
+            "description": "The arms, in the order they were added.",
+            "items": {
+              "$ref": "#/components/schemas/EvalBoxArm"
+            },
+            "type": "array"
+          },
+          "created": {
+            "description": "When it was created, RFC 3339.",
+            "type": "string"
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dataset": {
+            "$ref": "#/components/schemas/EvalExperimentDataset"
+          },
+          "id": {
+            "description": "`exp_` and an opaque suffix.",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EvalDatasetKind",
+            "description": "Always `boxes`: the kind of the dataset it runs on."
+          },
+          "matching": {
+            "$ref": "#/components/schemas/EvalBoxMatching"
+          },
+          "name": {
+            "type": "string"
+          },
+          "object": {
+            "description": "`eval_experiment`.",
+            "type": "string"
+          },
+          "report": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalBoxReport"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "object",
+          "kind",
+          "created",
+          "name",
+          "dataset",
+          "matching",
+          "arms"
+        ],
+        "type": "object"
+      },
+      "EvalBoxExperimentCreateRequest": {
+        "additionalProperties": false,
+        "description": "`POST /v1/evals/experiments/boxes`: a box experiment on a `boxes`\ndataset, with its first arms.",
+        "properties": {
+          "arms": {
+            "description": "One to 20 arms.",
+            "items": {
+              "$ref": "#/components/schemas/EvalBoxArmRequest"
+            },
+            "type": "array"
+          },
+          "dataset": {
+            "description": "A dataset of kind `boxes` (`ds_…`).",
+            "type": "string"
+          },
+          "matching": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalBoxMatchingRequest"
+              }
+            ]
+          },
+          "name": {
+            "description": "At most 200 characters. Default: the dataset's name.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "dataset",
+          "arms"
+        ],
+        "type": "object"
+      },
+      "EvalBoxExperimentDeleted": {
+        "description": "`DELETE /v1/evals/experiments/boxes?id=`: the experiment was deleted.\nIts predictions files stay in the graph's files.",
+        "properties": {
+          "deleted": {
+            "description": "Always `true`.",
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "object": {
+            "description": "`eval_experiment`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "object",
+          "deleted"
+        ],
+        "type": "object"
+      },
+      "EvalBoxExperimentList": {
+        "description": "`GET /v1/evals/experiments/boxes`: the graph's box experiments, newest\nfirst, without their reports.",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/EvalBoxExperiment"
+            },
+            "type": "array"
+          },
+          "has_more": {
+            "type": "boolean"
+          },
+          "next_cursor": {
+            "description": "Pass as `cursor` for the next page; absent on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "object": {
+            "description": "`list`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object",
+          "data",
+          "has_more"
+        ],
+        "type": "object"
+      },
+      "EvalBoxFalsePositives": {
+        "description": "False positives of an arm, by cause (a reduced form of the TIDE\ntaxonomy). Their sum is `fp`, less the predictions an ignore region\ndropped.",
+        "properties": {
+          "background": {
+            "description": "None of the above.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "class": {
+            "description": "It matches a reference of another label.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "duplicate": {
+            "description": "The prediction overlaps a reference that another prediction matched.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "localisation": {
+            "description": "It overlaps a reference of its label (IoU 0.1 or more) but does not\nmatch it.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "duplicate",
+          "localisation",
+          "class",
+          "background"
+        ],
+        "type": "object"
+      },
+      "EvalBoxLabelChange": {
+        "description": "What a verdict write did to the item's labels.",
+        "enum": [
+          "added",
+          "moved",
+          "relabelled"
+        ],
+        "type": "string"
+      },
+      "EvalBoxMatching": {
+        "description": "The matching rule a box experiment scores with.",
+        "properties": {
+          "centre_scale": {
+            "description": "A prediction also matches a reference whose box, scaled by this\nfactor, holds the prediction's centre. 0 turns the rule off. Default\n1.5.",
+            "format": "double",
+            "type": "number"
+          },
+          "confidence": {
+            "description": "Predictions below this confidence are not counted. Default 0.5.",
+            "format": "double",
+            "type": "number"
+          },
+          "iou": {
+            "description": "A prediction and a reference match at this IoU or more. Default 0.3.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "iou",
+          "centre_scale",
+          "confidence"
+        ],
+        "type": "object"
+      },
+      "EvalBoxMatchingRequest": {
+        "additionalProperties": false,
+        "description": "The matching rule of a request: each field that is absent keeps its\ndefault.",
+        "properties": {
+          "centre_scale": {
+            "description": "0 to 10; 0 turns the centre rule off. Default 1.5.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "confidence": {
+            "description": "0 to 1. Default 0.5.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "iou": {
+            "description": "More than 0, at most 1. Default 0.3.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "EvalBoxMisses": {
+        "description": "Missed references of an arm, by cause.",
+        "properties": {
+          "class": {
+            "description": "A prediction of another label covers it.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "localisation": {
+            "description": "A prediction of its label overlaps the reference (IoU 0.1 or more)\nbut does not match it.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "low_confidence": {
+            "description": "A prediction of its label below the confidence threshold covers it.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "missed": {
+            "description": "None of the above.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "localisation",
+          "class",
+          "low_confidence",
+          "missed"
+        ],
+        "type": "object"
+      },
+      "EvalBoxPrediction": {
+        "description": "One prediction of an arm on one image, with the verdict it has.",
+        "properties": {
+          "at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "box": {
+            "description": "`[x0, y0, x1, y1]` in pixels.",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "conf": {
+            "description": "The model's confidence, 1 when the file has none.",
+            "format": "double",
+            "type": "number"
+          },
+          "label": {
+            "type": "string"
+          },
+          "n": {
+            "description": "The place among the arm's predictions for the image, from 0.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "verdict": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalBoxVerdictKind",
+                "description": "The verdict stored for it, if any."
+              }
+            ]
+          }
+        },
+        "required": [
+          "n",
+          "label",
+          "box",
+          "conf"
+        ],
+        "type": "object"
+      },
+      "EvalBoxPredictionList": {
+        "description": "`GET /v1/evals/experiments/boxes/predictions`: an arm's predictions on one\nimage, in file order.",
+        "properties": {
+          "arm": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/EvalBoxPrediction"
+            },
+            "type": "array"
+          },
+          "file": {
+            "description": "The SHA-256 of the item's file.",
+            "type": "string"
+          },
+          "item": {
+            "description": "The item's name.",
+            "type": "string"
+          },
+          "object": {
+            "description": "`list`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object",
+          "arm",
+          "item",
+          "file",
+          "data"
+        ],
+        "type": "object"
+      },
+      "EvalBoxPredictionsFormat": {
+        "description": "The format of a predictions file.",
+        "enum": [
+          "coco_results",
+          "jsonl"
+        ],
+        "type": "string"
+      },
+      "EvalBoxReport": {
+        "description": "The report of a box experiment: every arm scored against the dataset's\ncurrent labels.",
+        "properties": {
+          "arms": {
+            "description": "One entry per arm, in the order of the arms.",
+            "items": {
+              "$ref": "#/components/schemas/EvalBoxArmReport"
+            },
+            "type": "array"
+          },
+          "baseline": {
+            "description": "The arm the others are compared with: the one `baseline` of the read\nnames, else the first.",
+            "type": "string"
+          },
+          "items": {
+            "description": "Scored images: the items with status `done`, or with none.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "labels_etag": {
+            "description": "What it was scored with: the etag of the dataset's items, `#` and the\nscorer's version (`…#b1`).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "baseline",
+          "labels_etag",
+          "arms"
+        ],
+        "type": "object"
+      },
+      "EvalBoxScore": {
+        "description": "One arm's figures: of one label, or (`label` absent) of all labels\ntogether, with the counts summed. The precision, recall, F1 and counts\nare at the experiment's confidence threshold: `tp` is the matches, `fp`\nthe predictions counted that matched no reference, `fn` the references no\nprediction matched.",
+        "properties": {
+          "best": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalBoxBest"
+              }
+            ]
+          },
+          "f1": {
+            "format": "double",
+            "type": "number"
+          },
+          "fn": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "fp": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "fp_types": {
+            "$ref": "#/components/schemas/EvalBoxFalsePositives"
+          },
+          "images": {
+            "description": "Scored images the label counts on.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "label": {
+            "description": "The label; absent for the figures of all labels.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mean_iou": {
+            "description": "The mean IoU of the matches; absent without a match.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "miss_types": {
+            "$ref": "#/components/schemas/EvalBoxMisses"
+          },
+          "offsets": {
+            "description": "The mean signed offset of a matched box's edges from the reference's,\nin pixels: `[x0, y0, x1, y1]`. A positive `x0` is a left edge too far\nright. Absent without a match.",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "precision": {
+            "format": "double",
+            "type": "number"
+          },
+          "recall": {
+            "format": "double",
+            "type": "number"
+          },
+          "right_below_threshold": {
+            "description": "Verdicts `right` on this arm's predictions below `matching.confidence`\n(of the label; in `total`, of all labels). The F1 at the threshold does\nnot count them. Absent when there are none.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "sweep": {
+            "description": "The sweep: the figures at each threshold of the grid.",
+            "items": {
+              "$ref": "#/components/schemas/EvalBoxSweepPoint"
+            },
+            "type": "array"
+          },
+          "tp": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "vs_baseline": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalBoxDelta"
+              }
+            ]
+          }
+        },
+        "required": [
+          "images",
+          "precision",
+          "recall",
+          "f1",
+          "tp",
+          "fp",
+          "fn",
+          "fp_types",
+          "miss_types"
+        ],
+        "type": "object"
+      },
+      "EvalBoxSweepPoint": {
+        "description": "The precision, recall and F1 at one confidence threshold of the sweep.",
+        "properties": {
+          "confidence": {
+            "format": "double",
+            "type": "number"
+          },
+          "f1": {
+            "format": "double",
+            "type": "number"
+          },
+          "fn": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "fp": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "precision": {
+            "format": "double",
+            "type": "number"
+          },
+          "recall": {
+            "format": "double",
+            "type": "number"
+          },
+          "tp": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "confidence",
+          "precision",
+          "recall",
+          "f1",
+          "tp",
+          "fp",
+          "fn"
+        ],
+        "type": "object"
+      },
+      "EvalBoxVerdict": {
+        "description": "One stored verdict: the prediction it is about is kept with it (its label\nand box), so a verdict stays true when the arm's file is read again.",
+        "properties": {
+          "arm": {
+            "type": "string"
+          },
+          "at": {
+            "description": "When, RFC 3339.",
+            "type": "string"
+          },
+          "box": {
+            "description": "`[x0, y0, x1, y1]` in pixels.",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "by": {
+            "description": "Who gave the verdict (`account:<id>`, `key:<id>`, `token`).",
+            "type": "string"
+          },
+          "commit_seq": {
+            "description": "A write: the graph commit of the verdict, absent when it changed\nnothing (the same verdict was stored already).",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "conf": {
+            "description": "The model's confidence in the prediction.",
+            "format": "double",
+            "type": "number"
+          },
+          "experiment": {
+            "description": "The experiment's id.",
+            "type": "string"
+          },
+          "file": {
+            "description": "The SHA-256 of the item's file.",
+            "type": "string"
+          },
+          "item": {
+            "description": "The item's name in the dataset.",
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "label_change": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalBoxLabelChange",
+                "description": "A write of `right`: what it did to the item's labels in the same commit.\nAbsent when no label changed."
+              }
+            ]
+          },
+          "n": {
+            "description": "The prediction's place, as in [`EvalBoxVerdictRequest::n`].",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/EvalBoxVerdictKind"
+          }
+        },
+        "required": [
+          "experiment",
+          "arm",
+          "item",
+          "file",
+          "n",
+          "verdict",
+          "label",
+          "box",
+          "conf",
+          "by",
+          "at"
+        ],
+        "type": "object"
+      },
+      "EvalBoxVerdictFix": {
+        "description": "What a `right` verdict does to the label box the prediction overlaps best.\nEach happens in the commit of the verdict, with `source:\narm:<experiment id>/<arm>`.",
+        "enum": [
+          "none",
+          "box",
+          "label"
+        ],
+        "type": "string"
+      },
+      "EvalBoxVerdictKind": {
+        "description": "What a person says of one prediction of an arm.",
+        "enum": [
+          "right",
+          "wrong"
+        ],
+        "type": "string"
+      },
+      "EvalBoxVerdictList": {
+        "description": "`GET /v1/evals/experiments/boxes/verdicts`: the verdicts of an experiment,\nby arm and item.",
+        "properties": {
+          "as_of_commit_seq": {
+            "description": "The graph commit the page was read at.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/EvalBoxVerdict"
+            },
+            "type": "array"
+          },
+          "has_more": {
+            "type": "boolean"
+          },
+          "next_cursor": {
+            "description": "Pass as `cursor` for the next page; absent on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "object": {
+            "description": "`list`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object",
+          "data",
+          "has_more"
+        ],
+        "type": "object"
+      },
+      "EvalBoxVerdictRequest": {
+        "additionalProperties": false,
+        "description": "`POST /v1/evals/experiments/boxes/verdicts?id=`: a person's verdict on one\nprediction of an arm. A later verdict on the same prediction replaces the\nearlier; there is no delete.",
+        "properties": {
+          "arm": {
+            "description": "The arm's name.",
+            "type": "string"
+          },
+          "fix": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalBoxVerdictFix",
+                "description": "With `right`: change the label box the prediction overlaps best. Absent\nis `none`. A prediction below `matching.confidence` changes no label,\nso it takes no fix (400)."
+              }
+            ]
+          },
+          "item": {
+            "description": "The item: its name in the dataset, or the SHA-256 of its file (64\nlowercase hex characters).",
+            "type": "string"
+          },
+          "n": {
+            "description": "The prediction's place among the arm's predictions for that image, in\nfile order, counted from 0, after the predictions the scorer drops (a\nlabel the dataset does not have, a box with no area, the boxes past the\n5,000 most confident of an image). `GET …/boxes/predictions` lists them\nwith their `n`.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/EvalBoxVerdictKind"
+          }
+        },
+        "required": [
+          "arm",
+          "item",
+          "n",
+          "verdict"
         ],
         "type": "object"
       },
@@ -9526,7 +10566,7 @@
         "type": "object"
       },
       "EvalCocoCategory": {
-        "description": "One label: its id is its place in `install.labels`, from 1.",
+        "description": "One label: its id is the label's stable id (`install.label_ids`; the place\nin `install.labels`, from 1, for a dataset that was never edited).",
         "properties": {
           "id": {
             "format": "int32",
@@ -9659,6 +10699,15 @@
             },
             "type": "array"
           },
+          "commit_seq": {
+            "description": "A `graph` dataset's write: the graph commit of the last save. Read the\nitems as of it (`GET …/item?as_of_commit_seq=`) to see this state\nlater, after another save replaced it.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "created": {
             "description": "RFC 3339, UTC.",
             "type": "string"
@@ -9675,7 +10724,7 @@
             "type": "integer"
           },
           "items": {
-            "description": "The items, in the order they were added. A list leaves them out.",
+            "description": "The items, in the order they were added. A list leaves them out. A\nget of a `graph` dataset returns one page (`limit`, `cursor`), and a\nwrite returns the items it wrote.",
             "items": {
               "$ref": "#/components/schemas/EvalDatasetItem"
             },
@@ -9687,9 +10736,27 @@
           "name": {
             "type": "string"
           },
+          "next_cursor": {
+            "description": "A `graph` dataset's get: pass as `cursor` for the next page of items;\nabsent on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "object": {
             "description": "`eval_dataset`.",
             "type": "string"
+          },
+          "storage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalDatasetStorage",
+                "description": "Where the items are kept. Absent reads as `object`."
+              }
+            ]
           }
         },
         "required": [
@@ -9819,6 +10886,14 @@
               "string",
               "null"
             ]
+          },
+          "label_ids": {
+            "description": "A `boxes` dataset's answer: the stable id of each label of `labels`, in\nthe same order. An id is given when the label is made (the position, for\nthe labels a dataset starts with), never changes and is never used\nagain: a rename or a reorder keeps it. The ids of the COCO export are\nthese. A request does not send them (a create ignores them); a dataset not yet in the graph has\nnone, and its labels have the ids 1, 2, … by position.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
           },
           "labels": {
             "description": "`boxes`: the labels a box may have, in the order the label page\noffers them (its keys 1 to 9 pick the first nine).",
@@ -9960,6 +11035,37 @@
         ],
         "type": "object"
       },
+      "EvalDatasetItemRead": {
+        "description": "`GET /v1/evals/datasets/item`: one item of a dataset with its boxes. For a\n`graph` dataset it is the item at the head, or, with `as_of_commit_seq`,\nas an earlier save left it.",
+        "properties": {
+          "commit_seq": {
+            "description": "A `graph` dataset: the graph commit the item was read at.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "dataset": {
+            "description": "The dataset's id.",
+            "type": "string"
+          },
+          "item": {
+            "$ref": "#/components/schemas/EvalDatasetItem"
+          },
+          "object": {
+            "description": "`dataset_item`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object",
+          "dataset",
+          "item"
+        ],
+        "type": "object"
+      },
       "EvalDatasetItemsRequest": {
         "additionalProperties": false,
         "description": "`POST /v1/evals/datasets/items`: add items to the dataset `id`. An item\nwith the name of an item the dataset has replaces it in its place.",
@@ -9987,6 +11093,32 @@
           "boxes"
         ],
         "type": "string"
+      },
+      "EvalDatasetLabelsRequest": {
+        "additionalProperties": false,
+        "description": "`POST /v1/evals/datasets/labels?id=`: set the labels of a `boxes` dataset.\n`labels` is the full new ordered list (the order is what the number keys\npick: 1 to 64 distinct labels of 1 to 64 characters, no space at either\nend). `rename` maps an old label to its new name. A label has an id that\ndoes not change (`install.label_ids`), so a rename, a reorder or a new label\nis one graph commit that rewrites no box. Each new name is in `labels` and no\nlabel of the dataset has it yet, no two old labels share a new name, and each\nold name is a label of the dataset and is not in `labels`. A label of the\ndataset that is in neither is removed, which needs that no box, ignore region\nand item use it (409 `eval_dataset_label_in_use`).",
+        "properties": {
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "rename": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Old label to new name.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "labels"
+        ],
+        "type": "object"
       },
       "EvalDatasetList": {
         "description": "`GET /v1/evals/datasets`: the graph's datasets, newest first, without\ntheir items.",
@@ -10065,6 +11197,14 @@
           "test",
           "review",
           "answer_key"
+        ],
+        "type": "string"
+      },
+      "EvalDatasetStorage": {
+        "description": "Where a dataset keeps its items.",
+        "enum": [
+          "object",
+          "graph"
         ],
         "type": "string"
       },
@@ -12757,6 +13897,71 @@
         ],
         "type": "object"
       },
+      "FileDatasetEntry": {
+        "description": "A file's place in a `boxes` dataset of the graph: the item that names the\nfile, where labelling stands, and how many boxes and ignore regions it\nhas.",
+        "properties": {
+          "boxes": {
+            "description": "Boxes the item holds, without its ignore regions.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "dataset": {
+            "description": "The dataset (`ds_…`).",
+            "type": "string"
+          },
+          "ignore": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "item": {
+            "description": "The item's name in the dataset.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The dataset's name.",
+            "type": "string"
+          },
+          "sha256": {
+            "description": "The file's SHA-256.",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EvalItemStatus"
+          }
+        },
+        "required": [
+          "sha256",
+          "dataset",
+          "name",
+          "item",
+          "status",
+          "boxes",
+          "ignore"
+        ],
+        "type": "object"
+      },
+      "FileDatasetList": {
+        "description": "`GET /v1/files/datasets?sha256=`: the datasets a file is in, newest\ndataset first, at most [`FILE_DATASETS_MAX`].",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/FileDatasetEntry"
+            },
+            "type": "array"
+          },
+          "object": {
+            "description": "`list`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object",
+          "data"
+        ],
+        "type": "object"
+      },
       "FileDeleteResponse": {
         "description": "`DELETE /v1/files`.",
         "properties": {
@@ -12824,6 +14029,13 @@
               "integer",
               "null"
             ]
+          },
+          "datasets": {
+            "description": "With `dataset`: one entry per listed file, in the same order, with\nthe file's place in that dataset (its item's name, status and box\ncount). Absent in every other list.",
+            "items": {
+              "$ref": "#/components/schemas/FileDatasetEntry"
+            },
+            "type": "array"
           },
           "files": {
             "items": {
@@ -80560,7 +81772,7 @@
             "bearer": []
           }
         ],
-        "summary": "Create an Evals dataset of kind `values`: a `name` and its first `items` (each a name, the input `text`, the `values` a correct run writes and the ones it must `leave_out`), with the `install` it is graded with. Or create it from a workflow test (`source: {kind: \"test\", id}`): the test's answers become the items. A test has one dataset, which the test names (`dataset`): a save of a test whose dataset exists brings that dataset up to date and answers it. At most 500 items and 8 MiB of items; a write's body is at most 1 MiB. Takes `Idempotency-Key`: the same key with the same body answers the same dataset, with another body 409 `idempotency_conflict`",
+        "summary": "Create an Evals dataset of kind `values`: a `name` and its first `items` (each a name, the input `text`, the `values` a correct run writes and the ones it must `leave_out`), with the `install` it is graded with. Or create it from a workflow test (`source: {kind: \"test\", id}`): the test's answers become the items. A test has one dataset, which the test names (`dataset`): a save of a test whose dataset exists brings that dataset up to date and answers it. At most 500 items of a `values` dataset and 8 MiB of its items; a `boxes` dataset keeps its items as facts of the graph, on the files that hold the images, with no limit of items and at most 4,000 boxes on an image (answers `storage: graph` and the first page of its items). A write's body is at most 1 MiB. Takes `Idempotency-Key`: the same key with the same body answers the same dataset, with another body 409 `idempotency_conflict`",
         "tags": [
           "system"
         ]
@@ -81175,6 +82387,24 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "items of a page of a `boxes` dataset, 1 to 500; default 100",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the `next_cursor` of the previous page",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -81400,7 +82630,314 @@
             "bearer": []
           }
         ],
-        "summary": "One Evals dataset with its items, in the order they were added",
+        "summary": "One Evals dataset with its items, in the order they were added. A `boxes` dataset keeps its items in the graph (`storage: graph`) and answers one page of them with `next_cursor`, the cursor of the next page; a `values` dataset, and a `boxes` dataset made before graph storage and not written since, answers every item",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/evals/datasets/item": {
+      "get": {
+        "operationId": "get_v1_evals_datasets_item",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the dataset's id",
+            "in": "query",
+            "name": "id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the item's name",
+            "in": "query",
+            "name": "name",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the SHA-256 of the item's image, instead of its name",
+            "in": "query",
+            "name": "file",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the graph commit to read the item at (the `commit_seq` of a save)",
+            "in": "query",
+            "name": "as_of_commit_seq",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalDatasetItemRead"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "One item of an Evals dataset with its boxes, by `name` or by `file` (the SHA-256 of its image). For a `boxes` dataset in the graph, `as_of_commit_seq` reads the item as the save at that graph commit left it: the history of an image (400 for a dataset still in an object). 404 for no such item",
         "tags": [
           "system"
         ]
@@ -81690,7 +83227,306 @@
             "bearer": []
           }
         ],
-        "summary": "Add items to an Evals dataset. An item with the name of an item the dataset has replaces it in its place. Takes `Idempotency-Key`: a repeat with the same body writes nothing again and answers the dataset as it stands; another body is 409 `idempotency_conflict`",
+        "summary": "Add items to an Evals dataset. An item with the name of an item the dataset has replaces it in its place. A `boxes` dataset saves its items as graph facts on their files, one commit for each 200 items (a save of one image is one commit that replaces that item's boxes and status; two saves of different images never collide), and answers the items as sent with `commit_seq`; a dataset made before graph storage moves into the graph with its first write. Takes `Idempotency-Key`: a repeat with the same body writes nothing again and answers the dataset as it stands; another body is 409 `idempotency_conflict`",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/evals/datasets/labels": {
+      "post": {
+        "operationId": "post_v1_evals_datasets_labels",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Stable client-generated key for safely retrying mutations and supervision writes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the dataset's id",
+            "in": "query",
+            "name": "id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalDatasetLabelsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalDataset"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set the labels of a `boxes` dataset: `labels` is the full new ordered list (the order is what the number keys pick: 1 to 64 distinct labels of 1 to 64 characters, no space at either end) and `rename` maps an old label to its new name. Each label has an id that does not change (`install.label_ids`, in the order of `install.labels`): a rename, a reorder or a new label is one graph commit that rewrites no box, and the history keeps the old names. A new label takes the next id, and the id of a removed label is not used again. Each new name is in `labels` and no label of the dataset has it, no two old labels share a new name, and each old name is a label of the dataset and is not in `labels` (400 `rename`). A label of the dataset that is in neither is removed: 409 `eval_dataset_label_in_use`, with the count, while a box, an ignore region or an item uses it, and nothing is written. Removing a label nothing uses is fine. A dataset made before graph storage moves into the graph first. Two changes of one dataset's labels at once are not supported (409 `conflict`). Stored predictions of box experiments are not rewritten and keep their meaning: an arm keeps what its file's labels meant when it was added (`categories`), so no change of the labels changes a score. Answers the dataset's record, without its items. Takes `Idempotency-Key`; the same request again answers the dataset",
         "tags": [
           "system"
         ]
@@ -82295,6 +84131,2396 @@
           }
         ],
         "summary": "Start an Evals experiment: B against A on the first `max_items` items of a dataset (at most 200, default 200). A is the workflow's configuration in use; `b` changes one part of it, the model of one use (`{model: {use, model}}`) or the settings revision (`{revision}`), not both (400 `experiment_arms_mixed`). Each arm runs as a workflow test on the items, writes nothing to the graph, and each item is graded against the dataset's labels. The estimate must fit `max_cost_usd` (default 5.00, at most 100) and the environment's monthly workflow budget (429 `workflow_budget_exceeded`). Experiments of a graph run one at a time. Takes `Idempotency-Key`: the same key with the same body answers the same experiment, with another body 409 `idempotency_conflict`",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/evals/experiments/boxes": {
+      "delete": {
+        "operationId": "delete_v1_evals_experiments_boxes",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Stable client-generated key for safely retrying mutations and supervision writes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the experiment's id",
+            "in": "query",
+            "name": "id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalBoxExperimentDeleted"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete a box experiment. Its predictions files stay in the graph's files. A get then answers 404. Takes `Idempotency-Key`",
+        "tags": [
+          "system"
+        ]
+      },
+      "get": {
+        "operationId": "get_v1_evals_experiments_boxes",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "only the experiments on this dataset",
+            "in": "query",
+            "name": "dataset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "experiments, 1 to 50; default 20",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the `next_cursor` of the previous page",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalBoxExperimentList"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The graph's box experiments, newest first, without their reports",
+        "tags": [
+          "system"
+        ]
+      },
+      "post": {
+        "operationId": "post_v1_evals_experiments_boxes",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Stable client-generated key for safely retrying mutations and supervision writes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalBoxExperimentCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalBoxExperiment"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a box experiment: one to 20 arms of uploaded predictions (COCO results or JSONL, a file of the graph named by its SHA-256) on the items of a dataset of kind `boxes`. LBB runs no model. The server scores every arm against the dataset's labels with the matching rule of score_det.py (one to one, IoU 0.3 or the prediction's centre inside the reference scaled 1.5, ignore regions) at the experiment's confidence threshold (`matching`, default 0.5). It refuses with 400 a file the graph does not have, a file that is not in its format or names no item, a dataset of another kind, and a name an earlier arm has. The answer has no report: read it with `…/boxes/get`. Takes `Idempotency-Key`: the same key with the same body answers the same experiment, with another body 409 `idempotency_conflict`",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/evals/experiments/boxes/arms": {
+      "post": {
+        "operationId": "post_v1_evals_experiments_boxes_arms",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Stable client-generated key for safely retrying mutations and supervision writes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the experiment's id",
+            "in": "query",
+            "name": "id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalBoxArmRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalBoxExperiment"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add an arm to a box experiment: a model's predictions, checked as a create checks them. An experiment holds at most 20 arms. An arm added again with the same name and content answers the experiment as it stands; the same name with other content is 400. Takes `Idempotency-Key`",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/evals/experiments/boxes/get": {
+      "get": {
+        "operationId": "get_v1_evals_experiments_boxes_get",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the experiment's id",
+            "in": "query",
+            "name": "id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the name of the arm the others are compared with; default the first arm",
+            "in": "query",
+            "name": "baseline",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalBoxExperiment"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "One box experiment with its report: per arm and label the precision, recall and F1 with the counts, the mean IoU and edge offsets of the matches, the error types, the best confidence threshold of a sweep (chosen on the scored items themselves), and each arm's F1 difference against the baseline arm with a paired bootstrap 95% interval over the images. The report is computed from the dataset's current labels and cached by their etag, so it follows a label change. Only items with status `done` (or none) count, and only the labels an item is labelled for",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/evals/experiments/boxes/predictions": {
+      "get": {
+        "operationId": "get_v1_evals_experiments_boxes_predictions",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the experiment's id",
+            "in": "query",
+            "name": "id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the arm's name",
+            "in": "query",
+            "name": "arm",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the item: its name, or the SHA-256 of its file",
+            "in": "query",
+            "name": "item",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalBoxPredictionList"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "An arm's predictions on one image, in file order, each with its place `n`, label, box, confidence and the verdict stored for it. The predictions are read as the scorer reads them, whatever the item's status",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/evals/experiments/boxes/verdicts": {
+      "get": {
+        "operationId": "get_v1_evals_experiments_boxes_verdicts",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the experiment's id",
+            "in": "query",
+            "name": "id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "only the verdicts on this arm's predictions",
+            "in": "query",
+            "name": "arm",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "only the verdicts on this item: its name, or the SHA-256 of its file",
+            "in": "query",
+            "name": "item",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "only `right` or only `wrong`",
+            "in": "query",
+            "name": "verdict",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "verdicts per page, 1 to 500; default 100",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the `next_cursor` of the previous page",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the graph commit to read at",
+            "in": "query",
+            "name": "as_of_commit_seq",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalBoxVerdictList"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The verdicts people gave to the predictions of a box experiment's arms: `right` or `wrong`, with the prediction's label and box, who gave it (`by`) and when (`at`). Filter by `arm`, by `item` (its name or its file's SHA-256) and by `verdict`; a page holds at most 500, ordered stably, with `next_cursor`. `as_of_commit_seq` reads the verdicts as they were at that graph commit: the history of a verdict. An experiment on a dataset not yet in the graph has none",
+        "tags": [
+          "system"
+        ]
+      },
+      "post": {
+        "operationId": "post_v1_evals_experiments_boxes_verdicts",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Stable client-generated key for safely retrying mutations and supervision writes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the experiment's id",
+            "in": "query",
+            "name": "id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalBoxVerdictRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalBoxVerdict"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Give a verdict to one prediction of an arm: `{arm, item, n, verdict}`, `n` the prediction's place among the arm's predictions for that image, from 0, in file order, after the ones the scorer drops (`GET …/boxes/predictions` lists them). One graph commit. `right` on a prediction at or above `matching.confidence` that matches no label box also adds its box to the item's labels in the same commit (`source: arm:<experiment id>/<arm>`, `label_change: added`), so the next report counts it. `fix` goes with `right`: `box` moves the label box the prediction overlaps best (of its label, IoU 0.1 or more) to the prediction's coordinates, `label` gives the best-overlapping label box of another label (one the prediction is eligible for) the prediction's label; the highest IoU wins and a tie goes to the first box (400 `fix` when there is none). A prediction below `matching.confidence` changes no label and takes no `fix`; the report counts a `right` on one as `right_below_threshold`. `wrong` stores only the verdict. A later verdict on the same prediction replaces the earlier; the same verdict again changes nothing (no `commit_seq`). A dataset made before graph storage moves into the graph first. Takes `Idempotency-Key`",
         "tags": [
           "system"
         ]
@@ -87261,6 +91487,15 @@
             }
           },
           {
+            "description": "only the files of this `boxes` dataset (`ds_…`), in the order of its items",
+            "in": "query",
+            "name": "dataset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "description": "the `next` cursor of the previous page of the same list",
             "in": "query",
             "name": "after",
@@ -87511,7 +91746,7 @@
             "bearer": []
           }
         ],
-        "summary": "One page of the graph's files, newest upload first, with what the parse workflow (`documents.parse`) made of each. Without `limit`, the newest 1,000. `next` is the cursor of the next page; a page can hold fewer than `limit` files while `next` is set. With `parse_status` or `name`, one SPARQL read of the `Document` facts at the published generation finds the page, and `as_of_commit_seq` names the commit it read; a file whose record no longer matches (a rename or a parse since) is left out. 400 for an invalid `limit`, `after`, `parse_status` or `name`",
+        "summary": "One page of the graph's files, newest upload first, with what the parse workflow (`documents.parse`) made of each. Without `limit`, the newest 1,000. `next` is the cursor of the next page; a page can hold fewer than `limit` files while `next` is set. With `parse_status` or `name`, one SPARQL read of the `Document` facts at the published generation finds the page, and `as_of_commit_seq` names the commit it read; a file whose record no longer matches (a rename or a parse since) is left out. With `dataset`, the files of a `boxes` dataset in the order of its items, each with its place in the dataset (`datasets`: the item's name, status and box count, in the same order as `files`); it takes no other filter. 400 for an invalid `limit`, `after`, `parse_status`, `name` or `dataset`",
         "tags": [
           "files"
         ]
@@ -88817,6 +93052,286 @@
           }
         ],
         "summary": "The graph's files by parse status: a SPARQL count over the `Document` entities of the published generation, with the commit it holds (`as_of_commit_seq`). A file with no parse yet counts as `waiting`",
+        "tags": [
+          "files"
+        ]
+      }
+    },
+    "/v1/files/datasets": {
+      "get": {
+        "operationId": "get_v1_files_datasets",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the file's SHA-256, hex",
+            "in": "query",
+            "name": "sha256",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileDatasetList"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The `boxes` datasets that hold one file, newest dataset first, at most 100: for each, the item's name, its status (`todo`, `done`, `skipped`) and how many boxes and ignore regions it has. A dataset made before graph storage and not written since is not searched; a deleted dataset is left out. 400 for an invalid `sha256`",
         "tags": [
           "files"
         ]

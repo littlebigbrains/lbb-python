@@ -52,6 +52,7 @@ from ._client_base import (
     _error_body_field,
     _eval_experiment_open,
     _eval_experiment_timeout,
+    _EvalBoxExperimentsNamespace,
     _EvalDatasetsNamespace,
     _EvalExperimentsNamespace,
     _EvalsNamespace,
@@ -760,9 +761,61 @@ class _SyncEvalDatasetsNamespace(_EvalDatasetsNamespace):
         page after page (``limit`` datasets per page)."""
         return _every(lambda cursor: self.list(limit=limit, cursor=cursor))
 
+    def all_items(
+        self, dataset_id: str, *, limit: int | None = None
+    ) -> Iterator[models.EvalDatasetItem]:
+        """Every item of a dataset: :meth:`get` page after page (``limit``
+        items per page)."""
+        cursor: str | None = None
+        while True:
+            page = self.get(dataset_id, limit=limit, cursor=cursor)
+            yield from page.items or []
+            if not page.next_cursor:
+                return
+            cursor = page.next_cursor
+
+
+class _SyncEvalBoxExperimentsNamespace(_EvalBoxExperimentsNamespace):
+    __doc__ = _EvalBoxExperimentsNamespace.__doc__
+
+    def all(
+        self, *, dataset: str | None = None, limit: int | None = None
+    ) -> Iterator[models.EvalBoxExperiment]:
+        """Every box experiment the filter matches, newest first, without
+        reports: :meth:`list` page after page (``limit`` per page)."""
+        return _every(lambda cursor: self.list(dataset=dataset, limit=limit, cursor=cursor))
+
+    def all_verdicts(
+        self,
+        experiment_id: str,
+        *,
+        arm: str | None = None,
+        item: str | None = None,
+        verdict: str | None = None,
+        limit: int | None = None,
+        as_of_commit_seq: int | None = None,
+    ) -> Iterator[models.EvalBoxVerdict]:
+        """Every verdict the filters match: :meth:`verdicts` page after page."""
+        return _every(
+            lambda cursor: self.verdicts(
+                experiment_id,
+                arm=arm,
+                item=item,
+                verdict=verdict,
+                limit=limit,
+                cursor=cursor,
+                as_of_commit_seq=as_of_commit_seq,
+            )
+        )
+
 
 class _SyncEvalExperimentsNamespace(_EvalExperimentsNamespace):
     __doc__ = _EvalExperimentsNamespace.__doc__
+    boxes: _SyncEvalBoxExperimentsNamespace
+
+    def __init__(self, client: _BaseLbbClient) -> None:
+        super().__init__(client)
+        self.boxes = _SyncEvalBoxExperimentsNamespace(client)
 
     def all(
         self,

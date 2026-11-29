@@ -63,6 +63,7 @@ from ._client_base import (
     _error_body_field,
     _eval_experiment_open,
     _eval_experiment_timeout,
+    _EvalBoxExperimentsNamespace,
     _EvalDatasetsNamespace,
     _EvalExperimentsNamespace,
     _EvalsNamespace,
@@ -1923,8 +1924,41 @@ class _AsyncEvalDatasetsNamespace(_EvalDatasetsNamespace):
         page after page (``limit`` datasets per page)."""
         return _aevery(lambda cursor: self.list(limit=limit, cursor=cursor))
 
-    async def get(self, dataset_id: str) -> models.EvalDataset:
-        return cast(models.EvalDataset, await super().get(dataset_id))
+    async def get(
+        self, dataset_id: str, *, limit: int | None = None, cursor: str | None = None
+    ) -> models.EvalDataset:
+        return cast(
+            models.EvalDataset, await super().get(dataset_id, limit=limit, cursor=cursor)
+        )
+
+    async def all_items(
+        self, dataset_id: str, *, limit: int | None = None
+    ) -> AsyncIterator[models.EvalDatasetItem]:
+        """Every item of a dataset: :meth:`get` page after page (``limit``
+        items per page)."""
+        cursor: str | None = None
+        while True:
+            page = await self.get(dataset_id, limit=limit, cursor=cursor)
+            for item in page.items or []:
+                yield item
+            if not page.next_cursor:
+                return
+            cursor = page.next_cursor
+
+    async def item(
+        self,
+        dataset_id: str,
+        *,
+        name: str | None = None,
+        file: str | None = None,
+        as_of_commit_seq: int | None = None,
+    ) -> models.EvalDatasetItemRead:
+        return cast(
+            models.EvalDatasetItemRead,
+            await super().item(
+                dataset_id, name=name, file=file, as_of_commit_seq=as_of_commit_seq
+            ),
+        )
 
     async def add_items(
         self,
@@ -1936,6 +1970,21 @@ class _AsyncEvalDatasetsNamespace(_EvalDatasetsNamespace):
         return cast(
             models.EvalDataset,
             await super().add_items(dataset_id, items, idempotency_key=idempotency_key),
+        )
+
+    async def set_labels(
+        self,
+        dataset_id: str,
+        labels: Sequence[str],
+        *,
+        rename: Mapping[str, str] | None = None,
+        idempotency_key: str | None = None,
+    ) -> models.EvalDataset:
+        return cast(
+            models.EvalDataset,
+            await super().set_labels(
+                dataset_id, labels, rename=rename, idempotency_key=idempotency_key
+            ),
         )
 
     async def export(self, dataset_id: str) -> models.EvalDatasetExport:
@@ -1969,8 +2018,163 @@ class _AsyncEvalDatasetsNamespace(_EvalDatasetsNamespace):
         )
 
 
+class _AsyncEvalBoxExperimentsNamespace(_EvalBoxExperimentsNamespace):
+    __doc__ = _EvalBoxExperimentsNamespace.__doc__
+
+    async def create(
+        self,
+        dataset: str,
+        arms: Sequence[Mapping[str, Any]],
+        *,
+        name: str | None = None,
+        matching: Mapping[str, Any] | None = None,
+        idempotency_key: str | None = None,
+    ) -> models.EvalBoxExperiment:
+        return cast(
+            models.EvalBoxExperiment,
+            await super().create(
+                dataset,
+                arms,
+                name=name,
+                matching=matching,
+                idempotency_key=idempotency_key,
+            ),
+        )
+
+    async def add_arm(
+        self,
+        experiment_id: str,
+        arm: Mapping[str, Any],
+        *,
+        idempotency_key: str | None = None,
+    ) -> models.EvalBoxExperiment:
+        return cast(
+            models.EvalBoxExperiment,
+            await super().add_arm(experiment_id, arm, idempotency_key=idempotency_key),
+        )
+
+    async def get(
+        self, experiment_id: str, *, baseline: str | None = None
+    ) -> models.EvalBoxExperiment:
+        return cast(
+            models.EvalBoxExperiment,
+            await super().get(experiment_id, baseline=baseline),
+        )
+
+    async def list(
+        self,
+        *,
+        dataset: str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> models.EvalBoxExperimentList:
+        return cast(
+            models.EvalBoxExperimentList,
+            await super().list(dataset=dataset, limit=limit, cursor=cursor),
+        )
+
+    def all(
+        self, *, dataset: str | None = None, limit: int | None = None
+    ) -> AsyncIterator[models.EvalBoxExperiment]:
+        """Every box experiment the filter matches, newest first, without
+        reports: :meth:`list` page after page (``limit`` per page)."""
+        return _aevery(lambda cursor: self.list(dataset=dataset, limit=limit, cursor=cursor))
+
+    async def verdict(
+        self,
+        experiment_id: str,
+        *,
+        arm: str,
+        item: str,
+        n: int,
+        verdict: str,
+        fix: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> models.EvalBoxVerdict:
+        return cast(
+            models.EvalBoxVerdict,
+            await super().verdict(
+                experiment_id,
+                arm=arm,
+                item=item,
+                n=n,
+                verdict=verdict,
+                fix=fix,
+                idempotency_key=idempotency_key,
+            ),
+        )
+
+    async def verdicts(
+        self,
+        experiment_id: str,
+        *,
+        arm: str | None = None,
+        item: str | None = None,
+        verdict: str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+        as_of_commit_seq: int | None = None,
+    ) -> models.EvalBoxVerdictList:
+        return cast(
+            models.EvalBoxVerdictList,
+            await super().verdicts(
+                experiment_id,
+                arm=arm,
+                item=item,
+                verdict=verdict,
+                limit=limit,
+                cursor=cursor,
+                as_of_commit_seq=as_of_commit_seq,
+            ),
+        )
+
+    def all_verdicts(
+        self,
+        experiment_id: str,
+        *,
+        arm: str | None = None,
+        item: str | None = None,
+        verdict: str | None = None,
+        limit: int | None = None,
+        as_of_commit_seq: int | None = None,
+    ) -> AsyncIterator[models.EvalBoxVerdict]:
+        """Every verdict the filters match: :meth:`verdicts` page after page."""
+        return _aevery(
+            lambda cursor: self.verdicts(
+                experiment_id,
+                arm=arm,
+                item=item,
+                verdict=verdict,
+                limit=limit,
+                cursor=cursor,
+                as_of_commit_seq=as_of_commit_seq,
+            )
+        )
+
+    async def predictions(
+        self, experiment_id: str, *, arm: str, item: str
+    ) -> models.EvalBoxPredictionList:
+        return cast(
+            models.EvalBoxPredictionList,
+            await super().predictions(experiment_id, arm=arm, item=item),
+        )
+
+    async def delete(
+        self, experiment_id: str, *, idempotency_key: str | None = None
+    ) -> models.EvalBoxExperimentDeleted:
+        return cast(
+            models.EvalBoxExperimentDeleted,
+            await super().delete(experiment_id, idempotency_key=idempotency_key),
+        )
+
+
 class _AsyncEvalExperimentsNamespace(_EvalExperimentsNamespace):
     __doc__ = _EvalExperimentsNamespace.__doc__
+    boxes: _AsyncEvalBoxExperimentsNamespace
+
+    def __init__(self, client: _BaseLbbClient) -> None:
+        super().__init__(client)
+        self.boxes = _AsyncEvalBoxExperimentsNamespace(client)
 
     async def create(
         self,
