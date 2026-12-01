@@ -4,6 +4,14 @@ All notable changes to the `littlebigbrain` Python SDK are documented here.
 
 ## Unreleased
 
+- Sandboxes are paid from the prepaid balance, separate from the plan. A `create`, `run`,
+  `scoped` or `resume` that the balance cannot cover now raises
+  `lbb.sandboxes.SandboxBalanceError` (`402 balance_insufficient`, still an `LbbError`) with
+  `balance`, `required`, `shortfall`, `currency` (`eur` or `usd`) and `top_up_url`, the
+  console page to top up. A retrieve of a sandbox has `cost.customer` (`currency`,
+  `settled_nano`, `open_nano`): the price in the currency of the balance, in nano-units.
+  The other `cost` amounts are the operator's cost in US dollars, not the price.
+
 - GPU runs: an arm of a box experiment may run a model on a rented GPU.
   `client.compute.gpus()` lists the GPU types with the live price and the stock;
   `client.evals.run_models()` lists the models an operator allows;
