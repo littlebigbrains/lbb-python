@@ -72,6 +72,7 @@ from ._client_base import (
     _NamedWorkflowsNamespace,
     _OntologyNamespace,
     _parse_model,
+    _publication_reached,
     _QueryNamespace,
     _raw_response,
     _retries_status,
@@ -1618,16 +1619,13 @@ class LbbClient(_BaseLbbClient):
                 "/v1/graph/publication-status",
                 options={"max_retries": 0},
             )
+            if _publication_reached(status, target_seq):
+                return status
             if status.state == models.PublicationState.blocked:
                 raise RuntimeError(
                     f"publication blocked at {status.current_stage or 'unknown stage'}: "
                     f"{status.retry.message}"
                 )
-            if (
-                status.state == models.PublicationState.current
-                and status.published_seq >= target_seq
-            ):
-                return status
             now = time.monotonic()
             if now >= deadline:
                 raise TimeoutError(

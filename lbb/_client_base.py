@@ -3514,16 +3514,13 @@ class _GraphNamespace(_StarterWorkflowMethods):
         deadline = time.monotonic() + timeout
         while True:
             status = self.publication_status_model()
+            if _publication_reached(status, target_seq):
+                return status
             if status.state == models.PublicationState.blocked:
                 raise RuntimeError(
                     f"publication blocked at {status.current_stage or 'unknown stage'}: "
                     f"{status.retry.message}"
                 )
-            if (
-                status.state == models.PublicationState.current
-                and status.published_seq >= target_seq
-            ):
-                return status
             now = time.monotonic()
             if now >= deadline:
                 raise TimeoutError(
@@ -5114,6 +5111,21 @@ class _QueryNamespace:
             params=params or None,
             options={"retry": False, **(options or {})},
         )
+
+
+def _publication_reached(
+    status: models.PublicationStatusResponse,
+    target_seq: int,
+) -> bool:
+    """Return True once ``target_seq`` is folded into the immutable RDF base.
+
+    For positive sequence targets, return as soon as ``published_seq >= target_seq``
+    even while newer commits keep the graph in ``building``/``publishing`` (or
+    block a later commit). For ``target_seq == 0``, keep requiring ``current``.
+    """
+    if target_seq > 0:
+        return status.published_seq >= target_seq
+    return status.state == models.PublicationState.current
 
 
 def _ask_body(

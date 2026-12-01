@@ -88,6 +88,7 @@ from ._client_base import (
     _OntologyStartersNamespace,
     _open_download,
     _parse_model,
+    _publication_reached,
     _QueryNamespace,
     _raw_response,
     _retries_status,
@@ -976,16 +977,13 @@ class _AsyncGraphNamespace(_AsyncStarterWorkflowMethods, _GraphNamespace):
         deadline = loop.time() + timeout
         while True:
             status = await self.publication_status_model()
+            if _publication_reached(status, target_seq):
+                return status
             if status.state == models.PublicationState.blocked:
                 raise RuntimeError(
                     f"publication blocked at {status.current_stage or 'unknown stage'}: "
                     f"{status.retry.message}"
                 )
-            if (
-                status.state == models.PublicationState.current
-                and status.published_seq >= target_seq
-            ):
-                return status
             now = loop.time()
             if now >= deadline:
                 raise TimeoutError(
@@ -2727,16 +2725,13 @@ class AsyncLbbClient(_AsyncStarterWorkflowMethods, _BaseLbbClient):
                 "/v1/graph/publication-status",
                 options={"max_retries": 0},
             )
+            if _publication_reached(status, target_seq):
+                return status
             if status.state == models.PublicationState.blocked:
                 raise RuntimeError(
                     f"publication blocked at {status.current_stage or 'unknown stage'}: "
                     f"{status.retry.message}"
                 )
-            if (
-                status.state == models.PublicationState.current
-                and status.published_seq >= target_seq
-            ):
-                return status
             now = loop.time()
             if now >= deadline:
                 raise TimeoutError(

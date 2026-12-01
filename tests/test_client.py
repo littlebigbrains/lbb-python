@@ -2727,6 +2727,104 @@ class SyncClientTests(unittest.TestCase):
         self.assertEqual(status.published_seq, 7)
         self.assertEqual(dict(seen[0].url.params), {"graph": "perritos"})
 
+    def test_wait_for_published_returns_during_burst_when_target_is_covered(
+        self,
+    ) -> None:
+        seen: list[httpx.Request] = []
+        with LbbClient(
+            "http://h",
+            transport=capturing_transport(
+                seen,
+                [
+                    {
+                        "json": publication_status_payload(
+                            "building",
+                            head_seq=12,
+                            target_seq=12,
+                            published_seq=5,
+                            stage="building",
+                        )
+                    },
+                    {
+                        "json": publication_status_payload(
+                            "building",
+                            head_seq=15,
+                            target_seq=15,
+                            published_seq=7,
+                            stage="building",
+                        )
+                    },
+                ],
+            ),
+        ) as client:
+            status = client.wait_for_published(7, poll_interval=0)
+        self.assertEqual(status.state, model_module.PublicationState.building)
+        self.assertEqual(status.published_seq, 7)
+        self.assertEqual(len(seen), 2)
+
+    def test_wait_for_published_returns_when_later_commit_is_blocked(self) -> None:
+        with LbbClient(
+            "http://h",
+            transport=capturing_transport(
+                [],
+                {
+                    "json": publication_status_payload(
+                        "blocked",
+                        head_seq=12,
+                        target_seq=12,
+                        published_seq=7,
+                        stage="building",
+                    )
+                },
+            ),
+        ) as client:
+            status = client.wait_for_published(7, poll_interval=0)
+        self.assertEqual(status.published_seq, 7)
+
+    def test_wait_for_published_zero_still_waits_for_current(self) -> None:
+        seen: list[httpx.Request] = []
+        with LbbClient(
+            "http://h",
+            transport=capturing_transport(
+                seen,
+                [
+                    {
+                        "json": publication_status_payload(
+                            "building", head_seq=0, target_seq=0, published_seq=0
+                        )
+                    },
+                    {
+                        "json": publication_status_payload(
+                            "current", head_seq=0, target_seq=0, published_seq=0
+                        )
+                    },
+                ],
+            ),
+        ) as client:
+            status = client.wait_for_published(0, poll_interval=0)
+        self.assertEqual(status.state, model_module.PublicationState.current)
+        self.assertEqual(len(seen), 2)
+
+    def test_graph_wait_for_published_returns_during_burst(self) -> None:
+        with LbbClient(
+            "http://h",
+            transport=capturing_transport(
+                [],
+                {
+                    "json": publication_status_payload(
+                        "publishing",
+                        head_seq=14,
+                        target_seq=14,
+                        published_seq=7,
+                        stage="publishing",
+                    )
+                },
+            ),
+        ) as client:
+            status = client.graph("perritos").wait_for_published(7, poll_interval=0)
+        self.assertEqual(status.published_seq, 7)
+        self.assertEqual(status.state, model_module.PublicationState.publishing)
+
     def test_activity_reads_the_graphs_background_work(self) -> None:
         payload = {
             "graph_id": "perritos",
@@ -4628,6 +4726,42 @@ class AsyncClientTests(unittest.IsolatedAsyncioTestCase):
             status = await client.wait_for_published(7, poll_interval=0)
         self.assertEqual(status.state, model_module.PublicationState.current)
         self.assertEqual(status.published_seq, 7)
+
+    async def test_async_wait_for_published_returns_during_burst(self) -> None:
+        responses = iter(
+            [
+                httpx.Response(
+                    200,
+                    json=publication_status_payload(
+                        "building",
+                        head_seq=12,
+                        target_seq=12,
+                        published_seq=5,
+                        stage="building",
+                    ),
+                ),
+                httpx.Response(
+                    200,
+                    json=publication_status_payload(
+                        "building",
+                        head_seq=16,
+                        target_seq=16,
+                        published_seq=8,
+                        stage="building",
+                    ),
+                ),
+            ]
+        )
+
+        def handler(_request: httpx.Request) -> httpx.Response:
+            return next(responses)
+
+        async with AsyncLbbClient(
+            "http://h", transport=httpx.MockTransport(handler)
+        ) as client:
+            status = await client.wait_for_published(7, poll_interval=0)
+        self.assertEqual(status.state, model_module.PublicationState.building)
+        self.assertEqual(status.published_seq, 8)
 
     async def test_async_model_activity_reads_the_month(self) -> None:
         payload = {
