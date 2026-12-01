@@ -25,11 +25,12 @@ has the same names with ``await`` and ``async with``.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from types import TracebackType
-from typing import Any, Final
+from typing import Any, Final, NoReturn
 
 from ._client_base import LbbError, RequestOptions, _BaseLbbClient
 
@@ -37,6 +38,89 @@ from ._client_base import LbbError, RequestOptions, _BaseLbbClient
 SANDBOX_WAIT_MS_MAX: Final = 30_000
 #: The most a lost run goes again: the design says twice for the class ``fresh``.
 LOST_RETRIES_MAX: Final = 2
+
+
+#: Where a person tops up the prepaid balance that pays for sandboxes: the Sandboxes page of the console.
+CONSOLE_TOP_UP_URL: Final = "https://cloud.littlebigbrain.com/#/sandboxes"
+
+
+def _amount(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value)
+
+
+class SandboxBalanceError(LbbError):
+    """``402 balance_insufficient``: the prepaid balance does not cover the first
+    hour of a sandbox.
+
+    A start (``create``, ``run``, ``scoped``) and a ``resume`` hold one hour of
+    the sandbox's size before anything starts, so nothing was made and nothing
+    was held. Sandboxes and GPUs are paid from the prepaid balance, separate
+    from the plan.
+
+    It is an :class:`LbbError` with its ``status_code`` (402), ``code``
+    (``"balance_insufficient"``) and ``details``. It adds the figures in the
+    currency of the account (``currency``: ``"eur"`` with VAT, ``"usd"`` before
+    tax): ``balance`` (what can be spent), ``required`` (what the first hour
+    holds back), ``shortfall`` and ``top_up_url`` in the console. Top up, then
+    send the same call again.
+    """
+
+    def __init__(self, source: LbbError) -> None:
+        super().__init__(source.status_code, source.body, source.error)
+        details = source.details if isinstance(source.details, Mapping) else {}
+        #: What the balance can spend now.
+        self.balance: float | None = _amount(details.get("balance_eur"))
+        #: What the first hour of the sandbox holds back.
+        self.required: float | None = _amount(details.get("max_eur"))
+        #: How far the balance is short of ``required``.
+        self.shortfall: float | None = _amount(details.get("short_eur"))
+        #: The currency of the three amounts, and of the account's balance.
+        self.currency: str = "usd" if details.get("currency") == "usd" else "eur"
+        #: The console page where the balance is topped up.
+        self.top_up_url: str = CONSOLE_TOP_UP_URL
+        symbol = "$" if self.currency == "usd" else "\u20ac"
+        if self.shortfall is not None:
+            figures = (
+                f" is short by {symbol}{self.shortfall:.2f} for the first hour of this sandbox"
+            )
+            if self.balance is not None and self.required is not None:
+                figures += (
+                    f" (balance {symbol}{self.balance:.2f}, needed {symbol}{self.required:.2f})"
+                )
+        else:
+            figures = " does not cover the first hour of this sandbox"
+        self.args = (
+            f"Your prepaid balance{figures}. Top up at {self.top_up_url}, then try again.",
+        )
+
+
+def _reraise_balance(error: LbbError) -> NoReturn:
+    """Raise ``error``; a ``402 balance_insufficient`` is raised as a :class:`SandboxBalanceError`."""
+    if error.status_code == 402 and error.code == "balance_insufficient":
+        raise SandboxBalanceError(error) from error
+    raise error
+
+
+async def _holding_async(call: Any) -> Any:
+    try:
+        return await call
+    except LbbError as error:
+        _reraise_balance(error)
+
+
+def _holding(call: Callable[[], Any]) -> Any:
+    """Run a call that holds money from the balance. A short balance raises a
+    :class:`SandboxBalanceError`. The call is sync or async, as the client is: an
+    async client answers an awaitable, which is wrapped the same way."""
+    try:
+        result = call()
+    except LbbError as error:
+        _reraise_balance(error)
+    if inspect.isawaitable(result):
+        return _holding_async(result)
+    return result
 
 
 def _lost_retries(requested: int) -> int:
@@ -468,10 +552,14 @@ class _SyncSandboxHandle(_SandboxHandleBase):
         return self.record
 
     def resume(self) -> dict[str, Any]:
-        """Start a stopped sandbox from its disk."""
-        self.record = self._client._request(
-            "POST", "/v1/sandboxes/resume", params=self._params(), options={"retry": True}
-        )
+        """Start a stopped sandbox from its disk. A balance that does not cover
+        the first hour raises :class:`SandboxBalanceError`."""
+        try:
+            self.record = self._client._request(
+                "POST", "/v1/sandboxes/resume", params=self._params(), options={"retry": True}
+            )
+        except LbbError as error:
+            _reraise_balance(error)
         return self.record
 
     def update(
@@ -521,10 +609,14 @@ class _AsyncSandboxHandle(_SandboxHandleBase):
         return self.record
 
     async def resume(self) -> dict[str, Any]:
-        """Start a stopped sandbox from its disk."""
-        self.record = await self._client._request(
-            "POST", "/v1/sandboxes/resume", params=self._params(), options={"retry": True}
-        )
+        """Start a stopped sandbox from its disk. A balance that does not cover
+        the first hour raises :class:`SandboxBalanceError`."""
+        try:
+            self.record = await self._client._request(
+                "POST", "/v1/sandboxes/resume", params=self._params(), options={"retry": True}
+            )
+        except LbbError as error:
+            _reraise_balance(error)
         return self.record
 
     async def update(
@@ -725,9 +817,12 @@ class _SandboxesBase:
         )
 
     def resume(self, id: str) -> Any:
-        """Start a stopped sandbox from its disk."""
-        return self._client._request(
-            "POST", "/v1/sandboxes/resume", params={"id": id}, options={"retry": True}
+        """Start a stopped sandbox from its disk. A balance that does not cover
+        the first hour raises :class:`SandboxBalanceError`."""
+        return _holding(
+            lambda: self._client._request(
+                "POST", "/v1/sandboxes/resume", params={"id": id}, options={"retry": True}
+            )
         )
 
     def delete(self, id: str) -> Any:
@@ -818,12 +913,15 @@ class _SyncSandboxes(_SandboxesBase):
         return _SyncSandboxHandle(self._client, dict(record))
 
     def _create_handle(self, body: dict[str, Any], key: str | None) -> _SyncSandboxHandle:
-        record = self._client._request(
-            "POST",
-            "/v1/sandboxes",
-            body=body,
-            idempotency_key=key or self._client.idempotency_key("sandboxes.create"),
-        )
+        try:
+            record = self._client._request(
+                "POST",
+                "/v1/sandboxes",
+                body=body,
+                idempotency_key=key or self._client.idempotency_key("sandboxes.create"),
+            )
+        except LbbError as error:
+            _reraise_balance(error)
         return _SyncSandboxHandle(self._client, record)
 
     def create(
@@ -943,13 +1041,16 @@ class _SyncSandboxes(_SandboxesBase):
         attempt = 1
         while True:
             key = base_key if attempt == 1 else f"{base_key}.{attempt}"
-            sandbox: dict[str, Any] = self._client._request(
-                "POST",
-                "/v1/sandboxes",
-                body=_fenced(body, workflow_fence, attempt),
-                idempotency_key=key,
-                options=options,
-            )
+            try:
+                sandbox: dict[str, Any] = self._client._request(
+                    "POST",
+                    "/v1/sandboxes",
+                    body=_fenced(body, workflow_fence, attempt),
+                    idempotency_key=key,
+                    options=options,
+                )
+            except LbbError as error:
+                _reraise_balance(error)
             began = time.monotonic()
             pause = 0.25
             while not _run_is_final(sandbox):
@@ -982,12 +1083,15 @@ class _AsyncSandboxes(_SandboxesBase):
         return _AsyncSandboxHandle(self._client, dict(record))
 
     async def _create_handle(self, body: dict[str, Any], key: str | None) -> _AsyncSandboxHandle:
-        record = await self._client._request(
-            "POST",
-            "/v1/sandboxes",
-            body=body,
-            idempotency_key=key or self._client.idempotency_key("sandboxes.create"),
-        )
+        try:
+            record = await self._client._request(
+                "POST",
+                "/v1/sandboxes",
+                body=body,
+                idempotency_key=key or self._client.idempotency_key("sandboxes.create"),
+            )
+        except LbbError as error:
+            _reraise_balance(error)
         return _AsyncSandboxHandle(self._client, record)
 
     async def create(
@@ -1079,13 +1183,16 @@ class _AsyncSandboxes(_SandboxesBase):
         attempt = 1
         while True:
             key = base_key if attempt == 1 else f"{base_key}.{attempt}"
-            sandbox: dict[str, Any] = await self._client._request(
-                "POST",
-                "/v1/sandboxes",
-                body=_fenced(body, workflow_fence, attempt),
-                idempotency_key=key,
-                options=options,
-            )
+            try:
+                sandbox: dict[str, Any] = await self._client._request(
+                    "POST",
+                    "/v1/sandboxes",
+                    body=_fenced(body, workflow_fence, attempt),
+                    idempotency_key=key,
+                    options=options,
+                )
+            except LbbError as error:
+                _reraise_balance(error)
             began = time.monotonic()
             pause = 0.25
             while not _run_is_final(sandbox):

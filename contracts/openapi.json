@@ -37079,6 +37079,8 @@
           "sandbox_stopped",
           "sandbox_destroyed",
           "budget",
+          "balance",
+          "balance_unavailable",
           "start_error",
           "start_lost",
           "host_lost",
@@ -37126,8 +37128,19 @@
         "type": "string"
       },
       "SandboxCost": {
-        "description": "What a sandbox cost so far, in millionths of a US dollar. A sandbox is paid\nfor each second it runs, by its reserved size. Time before the guest answers,\na failed start and a stopped disk are free. Each amount is rounded up to a\nwhole millionth on its own. Present on a retrieve of a sandbox only, and only\nwhere the server prices time.",
+        "description": "What a sandbox cost so far, in millionths of a US dollar: the operator's cost.\nIt is not the price the customer pays: that is `customer`. A sandbox is\ncounted for each second it runs, by its reserved size. Time before the guest\nanswers, a failed start and a stopped disk are free. Each amount is rounded up\nto a whole millionth on its own. Present on a retrieve of a sandbox only, and\nonly where the server prices time.",
         "properties": {
+          "customer": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SandboxCustomerCost",
+                "description": "What the customer pays for the sandbox, in the currency of the account's\nprepaid balance. The three amounts above are the operator's cost in US\ndollars: they are never the price. Present where the account has a\nprepaid balance that the sandbox is paid from, absent otherwise."
+              }
+            ]
+          },
           "estimate_micro_usd": {
             "description": "The estimate for a VM the host lost. It counts against the budget and is\nnever billed.",
             "format": "int64",
@@ -37141,7 +37154,7 @@
             "type": "integer"
           },
           "settled_micro_usd": {
-            "description": "The intervals that ended, as the host measured them. This is what a later\ninvoice bills.",
+            "description": "The intervals that ended, as the host measured them, at the operator's\ncost.",
             "format": "int64",
             "minimum": 0,
             "type": "integer"
@@ -37238,6 +37251,33 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "SandboxCustomerCost": {
+        "description": "What a sandbox cost the customer so far, in nano-units of the currency of the\naccount's prepaid balance (10^-9 of a euro or of a dollar). A sandbox is paid\nfor each second it runs, by its reserved size: the prices for each vCPU hour and\nfor each GiB hour of memory, in the currency of the account. A euro price includes\nVAT. A dollar price does not include tax. Time before the guest answers, a failed\nstart, a stopped disk and a machine the host lost are free. Each amount is\nrounded half up on its own, one rounding for each interval.",
+        "properties": {
+          "currency": {
+            "$ref": "#/components/schemas/SandboxPriceCurrency",
+            "description": "The currency of both amounts, and of the prepaid balance."
+          },
+          "open_nano": {
+            "description": "The interval that runs now, up to the time of the read.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "settled_nano": {
+            "description": "The intervals that ended: what the balance was or will be charged.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "currency",
+          "settled_nano",
+          "open_nano"
+        ],
         "type": "object"
       },
       "SandboxEgress": {
@@ -37718,6 +37758,14 @@
         ],
         "type": "object"
       },
+      "SandboxPriceCurrency": {
+        "description": "The currency of a customer price.",
+        "enum": [
+          "eur",
+          "usd"
+        ],
+        "type": "string"
+      },
       "SandboxRunEnd": {
         "description": "How a run of the machine of a sandbox ended, as the host says it. A word that a later\nversion adds reads as `unknown` in the Rust types. The Python enum rejects a value it does\nnot know, so a new word is a change of the contract that needs a new SDK.",
         "enum": [
@@ -37816,6 +37864,8 @@
           "start_error",
           "host_lost",
           "budget",
+          "balance",
+          "balance_unavailable",
           "owner_ended",
           "unknown"
         ],

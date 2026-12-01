@@ -22,7 +22,12 @@ from typing import Any
 import httpx
 
 from lbb import AsyncLbbClient, LbbClient, LbbError
-from lbb.sandboxes import SandboxRunResult, SandboxWaitError
+from lbb.sandboxes import (
+    CONSOLE_TOP_UP_URL,
+    SandboxBalanceError,
+    SandboxRunResult,
+    SandboxWaitError,
+)
 
 CODE = "def run(input, config):\n    return sum(input)"
 CSV = "1,2\n3,4\n"
@@ -811,6 +816,127 @@ EXAMPLES: dict[str, tuple[bool, str]] = {
         "sb.delete()",
     ),
 }
+
+
+def short_balance(path: str, details: dict[str, Any] | None = None) -> Responder:
+    """The 402 a start or a resume gets when the balance does not cover its first hour."""
+    figures = {"balance_eur": 0.05, "max_eur": 0.08, "short_eur": 0.03, "currency": "eur"}
+
+    def respond(request: httpx.Request) -> httpx.Response | None:
+        if request.method != "POST" or request.url.path != path:
+            return None
+        error_body: dict[str, Any] = {
+            "type": "quota_error",
+            "code": "balance_insufficient",
+            "message": "the prepaid balance does not cover the first hour of this sandbox",
+        }
+        if details != {}:
+            error_body["details"] = details or figures
+        return answer({"error": error_body}, 402)
+
+    return respond
+
+
+class PrepaidBalance(unittest.TestCase):
+    """A start or a resume that the prepaid balance refuses raises a clear error with the figures."""
+
+    def check(self, caught: BaseException) -> None:
+        self.assertIsInstance(caught, SandboxBalanceError)
+        assert isinstance(caught, SandboxBalanceError)
+        # It is still an LbbError, with the status, the code and the details of the answer.
+        self.assertIsInstance(caught, LbbError)
+        self.assertEqual(caught.status_code, 402)
+        self.assertEqual(caught.code, "balance_insufficient")
+        self.assertEqual((caught.balance, caught.required, caught.shortfall), (0.05, 0.08, 0.03))
+        self.assertEqual(caught.currency, "eur")
+        self.assertEqual(caught.top_up_url, CONSOLE_TOP_UP_URL)
+        self.assertTrue(caught.top_up_url.startswith("https://cloud.littlebigbrain.com/"))
+        self.assertEqual(
+            str(caught),
+            "Your prepaid balance is short by \u20ac0.03 for the first hour of this sandbox "
+            f"(balance \u20ac0.05, needed \u20ac0.08). Top up at {CONSOLE_TOP_UP_URL}, then try again.",
+        )
+
+    def test_a_create_a_run_and_scoped_raise_the_balance_error_sync(self) -> None:
+        service = Service()
+        service.responders.append(short_balance("/v1/sandboxes"))
+        client = sync_client(service)
+        with self.assertRaises(SandboxBalanceError) as created:
+            client.sandboxes.create()
+        self.check(created.exception)
+        with self.assertRaises(SandboxBalanceError) as ran:
+            client.sandboxes.run(code=CODE)
+        self.check(ran.exception)
+        worked: list[bool] = []
+        with self.assertRaises(SandboxBalanceError) as scoped:
+            with client.sandboxes.scoped():
+                worked.append(True)
+        self.check(scoped.exception)
+        self.assertEqual(worked, [])
+
+    def test_a_resume_raises_the_balance_error_on_the_handle_and_by_id_sync(self) -> None:
+        service = Service()
+        client = sync_client(service)
+        box = client.sandboxes.create()
+        box.stop()
+        service.responders.append(short_balance("/v1/sandboxes/resume"))
+        with self.assertRaises(SandboxBalanceError) as on_handle:
+            box.resume()
+        self.check(on_handle.exception)
+        with self.assertRaises(SandboxBalanceError) as by_id:
+            client.sandboxes.resume(str(box.record["id"]))
+        self.check(by_id.exception)
+        self.assertEqual(box.record["status"], "stopped")
+
+    def test_the_async_client_raises_it_for_a_create_a_run_and_a_resume(self) -> None:
+        async def go() -> None:
+            service = Service()
+            client = async_client(service)
+            box = await client.sandboxes.create()
+            await box.stop()
+            service.responders.append(short_balance("/v1/sandboxes"))
+            service.responders.append(short_balance("/v1/sandboxes/resume"))
+            with self.assertRaises(SandboxBalanceError) as created:
+                await client.sandboxes.create()
+            self.check(created.exception)
+            with self.assertRaises(SandboxBalanceError) as ran:
+                await client.sandboxes.run(code=CODE)
+            self.check(ran.exception)
+            with self.assertRaises(SandboxBalanceError) as on_handle:
+                await box.resume()
+            self.check(on_handle.exception)
+            with self.assertRaises(SandboxBalanceError) as by_id:
+                await client.sandboxes.resume(str(box.record["id"]))
+            self.check(by_id.exception)
+
+        asyncio.run(go())
+
+    def test_dollars_are_named_in_dollars_and_a_refusal_with_no_figure_still_says_what_to_do(self) -> None:
+        service = Service()
+        service.responders.append(
+            short_balance("/v1/sandboxes", {"balance_eur": 1, "max_eur": 2.5, "short_eur": 1.5, "currency": "usd"})
+        )
+        with self.assertRaises(SandboxBalanceError) as usd:
+            sync_client(service).sandboxes.create()
+        self.assertEqual(usd.exception.currency, "usd")
+        self.assertIn("short by $1.50 for the first hour", str(usd.exception))
+        bare = Service()
+        bare.responders.append(short_balance("/v1/sandboxes", {}))
+        with self.assertRaises(SandboxBalanceError) as none:
+            sync_client(bare).sandboxes.create()
+        self.assertIsNone(none.exception.shortfall)
+        self.assertEqual(
+            str(none.exception),
+            f"Your prepaid balance does not cover the first hour of this sandbox. Top up at {CONSOLE_TOP_UP_URL}, then try again.",
+        )
+
+    def test_a_402_of_another_code_stays_a_plain_lbb_error(self) -> None:
+        service = Service()
+        service.responders.append(lambda r: error("free_plan_limit", 402) if r.method == "POST" else None)
+        with self.assertRaises(LbbError) as caught:
+            sync_client(service).sandboxes.create()
+        self.assertNotIsInstance(caught.exception, SandboxBalanceError)
+        self.assertEqual(caught.exception.code, "free_plan_limit")
 
 
 class Telemetry(unittest.TestCase):

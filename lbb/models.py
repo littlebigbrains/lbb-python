@@ -8777,6 +8777,8 @@ class SandboxCommandReason(Enum):
     sandbox_stopped = 'sandbox_stopped'
     sandbox_destroyed = 'sandbox_destroyed'
     budget = 'budget'
+    balance = 'balance'
+    balance_unavailable = 'balance_unavailable'
     start_error = 'start_error'
     start_lost = 'start_lost'
     host_lost = 'host_lost'
@@ -8807,38 +8809,6 @@ class SandboxCommandStatus(Enum):
     cancelled = 'cancelled'
     failed = 'failed'
     lost = 'lost'
-
-
-class SandboxCost(BaseModel):
-    """
-    What a sandbox cost so far, in millionths of a US dollar. A sandbox is paid
-    for each second it runs, by its reserved size. Time before the guest answers,
-    a failed start and a stopped disk are free. Each amount is rounded up to a
-    whole millionth on its own. Present on a retrieve of a sandbox only, and only
-    where the server prices time.
-    """
-
-    estimate_micro_usd: Annotated[
-        int,
-        Field(
-            description='The estimate for a VM the host lost. It counts against the budget and is\nnever billed.',
-            ge=0,
-        ),
-    ]
-    open_micro_usd: Annotated[
-        int,
-        Field(
-            description='The interval that runs now, up to the time of the read. It becomes\nsettled when the interval ends.',
-            ge=0,
-        ),
-    ]
-    settled_micro_usd: Annotated[
-        int,
-        Field(
-            description='The intervals that ended, as the host measured them. This is what a later\ninvoice bills.',
-            ge=0,
-        ),
-    ]
 
 
 class SandboxEgressLimits(BaseModel):
@@ -8987,6 +8957,15 @@ class SandboxOwner(BaseModel):
     ]
 
 
+class SandboxPriceCurrency(Enum):
+    """
+    The currency of a customer price.
+    """
+
+    eur = 'eur'
+    usd = 'usd'
+
+
 class SandboxRunEnd(Enum):
     """
     How a run of the machine of a sandbox ended, as the host says it. A word that a later
@@ -9080,6 +9059,8 @@ class SandboxStatusReason(Enum):
     start_error = 'start_error'
     host_lost = 'host_lost'
     budget = 'budget'
+    balance = 'balance'
+    balance_unavailable = 'balance_unavailable'
     owner_ended = 'owner_ended'
     unknown = 'unknown'
 
@@ -20552,6 +20533,36 @@ class SandboxCreateRequest(BaseModel):
     workflow_fence: SandboxWorkflowFence | None = None
 
 
+class SandboxCustomerCost(BaseModel):
+    """
+    What a sandbox cost the customer so far, in nano-units of the currency of the
+    account's prepaid balance (10^-9 of a euro or of a dollar). A sandbox is paid
+    for each second it runs, by its reserved size: the prices for each vCPU hour and
+    for each GiB hour of memory, in the currency of the account. A euro price includes
+    VAT. A dollar price does not include tax. Time before the guest answers, a failed
+    start, a stopped disk and a machine the host lost are free. Each amount is
+    rounded half up on its own, one rounding for each interval.
+    """
+
+    currency: Annotated[
+        SandboxPriceCurrency,
+        Field(description='The currency of both amounts, and of the prepaid balance.'),
+    ]
+    open_nano: Annotated[
+        int,
+        Field(
+            description='The interval that runs now, up to the time of the read.', ge=0
+        ),
+    ]
+    settled_nano: Annotated[
+        int,
+        Field(
+            description='The intervals that ended: what the balance was or will be charged.',
+            ge=0,
+        ),
+    ]
+
+
 class SandboxEgress(BaseModel):
     """
     The network policy a sandbox was made with: its name and the rules as they
@@ -25404,112 +25415,38 @@ class RoutingPlan(BaseModel):
     scope: SourceCaptureScope
 
 
-class Sandbox(BaseModel):
+class SandboxCost(BaseModel):
     """
-    A sandbox: one VM with a workspace disk and no network.
+    What a sandbox cost so far, in millionths of a US dollar: the operator's cost.
+    It is not the price the customer pays: that is `customer`. A sandbox is
+    counted for each second it runs, by its reserved size. Time before the guest
+    answers, a failed start and a stopped disk are free. Each amount is rounded up
+    to a whole millionth on its own. Present on a retrieve of a sandbox only, and
+    only where the server prices time.
     """
 
-    auto_stop_at: Annotated[
-        int | None,
-        Field(
-            description='When an idle sandbox stops, Unix seconds; present while it runs. A\nsandbox is idle when no command is queued or running and no request\nnames it.'
-        ),
-    ] = None
-    auto_stop_at_ms: Annotated[
-        int | None,
-        Field(
-            description='When an idle sandbox stops, Unix milliseconds; present while it runs. The exact\ntime that `auto_stop_at` rounds down to seconds.'
-        ),
-    ] = None
-    auto_stop_seconds: Annotated[
+    customer: SandboxCustomerCost | None = None
+    estimate_micro_usd: Annotated[
         int,
-        Field(description='Idle seconds before the sandbox stops, 30 to 3,600.', ge=0),
-    ]
-    cost: SandboxCost | None = None
-    create_to_ready_ms: Annotated[
-        int | None,
         Field(
-            description='How long the first run took to become ready, in milliseconds: the first answer of\nthe guest (the clock of the host) minus `created_ms` (the clock of the server), so\nit includes any difference of the two clocks. Present on a retrieve only, once the\nfirst run was ready; absent when the host puts that answer before the create.',
+            description='The estimate for a VM the host lost. It counts against the budget and is\nnever billed.',
             ge=0,
         ),
-    ] = None
-    created: Annotated[int, Field(description='When it was created, Unix seconds.')]
-    created_by: Annotated[
-        str, Field(description='Who created it: `key:<id>`, `account:<id>` or `token`.')
     ]
-    created_ms: Annotated[
-        int | None,
-        Field(
-            description='When it was created, Unix milliseconds, by the clock of the server. The exact\ntime that `created` rounds down to seconds.'
-        ),
-    ] = None
-    egress: SandboxEgress | None = None
-    ended_ms: Annotated[
-        int | None,
-        Field(
-            description='When the VM of the latest run ended, Unix milliseconds, by the clock of the host.\nIt is the end of that run, not of the sandbox: a stopped sandbox has it too.\nPresent on a retrieve only, under the rules of `started_ms`, and absent while the\nrun goes on.'
-        ),
-    ] = None
-    expires_at: Annotated[
+    open_micro_usd: Annotated[
         int,
         Field(
-            description='When the sandbox is destroyed, Unix seconds. A resume does not move\nit.'
+            description='The interval that runs now, up to the time of the read. It becomes\nsettled when the interval ends.',
+            ge=0,
         ),
     ]
-    expires_at_ms: Annotated[
-        int | None,
+    settled_micro_usd: Annotated[
+        int,
         Field(
-            description='When the sandbox is destroyed, Unix milliseconds. The exact time that\n`expires_at` rounds down to seconds.'
-        ),
-    ] = None
-    id: Annotated[str, Field(description='`sbx_`, an opaque id.')]
-    kind: Annotated[
-        SandboxKind,
-        Field(
-            description='`run` for a sandbox made by a create with `run`, else `sandbox`.'
+            description="The intervals that ended, as the host measured them, at the operator's\ncost.",
+            ge=0,
         ),
     ]
-    limits: SandboxLimits
-    machine: SandboxMachine | None = None
-    metadata: dict[str, str]
-    object: Annotated[str, Field(description='`sandbox`.')]
-    owner: SandboxOwner | None = None
-    ready_ms: Annotated[
-        int | None,
-        Field(
-            description='When the guest of the latest run first answered, Unix milliseconds, by the clock\nof the host. Billing starts here. Present on a retrieve only, under the rules of\n`started_ms`, and absent for a run whose guest never answered.'
-        ),
-    ] = None
-    run: SandboxRunSummary | None = None
-    started_ms: Annotated[
-        int | None,
-        Field(
-            description='When the latest run started, Unix milliseconds, by the clock of the host: the\nmoment the host launched its VM. Present on a retrieve only, from the receipts\nof a sandbox that is stopped or has ended, and from the host for a running one\n(left out when the host does not answer). Absent while the sandbox starts, stops\nor is destroyed, and when its latest interval is the estimate for a lost VM.'
-        ),
-    ] = None
-    status: SandboxStatus
-    status_message: Annotated[
-        str | None,
-        Field(
-            description='What went wrong, in words, for a sandbox whose start failed for a cause\nof its own: a file of its template is gone or cannot be copied in (it\nnames the file by its SHA-256 and the path it was to go to), the\ntemplate is gone, a source graph changed during the copy, or the image of\nthe sandbox is older than the server. A `stopped` sandbox has it after a\nresume that did not start (a static sentence: the sandbox keeps its\ndisk). Absent otherwise, and gone when the status changes.'
-        ),
-    ] = None
-    status_reason: SandboxStatusReason | None = None
-    template: SandboxTemplateRef
-    usage: SandboxUsage
-
-
-class SandboxList(BaseModel):
-    """
-    One page of sandboxes, newest first.
-    """
-
-    data: list[Sandbox]
-    has_more: bool
-    next_cursor: Annotated[
-        str | None, Field(description='Pass as `cursor` for the next page.')
-    ] = None
-    object: Annotated[str, Field(description='`list`.')]
 
 
 class SandboxLog(BaseModel):
@@ -27368,6 +27305,114 @@ class RdfImportResponse(
             description='The existing route has disjoint ordinary-bulk and explicit bounded results.'
         ),
     ]
+
+
+class Sandbox(BaseModel):
+    """
+    A sandbox: one VM with a workspace disk and no network.
+    """
+
+    auto_stop_at: Annotated[
+        int | None,
+        Field(
+            description='When an idle sandbox stops, Unix seconds; present while it runs. A\nsandbox is idle when no command is queued or running and no request\nnames it.'
+        ),
+    ] = None
+    auto_stop_at_ms: Annotated[
+        int | None,
+        Field(
+            description='When an idle sandbox stops, Unix milliseconds; present while it runs. The exact\ntime that `auto_stop_at` rounds down to seconds.'
+        ),
+    ] = None
+    auto_stop_seconds: Annotated[
+        int,
+        Field(description='Idle seconds before the sandbox stops, 30 to 3,600.', ge=0),
+    ]
+    cost: SandboxCost | None = None
+    create_to_ready_ms: Annotated[
+        int | None,
+        Field(
+            description='How long the first run took to become ready, in milliseconds: the first answer of\nthe guest (the clock of the host) minus `created_ms` (the clock of the server), so\nit includes any difference of the two clocks. Present on a retrieve only, once the\nfirst run was ready; absent when the host puts that answer before the create.',
+            ge=0,
+        ),
+    ] = None
+    created: Annotated[int, Field(description='When it was created, Unix seconds.')]
+    created_by: Annotated[
+        str, Field(description='Who created it: `key:<id>`, `account:<id>` or `token`.')
+    ]
+    created_ms: Annotated[
+        int | None,
+        Field(
+            description='When it was created, Unix milliseconds, by the clock of the server. The exact\ntime that `created` rounds down to seconds.'
+        ),
+    ] = None
+    egress: SandboxEgress | None = None
+    ended_ms: Annotated[
+        int | None,
+        Field(
+            description='When the VM of the latest run ended, Unix milliseconds, by the clock of the host.\nIt is the end of that run, not of the sandbox: a stopped sandbox has it too.\nPresent on a retrieve only, under the rules of `started_ms`, and absent while the\nrun goes on.'
+        ),
+    ] = None
+    expires_at: Annotated[
+        int,
+        Field(
+            description='When the sandbox is destroyed, Unix seconds. A resume does not move\nit.'
+        ),
+    ]
+    expires_at_ms: Annotated[
+        int | None,
+        Field(
+            description='When the sandbox is destroyed, Unix milliseconds. The exact time that\n`expires_at` rounds down to seconds.'
+        ),
+    ] = None
+    id: Annotated[str, Field(description='`sbx_`, an opaque id.')]
+    kind: Annotated[
+        SandboxKind,
+        Field(
+            description='`run` for a sandbox made by a create with `run`, else `sandbox`.'
+        ),
+    ]
+    limits: SandboxLimits
+    machine: SandboxMachine | None = None
+    metadata: dict[str, str]
+    object: Annotated[str, Field(description='`sandbox`.')]
+    owner: SandboxOwner | None = None
+    ready_ms: Annotated[
+        int | None,
+        Field(
+            description='When the guest of the latest run first answered, Unix milliseconds, by the clock\nof the host. Billing starts here. Present on a retrieve only, under the rules of\n`started_ms`, and absent for a run whose guest never answered.'
+        ),
+    ] = None
+    run: SandboxRunSummary | None = None
+    started_ms: Annotated[
+        int | None,
+        Field(
+            description='When the latest run started, Unix milliseconds, by the clock of the host: the\nmoment the host launched its VM. Present on a retrieve only, from the receipts\nof a sandbox that is stopped or has ended, and from the host for a running one\n(left out when the host does not answer). Absent while the sandbox starts, stops\nor is destroyed, and when its latest interval is the estimate for a lost VM.'
+        ),
+    ] = None
+    status: SandboxStatus
+    status_message: Annotated[
+        str | None,
+        Field(
+            description='What went wrong, in words, for a sandbox whose start failed for a cause\nof its own: a file of its template is gone or cannot be copied in (it\nnames the file by its SHA-256 and the path it was to go to), the\ntemplate is gone, a source graph changed during the copy, or the image of\nthe sandbox is older than the server. A `stopped` sandbox has it after a\nresume that did not start (a static sentence: the sandbox keeps its\ndisk). Absent otherwise, and gone when the status changes.'
+        ),
+    ] = None
+    status_reason: SandboxStatusReason | None = None
+    template: SandboxTemplateRef
+    usage: SandboxUsage
+
+
+class SandboxList(BaseModel):
+    """
+    One page of sandboxes, newest first.
+    """
+
+    data: list[Sandbox]
+    has_more: bool
+    next_cursor: Annotated[
+        str | None, Field(description='Pass as `cursor` for the next page.')
+    ] = None
+    object: Annotated[str, Field(description='`list`.')]
 
 
 class SuggestedFacts(BaseModel):
