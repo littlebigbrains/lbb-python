@@ -534,6 +534,32 @@ def test_a_step_that_returns_a_model_needs_model_to_get_it_back() -> None:
     assert fake.bodies("checkpoint")[0]["output"] == {"calls": 2}
 
 
+def test_a_live_step_returns_its_value_in_the_key_order_a_replay_reads() -> None:
+    # The engine saves a step's output with sorted keys; a replay sorts what
+    # it reads all the same, so a prompt built from the value is one text.
+    texts: list[str] = []
+
+    @workflow(name="counter", version="v1", initial_state={})
+    async def echo(ctx: WorkflowContext, state: Any, message: Any) -> WorkflowResult[Any]:
+        value = await ctx.step(
+            "read", lambda s: {"z": 4, "é": 3, "b": 1, "a": {"d": [{"f": 1, "e": 0}], "c": 2}}
+        )
+        texts.append(json.dumps(value, ensure_ascii=False))
+        return WorkflowResult(state=state)
+
+    saved = [
+        {
+            "key": "read",
+            "kind": "step",
+            "output": {"é": 3, "z": 4, "b": 1, "a": {"d": [{"f": 1, "e": 0}], "c": 2}},
+            "at_ms": 1,
+        }
+    ]
+    run_one(echo, task(1), task(2, steps=saved))
+    sorted_text = '{"a": {"c": 2, "d": [{"e": 0, "f": 1}]}, "b": 1, "z": 4, "é": 3}'
+    assert texts == [sorted_text, sorted_text]
+
+
 @pytest.mark.parametrize(
     ("value", "where"),
     [
