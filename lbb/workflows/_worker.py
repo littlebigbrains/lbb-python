@@ -278,6 +278,19 @@ def _copy(value: Any, where: str = "value") -> Any:
     return _json(value, where, set())
 
 
+def _sorted_keys(value: Any) -> Any:
+    """A JSON value with the keys of every object in sorted order. The engine
+    saves a step's output with sorted keys (code-point order, the order of the
+    UTF-8 bytes). The live run and every replay get the value in this order,
+    so code that serializes a step's value (a prompt, a hash) builds the same
+    text in the run and in each replay."""
+    if isinstance(value, list):
+        return [_sorted_keys(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _sorted_keys(value[key]) for key in sorted(value)}
+    return value
+
+
 # ---- the claimed task -----------------------------------------------------------
 
 
@@ -1137,7 +1150,7 @@ class _Turn:
                     same = run == self.activity.workflow.get("run_id")
                     for item in saved if same else replayed_inputs(saved):
                         results.add(item)
-                return _copy(value)
+                return _sorted_keys(_copy(value))
             if any(step.get("key") == key for step in self._steps):
                 self._invalid = WorkflowError("Step keys must be unique within a turn")
                 raise self._invalid
@@ -1196,7 +1209,8 @@ class _Turn:
             )
             if kind == "sleep":
                 raise _Suspended()
-            return _copy(output)
+            # The value a replay of this step reads: keys sorted in both.
+            return _sorted_keys(_copy(output))
         finally:
             self._busy = False
 

@@ -4,6 +4,12 @@ All notable changes to the `littlebigbrain` Python SDK are documented here.
 
 ## Unreleased
 
+- A workflow step's value has its object keys in sorted order on the live run, as on a
+  replay: `ctx.step` returns what the turn record saves. Code that serializes a step's value,
+  such as a prompt built from it, now builds the same text in the run and in each replay.
+  Before, an agent `decide` that repeated after a storage failure could get a permanent
+  `409 activity_effect_conflict`. No code needs a change.
+
 - Sandboxes are paid from the prepaid balance, separate from the plan. A `create`, `run`,
   `scoped` or `resume` that the balance cannot cover now raises
   `lbb.sandboxes.SandboxBalanceError` (`402 balance_insufficient`, still an `LbbError`) with
