@@ -20645,7 +20645,8 @@
           "modal",
           "typesafe",
           "mock",
-          "anthropic"
+          "anthropic",
+          "google"
         ],
         "type": "string"
       },
