@@ -4663,6 +4663,7 @@ class ManagedModelProvider(Enum):
     typesafe = 'typesafe'
     mock = 'mock'
     anthropic = 'anthropic'
+    google = 'google'
 
 
 class ManagedModelRole(Enum):
