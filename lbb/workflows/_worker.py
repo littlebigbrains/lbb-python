@@ -768,6 +768,7 @@ class WorkflowSandboxes:
         config: Any = UNSET,
         template: str | None = None,
         limits: Mapping[str, int] | None = None,
+        network: bool | None = None,
         timeout_ms: int | None = None,
         wait_ms: int | None = None,
         max_wait_ms: int = 600_000,
@@ -785,7 +786,15 @@ class WorkflowSandboxes:
         Returns ``{result, status, exit_code, command, ok, sandbox}``, with the
         sandbox by its id. Check ``ok`` before you use ``result``.
         ``timeout_ms`` is the command's own timeout; ``step_timeout_ms`` limits
-        one attempt of the step."""
+        one attempt of the step.
+
+        ``network`` is as on ``client.sandboxes.run``: ``True`` or ``False``, and
+        left out the template decides (on, by default, on the hosted service).
+        When the environment switched network off, every step that does not pass
+        ``network=False`` itself fails with 409 ``sandbox_network_disabled``, also
+        when its template says no network: pass ``network=False``, or ask an owner.
+        A template that was saved with a retired network policy fails with 409
+        ``sandbox_template_network_unset`` unless the step passes ``network``."""
         turn = self._ctx._turn
         sandboxes = turn._client.sandboxes
 
@@ -805,6 +814,7 @@ class WorkflowSandboxes:
                 config=config,
                 template=template,
                 limits=limits,
+                network=network,
                 timeout_ms=timeout_ms,
                 max_wait_ms=max_wait_ms,
                 lost_retries=lost_retries,

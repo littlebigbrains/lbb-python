@@ -1350,6 +1350,48 @@ def test_ctx_sandboxes_run_runs_code_as_a_step_under_the_effect_id_and_the_fence
     assert len(fake.bodies("complete")) == 1
 
 
+def test_ctx_sandboxes_run_sends_network_only_when_the_step_sets_it() -> None:
+    fake = Fake([task()])
+    creates: list[Any] = []
+    plain = fake.handle
+
+    async def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/sandboxes":
+            creates.append(json.loads(request.content))
+            return httpx.Response(
+                200,
+                json={
+                    "id": "sbx_1",
+                    "object": "sandbox",
+                    "status": "destroyed",
+                    "run": {"status": "exited", "exit_code": 0, "result": 1, "command": "cmd_1"},
+                },
+            )
+        return await plain(request)
+
+    fake.handle = handle  # type: ignore[method-assign]
+
+    async def main() -> None:
+        async with fake.client() as client:
+
+            @workflow(name="counter", version="v1", initial_state={})
+            async def counter(
+                ctx: WorkflowContext, state: Any, message: Any
+            ) -> WorkflowResult[Any]:
+                await ctx.sandboxes.run("open", code="def run(i, c):\n    return 1")
+                await ctx.sandboxes.run(
+                    "closed", code="def run(i, c):\n    return 1", network=False
+                )
+                return WorkflowResult(state=state)
+
+            await WorkflowWorker(client, [counter], worker="w").run_once()
+
+    asyncio.run(main())
+    assert len(creates) == 2
+    assert "network" not in creates[0]
+    assert creates[1]["network"] is False
+
+
 def test_a_lost_sandbox_fence_stops_the_attempt_and_fails_nothing() -> None:
     fake = Fake([task()])
     fake.routes["/v1/sandboxes"] = lambda _: httpx.Response(
