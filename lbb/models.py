@@ -8814,32 +8814,23 @@ class SandboxCommandStatus(Enum):
 
 class SandboxEgressLimits(BaseModel):
     """
-    The limits of a sandbox's network policy, as the sandbox holds them. A policy
-    that names no value gets the default of the server.
+    The limits of the network of a sandbox, as the sandbox holds them: its budgets at the proxy
+    of the host. A sandbox that has network gets the defaults of the server, and the record keeps
+    them, so a later change of a default never changes a sandbox that exists.
     """
 
-    max_concurrent: Annotated[
-        int, Field(description='Connections open at once. 16.', ge=0)
-    ]
+    max_concurrent: Annotated[int, Field(description='Connections open at once.', ge=0)]
     max_connections: Annotated[
-        int, Field(description='Connections in the life of the sandbox. 2,000.', ge=0)
+        int, Field(description='Connections in the life of the sandbox.', ge=0)
     ]
     max_down_bytes: Annotated[
-        int,
-        Field(
-            description='Bytes the sandbox may receive in its life. Default 1 GiB, at most 8 GiB.',
-            ge=0,
-        ),
+        int, Field(description='Bytes the sandbox may receive in its life.', ge=0)
     ]
     max_new_per_second: Annotated[
-        int, Field(description='New connections in any one second. 8.', ge=0)
+        int, Field(description='New connections in any one second.', ge=0)
     ]
     max_up_bytes: Annotated[
-        int,
-        Field(
-            description='Bytes the sandbox may send in its life. Default 8 MiB, at most 64 MiB.',
-            ge=0,
-        ),
+        int, Field(description='Bytes the sandbox may send in its life.', ge=0)
     ]
 
 
@@ -9090,25 +9081,6 @@ class SandboxStreamSummary(BaseModel):
         Field(
             description='Bytes between the head and the tail the server does not keep.',
             ge=0,
-        ),
-    ]
-
-
-class SandboxTemplateEgress(BaseModel):
-    """
-    The network policy a template names. A template never holds hosts: an owner
-    or an admin writes the policies of an environment, and a template only names
-    one. The template version is immutable, so the name is too. The policy is read
-    again when a sandbox is created, and the sandbox keeps what it read.
-    """
-
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    policy: Annotated[
-        str,
-        Field(
-            description='The name of a network policy of the environment: 1 to 64 of `a-z`, `0-9`,\n`.`, `_` and `-`, starting with a letter or a digit.'
         ),
     ]
 
@@ -20517,6 +20489,12 @@ class SandboxCreateRequest(BaseModel):
             description='Up to 16 keys: a key of 40 characters at most, a value of 500.'
         ),
     ] = None
+    network: Annotated[
+        bool | None,
+        Field(
+            description='Network for this sandbox. `true`: HTTPS (port 443) to any public host name, through the\nproxy of the host; private, loopback, link-local and internal addresses stay blocked, and\nthe proxy counts the bytes and limits the connections. `false`: no network. Left out: the template\ndecides, and a template that does not say gets the default of the server: on where the\nserver gives network by default (a hosted cell with egress on), off otherwise (the Docker\nbackend, a cell with egress off). A create whose request does not say `false` is refused when\nthe environment has switched network off (409 `sandbox_network_disabled`), whatever the\ntemplate says. A create that asks for network is refused when the host\ncannot give it (409 `sandbox_egress_not_available`, or the retryable 503\n`sandbox_capacity_unavailable`). Nothing is made then, and a sandbox never starts with less\nnetwork than it asked for. The sandbox keeps what it got: a later change of the template\nor of the environment never changes a sandbox that exists.'
+        ),
+    ] = None
     run: SandboxRunRequest | None = None
     template: Annotated[
         str | None,
@@ -20566,20 +20544,16 @@ class SandboxCustomerCost(BaseModel):
 
 class SandboxEgress(BaseModel):
     """
-    The network policy a sandbox was made with: its name and the rules as they
-    were when the sandbox was created. A later change or removal of the policy
-    never changes this. Absent when the template names no policy. A create that
-    would give a sandbox one needs a host that can enforce it. If the backend
-    cannot, it answers 409 `sandbox_egress_not_available`. That is the Docker
-    backend, a host that is not updated, or a host with egress off. If the proxy
-    of the host is down or full, it answers 503 `sandbox_capacity_unavailable`.
-    Both make nothing, and the 503 request works later.
+    The allow-list of hosts that a sandbox made before the network switch was given. **Retired:**
+    a sandbox now has network on or off (`network`), and no sandbox gets a list of hosts any more.
+    A sandbox that already holds one keeps it until it ends, and shows it here. It is absent for
+    every other sandbox, also for a sandbox that has network on.
     """
 
     hosts: Annotated[
         list[str],
         Field(
-            description='The exact host names the sandbox may reach, on port 443 only: the hosts of\nthe policy and of its presets, sorted, with no duplicate. This is text that\nan owner wrote, shown as it is.'
+            description='The exact host names the sandbox may reach, on port 443 only, sorted, with no duplicate.'
         ),
     ]
     limits: SandboxEgressLimits
@@ -20727,7 +20701,6 @@ class SandboxTemplate(BaseModel):
     created: Annotated[
         int, Field(description='When this version was saved, Unix seconds.')
     ]
-    egress: SandboxTemplateEgress | None = None
     files: Annotated[
         list[SandboxTemplateFile] | None,
         Field(description='Files copied into `/workspace`.'),
@@ -20739,6 +20712,12 @@ class SandboxTemplate(BaseModel):
     name: Annotated[
         str, Field(description='The name a create resolves to its newest version.')
     ]
+    network: Annotated[
+        bool | None,
+        Field(
+            description='Whether a sandbox of this template has network: HTTPS to public hosts through the proxy of\nthe host. Absent when the template does not say: the default of the server applies, which\nis on where the server gives network by default (a hosted cell with egress on) and off\notherwise. A create may overrule it with its own `network`.'
+        ),
+    ] = None
     object: Annotated[str, Field(description='`sandbox_template`.')]
     revoked: Annotated[
         bool,
@@ -20778,7 +20757,6 @@ class SandboxTemplateCreateRequest(BaseModel):
     config: Annotated[
         Any | None, Field(description='The default config, JSON of 1 MiB at most.')
     ] = None
-    egress: SandboxTemplateEgress | None = None
     files: Annotated[
         list[SandboxTemplateFile] | None,
         Field(
@@ -20792,6 +20770,12 @@ class SandboxTemplateCreateRequest(BaseModel):
             description='1 to 64 of `a-z`, `0-9`, `.`, `_` and `-`, not starting with `lbb/`.'
         ),
     ]
+    network: Annotated[
+        bool | None,
+        Field(
+            description='Whether a sandbox of this template has network: `true` is HTTPS to any public host name\nthrough the proxy of the host, and `false` is no network. Left out: the template does not\nsay, and the default of the server applies. A create may overrule it. See\n[`SandboxCreateRequest::network`].'
+        ),
+    ] = None
     timeout_ms: Annotated[
         int | None,
         Field(
@@ -27310,7 +27294,8 @@ class RdfImportResponse(
 
 class Sandbox(BaseModel):
     """
-    A sandbox: one VM with a workspace disk and no network.
+    A sandbox: one VM with a workspace disk and, if it was made with `network`, HTTPS to public
+    hosts through the proxy of the host.
     """
 
     auto_stop_at: Annotated[
@@ -27376,6 +27361,12 @@ class Sandbox(BaseModel):
     limits: SandboxLimits
     machine: SandboxMachine | None = None
     metadata: dict[str, str]
+    network: Annotated[
+        bool | None,
+        Field(
+            description='Whether the sandbox has network: HTTPS to public hosts through the proxy of the host. It\nis what the sandbox was made with, and it never changes. A server before the network\nswitch does not send it: a client that reads an older server finds the field absent.'
+        ),
+    ] = None
     object: Annotated[str, Field(description='`sandbox`.')]
     owner: SandboxOwner | None = None
     ready_ms: Annotated[

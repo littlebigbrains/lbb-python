@@ -110,6 +110,8 @@ class Service:
                 "status": "running",
                 "kind": "run" if body.get("run") else "sandbox",
                 "template": {"id": "sbt_lbb_python", "name": body.get("template", "lbb/python")},
+                # The stand-in is a hosted cell: a create that says nothing gets network.
+                "network": body.get("network", True),
                 "metadata": body.get("metadata", {}),
             }
             if body.get("run"):
@@ -214,6 +216,8 @@ class Service:
                     "code": body.get("code"),
                     "timeout_ms": body.get("timeout_ms", 60_000),
                     "config": body.get("config"),
+                    # A template says network only when it was saved with it.
+                    **({"network": body["network"]} if "network" in body else {}),
                 }
             )
         if route == "GET /v1/sandboxes/templates":
@@ -766,6 +770,88 @@ class Async(unittest.TestCase):
         asyncio.run(go())
 
 
+class NetworkSwitch(unittest.TestCase):
+    """``network`` is on or off. The SDK sends it only when it is set, and a
+    ``False`` is a choice, never a missing value."""
+
+    @staticmethod
+    def _last(service: Service) -> dict[str, Any]:
+        return json.loads(service.requests[-1].content)
+
+    def test_a_create_a_run_and_a_template_send_network_only_when_it_is_set(self) -> None:
+        service = Service()
+        client = sync_client(service)
+
+        client.sandboxes.create({"template": "lbb/python"})
+        self.assertNotIn("network", self._last(service))
+        client.sandboxes.run(code=CODE, input=[1])
+        self.assertNotIn("network", self._last(service))
+        client.sandboxes.templates.create(name="plain", code=CODE)
+        self.assertNotIn("network", self._last(service))
+
+        kept = client.sandboxes.create(network=True)
+        self.assertIs(self._last(service)["network"], True)
+        self.assertIs(kept.record["network"], True)
+        closed = client.sandboxes.create({"template": "lbb/python"}, network=False)
+        self.assertIs(self._last(service)["network"], False)
+        self.assertIs(closed.record["network"], False)
+        from_spec = client.sandboxes.create({"network": False})
+        self.assertIs(self._last(service)["network"], False)
+        self.assertIs(from_spec.record["network"], False)
+
+        client.sandboxes.run(code=CODE, input=[1], network=False)
+        self.assertEqual(service.requests[-1].url.path, "/v1/sandboxes")
+        self.assertIs(self._last(service)["network"], False)
+        client.sandboxes.run(template="fetch", input={}, network=True)
+        self.assertIs(self._last(service)["network"], True)
+
+        off = client.sandboxes.templates.create(name="offline", code=CODE, network=False)
+        self.assertEqual(service.requests[-1].url.path, "/v1/sandboxes/templates")
+        self.assertEqual(self._last(service), {"name": "offline", "code": CODE, "network": False})
+        self.assertIs(off["network"], False)
+        on = client.sandboxes.templates.create(name="online", code=CODE)
+        self.assertNotIn("network", on)
+
+    def test_scoped_passes_network_to_the_create_it_makes(self) -> None:
+        service = Service()
+        with sync_client(service).sandboxes.scoped(network=False) as sb:
+            self.assertIs(sb.record["network"], False)
+        self.assertIs(json.loads(service.posts()[0].content)["network"], False)
+
+    def test_the_refusals_of_network_reach_the_caller_whole(self) -> None:
+        for code in (
+            "sandbox_network_disabled",
+            "sandbox_egress_not_available",
+            "sandbox_template_network_unset",
+        ):
+            service = Service()
+            service.responders.append(
+                lambda request, code=code: error(code, 409, "nothing was made")
+                if request.method == "POST" and request.url.path == "/v1/sandboxes"
+                else None
+            )
+            with self.assertRaises(LbbError) as caught:
+                sync_client(service).sandboxes.create()
+            self.assertEqual(caught.exception.status_code, 409)
+            self.assertEqual(caught.exception.code, code)
+
+    def test_the_async_client_sends_network_too(self) -> None:
+        async def go() -> None:
+            service = Service()
+            client = async_client(service)
+            await client.sandboxes.run(code=CODE, input=[1], network=False)
+            self.assertIs(json.loads(service.posts()[0].content)["network"], False)
+            await client.sandboxes.create({"template": "x"}, network=True)
+            self.assertIs(json.loads(service.posts()[1].content)["network"], True)
+            async with client.sandboxes.scoped(network=False):
+                pass
+            self.assertIs(json.loads(service.posts()[2].content)["network"], False)
+            await client.sandboxes.templates.create(name="n", code=CODE, network=False)
+            self.assertIs(json.loads(service.requests[-1].content)["network"], False)
+
+        asyncio.run(go())
+
+
 # ---- the examples of the guide, run ---------------------------------------------------
 
 _GUIDE: Path | None = next(
@@ -951,6 +1037,7 @@ class Telemetry(unittest.TestCase):
         "kind": "sandbox",
         "template": {"id": "sbt_lbb_python", "name": "lbb/python"},
         "limits": {"vcpus": 1, "memory_mib": 1024, "disk_mib": 4096},
+        "network": True,
         "auto_stop_seconds": 300,
         "expires_at": 1_793_178_000,
         "expires_at_ms": 1_793_178_000_123,

@@ -36416,7 +36416,7 @@
         "type": "object"
       },
       "Sandbox": {
-        "description": "A sandbox: one VM with a workspace disk and no network.",
+        "description": "A sandbox: one VM with a workspace disk and, if it was made with `network`, HTTPS to public\nhosts through the proxy of the host.",
         "properties": {
           "auto_stop_at": {
             "description": "When an idle sandbox stops, Unix seconds; present while it runs. A\nsandbox is idle when no command is queued or running and no request\nnames it.",
@@ -36484,7 +36484,7 @@
               },
               {
                 "$ref": "#/components/schemas/SandboxEgress",
-                "description": "The network policy the sandbox was made with. Absent: no network."
+                "description": "The allow-list of hosts of a sandbox made before the network switch. Absent for every\nother sandbox. See [`SandboxEgress`]."
               }
             ]
           },
@@ -36539,6 +36539,10 @@
               "type": "string"
             },
             "type": "object"
+          },
+          "network": {
+            "description": "Whether the sandbox has network: HTTPS to public hosts through the proxy of the host. It\nis what the sandbox was made with, and it never changes. A server before the network\nswitch does not send it: a client that reads an older server finds the field absent.",
+            "type": "boolean"
           },
           "object": {
             "description": "`sandbox`.",
@@ -37213,6 +37217,13 @@
               "null"
             ]
           },
+          "network": {
+            "description": "Network for this sandbox. `true`: HTTPS (port 443) to any public host name, through the\nproxy of the host; private, loopback, link-local and internal addresses stay blocked, and\nthe proxy counts the bytes and limits the connections. `false`: no network. Left out: the template\ndecides, and a template that does not say gets the default of the server: on where the\nserver gives network by default (a hosted cell with egress on), off otherwise (the Docker\nbackend, a cell with egress off). A create whose request does not say `false` is refused when\nthe environment has switched network off (409 `sandbox_network_disabled`), whatever the\ntemplate says. A create that asks for network is refused when the host\ncannot give it (409 `sandbox_egress_not_available`, or the retryable 503\n`sandbox_capacity_unavailable`). Nothing is made then, and a sandbox never starts with less\nnetwork than it asked for. The sandbox keeps what it got: a later change of the template\nor of the environment never changes a sandbox that exists.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "run": {
             "oneOf": [
               {
@@ -37282,10 +37293,10 @@
         "type": "object"
       },
       "SandboxEgress": {
-        "description": "The network policy a sandbox was made with: its name and the rules as they\nwere when the sandbox was created. A later change or removal of the policy\nnever changes this. Absent when the template names no policy. A create that\nwould give a sandbox one needs a host that can enforce it. If the backend\ncannot, it answers 409 `sandbox_egress_not_available`. That is the Docker\nbackend, a host that is not updated, or a host with egress off. If the proxy\nof the host is down or full, it answers 503 `sandbox_capacity_unavailable`.\nBoth make nothing, and the 503 request works later.",
+        "description": "The allow-list of hosts that a sandbox made before the network switch was given. **Retired:**\na sandbox now has network on or off (`network`), and no sandbox gets a list of hosts any more.\nA sandbox that already holds one keeps it until it ends, and shows it here. It is absent for\nevery other sandbox, also for a sandbox that has network on.",
         "properties": {
           "hosts": {
-            "description": "The exact host names the sandbox may reach, on port 443 only: the hosts of\nthe policy and of its presets, sorted, with no duplicate. This is text that\nan owner wrote, shown as it is.",
+            "description": "The exact host names the sandbox may reach, on port 443 only, sorted, with no duplicate.",
             "items": {
               "type": "string"
             },
@@ -37307,34 +37318,34 @@
         "type": "object"
       },
       "SandboxEgressLimits": {
-        "description": "The limits of a sandbox's network policy, as the sandbox holds them. A policy\nthat names no value gets the default of the server.",
+        "description": "The limits of the network of a sandbox, as the sandbox holds them: its budgets at the proxy\nof the host. A sandbox that has network gets the defaults of the server, and the record keeps\nthem, so a later change of a default never changes a sandbox that exists.",
         "properties": {
           "max_concurrent": {
-            "description": "Connections open at once. 16.",
+            "description": "Connections open at once.",
             "format": "int32",
             "minimum": 0,
             "type": "integer"
           },
           "max_connections": {
-            "description": "Connections in the life of the sandbox. 2,000.",
+            "description": "Connections in the life of the sandbox.",
             "format": "int32",
             "minimum": 0,
             "type": "integer"
           },
           "max_down_bytes": {
-            "description": "Bytes the sandbox may receive in its life. Default 1 GiB, at most 8 GiB.",
+            "description": "Bytes the sandbox may receive in its life.",
             "format": "int64",
             "minimum": 0,
             "type": "integer"
           },
           "max_new_per_second": {
-            "description": "New connections in any one second. 8.",
+            "description": "New connections in any one second.",
             "format": "int32",
             "minimum": 0,
             "type": "integer"
           },
           "max_up_bytes": {
-            "description": "Bytes the sandbox may send in its life. Default 8 MiB, at most 64 MiB.",
+            "description": "Bytes the sandbox may send in its life.",
             "format": "int64",
             "minimum": 0,
             "type": "integer"
@@ -37933,17 +37944,6 @@
             "format": "int64",
             "type": "integer"
           },
-          "egress": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/SandboxTemplateEgress",
-                "description": "The network policy a sandbox of this template takes, by name. Absent: the\nsandbox has no network."
-              }
-            ]
-          },
           "files": {
             "description": "Files copied into `/workspace`.",
             "items": {
@@ -37962,6 +37962,13 @@
           "name": {
             "description": "The name a create resolves to its newest version.",
             "type": "string"
+          },
+          "network": {
+            "description": "Whether a sandbox of this template has network: HTTPS to public hosts through the proxy of\nthe host. Absent when the template does not say: the default of the server applies, which\nis on where the server gives network by default (a hosted cell with egress on) and off\notherwise. A create may overrule it with its own `network`.",
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "object": {
             "description": "`sandbox_template`.",
@@ -38019,17 +38026,6 @@
           "config": {
             "description": "The default config, JSON of 1 MiB at most."
           },
-          "egress": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/SandboxTemplateEgress",
-                "description": "The network policy a sandbox of this template takes, by name. The policy\nmust exist in the environment (404 `sandbox_egress_policy_not_found`), and\nthe name must be valid (400 `sandbox_egress_invalid`). Left out: the sandbox\nhas no network."
-              }
-            ]
-          },
           "files": {
             "description": "Files copied from their named source graphs into `/workspace` when a sandbox of\nthis template first starts. See [`SandboxTemplateFile`].",
             "items": {
@@ -38051,6 +38047,13 @@
             "description": "1 to 64 of `a-z`, `0-9`, `.`, `_` and `-`, not starting with `lbb/`.",
             "type": "string"
           },
+          "network": {
+            "description": "Whether a sandbox of this template has network: `true` is HTTPS to any public host name\nthrough the proxy of the host, and `false` is no network. Left out: the template does not\nsay, and the default of the server applies. A create may overrule it. See\n[`SandboxCreateRequest::network`].",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "timeout_ms": {
             "description": "The default command timeout, 1 to 3,600,000 milliseconds.",
             "format": "int64",
@@ -38063,20 +38066,6 @@
         },
         "required": [
           "name"
-        ],
-        "type": "object"
-      },
-      "SandboxTemplateEgress": {
-        "additionalProperties": false,
-        "description": "The network policy a template names. A template never holds hosts: an owner\nor an admin writes the policies of an environment, and a template only names\none. The template version is immutable, so the name is too. The policy is read\nagain when a sandbox is created, and the sandbox keeps what it read.",
-        "properties": {
-          "policy": {
-            "description": "The name of a network policy of the environment: 1 to 64 of `a-z`, `0-9`,\n`.`, `_` and `-`, starting with a letter or a digit.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "policy"
         ],
         "type": "object"
       },
@@ -142056,7 +142045,7 @@
             "bearer": []
           }
         ],
-        "summary": "Create a sandbox: one VM with a workspace disk and no network, from a template (`lbb/python` by default). With `run` it is the L1 shortcut: the sandbox runs `run(input, config)` once and is destroyed when the command ends; the answer holds the run (`run`) and waits for it at most `wait_ms` (0 to 30,000, default 0). A create with `run` needs an `Idempotency-Key`; a repeat answers the same record, also a `failed` one, and a new attempt needs a new key. 400 `idempotency_key_required`, 400 `sandbox_limits_invalid`, 403 `sandbox_plan_unavailable` (a Free account), 404 `sandbox_egress_policy_not_found` (the template names a network policy that the environment does not hold), 404 `sandbox_template_not_found`, 409 `sandbox_egress_not_available` (the template names a network policy and the sandbox backend cannot give one at all, as the Docker backend, a host that is not updated or a host with egress off: nothing is made), 409 `sandbox_template_revoked`, 409 `sandbox_not_enabled`, 429 `sandbox_limit_reached` (the environment has reached its running sandbox limit, 10 by default; a sandbox counts while it is starting, running, stopping or being destroyed), 429 `sandbox_budget_exceeded` (the environment spent its monthly sandbox budget; the error says `limit_source` and `retry_at`, and the same call is refused until the budget is raised or the month ends), 503 `sandbox_capacity_unavailable` (the sandbox host has no room, or its egress proxy is down or full for a template that names a network policy: nothing is made, so the same request with the same `Idempotency-Key` works later; retry after 30 seconds), 503 `sandbox_unavailable`, 503 `storage_degraded` (the template names a network policy and the policies of the environment cannot be read: nothing is made, and the same request works when they can)",
+        "summary": "Create a sandbox: one VM with a workspace disk and, with `network`, HTTPS (port 443) to public hosts through the proxy of the host, from a template (`lbb/python` by default). With `run` it is the L1 shortcut: the sandbox runs `run(input, config)` once and is destroyed when the command ends; the answer holds the run (`run`) and waits for it at most `wait_ms` (0 to 30,000, default 0). A create with `run` needs an `Idempotency-Key`; a repeat answers the same record, also a `failed` one, and a new attempt needs a new key. 400 `idempotency_key_required`, 400 `sandbox_limits_invalid`, 403 `sandbox_plan_unavailable` (a Free account), 404 `sandbox_template_not_found`, 409 `sandbox_egress_not_available` (the sandbox asks for network, in `network`, in its template or by default, and the sandbox backend cannot give it at all, as the Docker backend, a host that is not updated or a host with egress off: nothing is made; pass `network: false` for a sandbox with no network), 409 `sandbox_network_disabled` (the environment has switched network off and the request does not itself say `network: false`, whatever its template or the default says: nothing is made; pass `network: false`, or ask an owner or an admin of the environment to turn network on), 409 `sandbox_template_revoked`, 409 `sandbox_not_enabled`, 429 `sandbox_limit_reached` (the environment has reached its running sandbox limit, 10 by default; a sandbox counts while it is starting, running, stopping or being destroyed), 429 `sandbox_budget_exceeded` (the environment spent its monthly sandbox budget; the error says `limit_source` and `retry_at`, and the same call is refused until the budget is raised or the month ends), 503 `sandbox_capacity_unavailable` (the sandbox host has no room, or its egress proxy is down or full for a sandbox that asks for network: nothing is made, so the same request with the same `Idempotency-Key` works later; retry after 30 seconds), 503 `sandbox_unavailable`, 503 `storage_degraded` (the request does not say `network: false` and the network switch of the environment cannot be read: nothing is made, and the same request works when it can)",
         "tags": [
           "sandboxes"
         ]
@@ -145672,7 +145661,7 @@
             "bearer": []
           }
         ],
-        "summary": "Start a stopped sandbox again. A resume does not move `expires_at`. A resume of a starting or running sandbox answers the sandbox as it is. 403 `sandbox_plan_unavailable` (a Free account), 404 `sandbox_not_found`, 409 `sandbox_not_running` for a sandbox that is stopping or has ended, 429 `sandbox_limit_reached` (the environment has reached its running sandbox limit, 10 by default), 429 `sandbox_budget_exceeded` (the environment spent its monthly sandbox budget; a sandbox that the budget stopped stays `stopped` with its disk, and nothing resumes it by itself), 503 `sandbox_capacity_unavailable` (the sandbox host has no room, or the egress proxy of a sandbox with a network policy is down or full: the sandbox stays `stopped` with its disk; retry after 30 seconds), 503 `sandbox_unavailable`",
+        "summary": "Start a stopped sandbox again. A resume does not move `expires_at`. A resume of a starting or running sandbox answers the sandbox as it is. 403 `sandbox_plan_unavailable` (a Free account), 404 `sandbox_not_found`, 409 `sandbox_network_disabled` (the sandbox has network and the environment switched network off: it stays `stopped` with its disk, and the same call works when an owner or an admin switches network on), 409 `sandbox_not_running` for a sandbox that is stopping or has ended, 429 `sandbox_limit_reached` (the environment has reached its running sandbox limit, 10 by default), 429 `sandbox_budget_exceeded` (the environment spent its monthly sandbox budget; a sandbox that the budget stopped stays `stopped` with its disk, and nothing resumes it by itself), 503 `sandbox_capacity_unavailable` (the sandbox host has no room, or the egress proxy of a sandbox that has network is down or full: the sandbox stays `stopped` with its disk; retry after 30 seconds), 503 `sandbox_unavailable`",
         "tags": [
           "sandboxes"
         ]
@@ -146520,7 +146509,7 @@
             "bearer": []
           }
         ],
-        "summary": "Save a template: a base template, the `run` code (64 KiB), limits, a command timeout and a default config. Each call writes a new immutable version with a new `sbt_` id, and the name then resolves to it. `files` are Files from their named source graphs (`{path, source_graph, source_sha256}`, 64 at most and 16 MiB together): the server copies them into `/workspace` when a sandbox of the template first starts, before the sandbox is `running`. A file the graph does not hold is refused with 404 `file_not_found`; a path outside `/workspace` with 400 `sandbox_path_invalid`. `egress` names a network policy of the environment by its `policy` name; a template never holds hosts, and the policy is read again when a sandbox is created. The optional `Idempotency-Key` makes a repeat answer the same version; the same key with another body answers 409 `idempotency_conflict`. 400 `sandbox_egress_invalid` (the policy name is not valid), 400 `sandbox_limits_invalid`, 403 `sandbox_plan_unavailable` (a Free account), 404 `sandbox_egress_policy_not_found` (the environment holds no policy of that name), 409 `sandbox_not_enabled`, 503 `storage_degraded` (the network policies of the environment cannot be read; the same request works when they can)",
+        "summary": "Save a template: a base template, the `run` code (64 KiB), limits, a command timeout and a default config. Each call writes a new immutable version with a new `sbt_` id, and the name then resolves to it. `files` are Files from their named source graphs (`{path, source_graph, source_sha256}`, 64 at most and 16 MiB together): the server copies them into `/workspace` when a sandbox of the template first starts, before the sandbox is `running`. A file the graph does not hold is refused with 404 `file_not_found`; a path outside `/workspace` with 400 `sandbox_path_invalid`. `network` says whether a sandbox of the template has network: HTTPS to public hosts through the proxy of the host. Left out, the default of the server applies. A create may overrule it, and the choice is read again when a sandbox is created. The optional `Idempotency-Key` makes a repeat answer the same version; the same key with another body answers 409 `idempotency_conflict`. 400 `sandbox_limits_invalid`, 403 `sandbox_plan_unavailable` (a Free account), 409 `sandbox_not_enabled`",
         "tags": [
           "sandboxes"
         ]

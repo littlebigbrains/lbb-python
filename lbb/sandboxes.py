@@ -1,7 +1,9 @@
 """Sandboxes (``/v1/sandboxes*``): isolated code runs.
 
-A sandbox is a VM-like workspace with a disk and no network. LBB keeps the
-records of what ran, on which inputs, with which result.
+A sandbox is a VM-like workspace with a disk. It has network (HTTPS to public
+hosts, through a proxy) when ``network`` says so, or when it says nothing and the
+server gives network by default; the sandbox, its template or the environment can
+turn it off. LBB keeps the records of what ran, on which inputs, with which result.
 
 One resource on three levels in this SDK, with the same records on each:
 
@@ -186,6 +188,7 @@ def _create_body(
     auto_stop_seconds: int | None,
     expires_in_seconds: int | None,
     metadata: Mapping[str, str] | None,
+    network: bool | None = None,
 ) -> dict[str, Any]:
     return _drop_none(
         {
@@ -194,6 +197,7 @@ def _create_body(
             "auto_stop_seconds": auto_stop_seconds,
             "expires_in_seconds": expires_in_seconds,
             "metadata": dict(metadata) if metadata is not None else None,
+            "network": network,
         }
     )
 
@@ -663,6 +667,7 @@ class _SandboxTemplates:
         limits: Mapping[str, int] | None = None,
         timeout_ms: int | None = None,
         config: Any = UNSET,
+        network: bool | None = None,
         idempotency_key: str | None = None,
         options: RequestOptions | None = None,
     ) -> Any:
@@ -671,7 +676,13 @@ class _SandboxTemplates:
         ``base`` is ``lbb/python`` (the default), ``lbb/node`` or ``lbb/shell``;
         ``limits`` has ``vcpus``, ``memory_mib`` and ``disk_mib``; ``timeout_ms``
         is the default command timeout and ``config`` the default config of a
-        ``run``."""
+        ``run``.
+
+        ``network`` says whether a sandbox of the template has network:
+        ``True`` is HTTPS to public hosts through the proxy of the host,
+        ``False`` is none. A create may overrule it with its own ``network``.
+        Left out, the default of the server applies, and the template record
+        shows no ``network``."""
         body = _drop_none(
             {
                 "name": name,
@@ -680,6 +691,7 @@ class _SandboxTemplates:
                 "limits": dict(limits) if limits is not None else None,
                 "files": files,
                 "timeout_ms": timeout_ms,
+                "network": network,
             }
         )
         if _given(config):
@@ -722,6 +734,7 @@ class _SandboxesBase:
         auto_stop_seconds: int | None,
         expires_in_seconds: int | None,
         metadata: Mapping[str, str] | None,
+        network: bool | None = None,
     ) -> dict[str, Any]:
         return _create_body(
             template=template,
@@ -729,14 +742,15 @@ class _SandboxesBase:
             auto_stop_seconds=auto_stop_seconds,
             expires_in_seconds=expires_in_seconds,
             metadata=metadata,
+            network=network,
         )
 
     def _spec(
         self, spec: Mapping[str, Any] | None, overrides: Mapping[str, Any]
     ) -> dict[str, Any]:
         """A create body from a spec mapping (``template``, ``limits``,
-        ``auto_stop_seconds``, ``expires_in_seconds``, ``metadata``) and
-        keyword arguments of the same names."""
+        ``auto_stop_seconds``, ``expires_in_seconds``, ``metadata``, ``network``)
+        and keyword arguments of the same names."""
         merged = {**(spec or {}), **{k: v for k, v in overrides.items() if v is not None}}
         unknown = set(merged) - {
             "template",
@@ -744,6 +758,7 @@ class _SandboxesBase:
             "auto_stop_seconds",
             "expires_in_seconds",
             "metadata",
+            "network",
         }
         if unknown:
             raise TypeError(f"unknown sandbox spec field(s): {', '.join(sorted(unknown))}")
@@ -753,6 +768,7 @@ class _SandboxesBase:
             auto_stop_seconds=merged.get("auto_stop_seconds"),
             expires_in_seconds=merged.get("expires_in_seconds"),
             metadata=merged.get("metadata"),
+            network=merged.get("network"),
         )
 
     def retrieve(self, id: str, *, options: RequestOptions | None = None) -> Any:
@@ -933,11 +949,13 @@ class _SyncSandboxes(_SandboxesBase):
         auto_stop_seconds: int | None = None,
         expires_in_seconds: int | None = None,
         metadata: Mapping[str, str] | None = None,
+        network: bool | None = None,
         idempotency_key: str | None = None,
     ) -> _SyncSandboxHandle:
         """Level 3: make a sandbox that you keep. Stop, resume, files and
         commands are on the handle. It lives until you delete it or it expires
-        (``expires_in_seconds``, one hour by default)."""
+        (``expires_in_seconds``, one hour by default). ``network`` is explained
+        on :meth:`run`."""
         body = self._spec(
             spec,
             {
@@ -946,6 +964,7 @@ class _SyncSandboxes(_SandboxesBase):
                 "auto_stop_seconds": auto_stop_seconds,
                 "expires_in_seconds": expires_in_seconds,
                 "metadata": metadata,
+                "network": network,
             },
         )
         return self._create_handle(body, idempotency_key)
@@ -959,12 +978,14 @@ class _SyncSandboxes(_SandboxesBase):
         auto_stop_seconds: int | None = None,
         expires_in_seconds: int | None = None,
         metadata: Mapping[str, str] | None = None,
+        network: bool | None = None,
         idempotency_key: str | None = None,
     ) -> _SyncScoped:
         """Level 3: ``with client.sandboxes.scoped({"template": "normalize"}) as
         sb:`` makes a sandbox, hands over its handle and destroys it when the
         block ends, also after an error. The create carries an
-        ``Idempotency-Key``, so a retry makes one sandbox."""
+        ``Idempotency-Key``, so a retry makes one sandbox. ``network`` is
+        explained on :meth:`run`."""
         body = self._spec(
             spec,
             {
@@ -973,6 +994,7 @@ class _SyncSandboxes(_SandboxesBase):
                 "auto_stop_seconds": auto_stop_seconds,
                 "expires_in_seconds": expires_in_seconds,
                 "metadata": metadata,
+                "network": network,
             },
         )
         return _SyncScoped(self, body, idempotency_key)
@@ -988,6 +1010,7 @@ class _SyncSandboxes(_SandboxesBase):
         auto_stop_seconds: int | None = None,
         expires_in_seconds: int | None = None,
         metadata: Mapping[str, str] | None = None,
+        network: bool | None = None,
         timeout_ms: int | None = None,
         wait_ms: int = SANDBOX_WAIT_MS_MAX,
         max_wait_ms: int = 600_000,
@@ -1000,6 +1023,24 @@ class _SyncSandboxes(_SandboxesBase):
         ``run(input, config)`` in it, and the sandbox is destroyed when the run
         ends. ``template`` names a saved template instead of passing ``code``.
         ``timeout_ms`` is the command's own timeout.
+
+        ``network`` gives the sandbox network or none. ``True``: HTTPS (port 443)
+        to any public host name through the proxy of the host, for programs that
+        honor ``HTTPS_PROXY``, which the sandbox sets for its commands. Private,
+        loopback, link-local and internal addresses stay blocked. ``False``: no
+        network. Left out, the template decides, and a template that does not say
+        gets the default of the server (on where the server gives network by
+        default, off otherwise). When an owner or an admin switched network off
+        for the environment, every create that does not pass ``network=False``
+        here raises ``LbbError`` 409 ``sandbox_network_disabled``, also when its
+        template says no network: pass ``network=False``, or ask an owner. A
+        template that was saved with a retired network policy raises 409
+        ``sandbox_template_network_unset`` on a create that does not pass
+        ``network``: pass it, or save the template again with ``network``. A
+        create that asks for network raises 409 ``sandbox_egress_not_available`` when the server cannot give
+        network at all (retrying does not help), and the retryable 503
+        ``sandbox_capacity_unavailable`` when it cannot right now. Nothing is made
+        then. The sandbox keeps what it got: its record shows ``network``.
 
         The call sends an ``Idempotency-Key``: the one you give, else one the
         SDK makes. A retry after a ``5xx`` answers the same record. A run whose
@@ -1032,6 +1073,7 @@ class _SyncSandboxes(_SandboxesBase):
                 auto_stop_seconds=auto_stop_seconds,
                 expires_in_seconds=expires_in_seconds,
                 metadata=metadata,
+                network=network,
             ),
             "run": _run_body(code=code, input=input, config=config, timeout_ms=timeout_ms),
             "wait_ms": wait_ms,
@@ -1103,11 +1145,13 @@ class _AsyncSandboxes(_SandboxesBase):
         auto_stop_seconds: int | None = None,
         expires_in_seconds: int | None = None,
         metadata: Mapping[str, str] | None = None,
+        network: bool | None = None,
         idempotency_key: str | None = None,
     ) -> _AsyncSandboxHandle:
         """Level 3: make a sandbox that you keep. Stop, resume, files and
         commands are on the handle. It lives until you delete it or it expires
-        (``expires_in_seconds``, one hour by default)."""
+        (``expires_in_seconds``, one hour by default). ``network`` is explained
+        on :meth:`run`."""
         body = self._spec(
             spec,
             {
@@ -1116,6 +1160,7 @@ class _AsyncSandboxes(_SandboxesBase):
                 "auto_stop_seconds": auto_stop_seconds,
                 "expires_in_seconds": expires_in_seconds,
                 "metadata": metadata,
+                "network": network,
             },
         )
         return await self._create_handle(body, idempotency_key)
@@ -1129,12 +1174,14 @@ class _AsyncSandboxes(_SandboxesBase):
         auto_stop_seconds: int | None = None,
         expires_in_seconds: int | None = None,
         metadata: Mapping[str, str] | None = None,
+        network: bool | None = None,
         idempotency_key: str | None = None,
     ) -> _AsyncScoped:
         """Level 3: ``async with client.sandboxes.scoped({"template":
         "normalize"}) as sb:`` makes a sandbox, hands over its handle and
         destroys it when the block ends, also after an error. The create
-        carries an ``Idempotency-Key``, so a retry makes one sandbox."""
+        carries an ``Idempotency-Key``, so a retry makes one sandbox. ``network``
+        is explained on :meth:`run`."""
         body = self._spec(
             spec,
             {
@@ -1143,6 +1190,7 @@ class _AsyncSandboxes(_SandboxesBase):
                 "auto_stop_seconds": auto_stop_seconds,
                 "expires_in_seconds": expires_in_seconds,
                 "metadata": metadata,
+                "network": network,
             },
         )
         return _AsyncScoped(self, body, idempotency_key)
@@ -1158,6 +1206,7 @@ class _AsyncSandboxes(_SandboxesBase):
         auto_stop_seconds: int | None = None,
         expires_in_seconds: int | None = None,
         metadata: Mapping[str, str] | None = None,
+        network: bool | None = None,
         timeout_ms: int | None = None,
         wait_ms: int = SANDBOX_WAIT_MS_MAX,
         max_wait_ms: int = 600_000,
@@ -1174,6 +1223,7 @@ class _AsyncSandboxes(_SandboxesBase):
                 auto_stop_seconds=auto_stop_seconds,
                 expires_in_seconds=expires_in_seconds,
                 metadata=metadata,
+                network=network,
             ),
             "run": _run_body(code=code, input=input, config=config, timeout_ms=timeout_ms),
             "wait_ms": wait_ms,

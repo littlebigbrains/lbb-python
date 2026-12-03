@@ -4,6 +4,29 @@ All notable changes to the `littlebigbrain` Python SDK are documented here.
 
 ## Unreleased
 
+- Sandboxes have a network switch, on or off. `sandboxes.create`, `scoped`, `run` and
+  `templates.create` take `network=` (bool). `True`: HTTPS (port 443) to any public
+  host name through the proxy of the host, for programs that honor `HTTPS_PROXY`;
+  private, loopback, link-local and internal addresses stay blocked. `False`: no
+  network. Left out, the template decides, and a template that does not say gets the
+  default of the server (on where the server gives network by default, off otherwise). `Sandbox.network` and `SandboxTemplate.network`
+  (absent for a template that never set it) show the choice, and a sandbox keeps what
+  it got. An owner or an admin can switch network off for the environment: every create
+  that does not pass `network=False` itself then raises `LbbError` 409
+  `sandbox_network_disabled`. Pass `network=False` or ask an owner. A template that was
+  saved with a retired network policy raises 409 `sandbox_template_network_unset` on a
+  create that does not pass `network`: pass it, or save the template again with `network`.
+  A create can also
+  raise 409 `sandbox_egress_not_available` (the server cannot give network at all) and
+  the retryable 503 `sandbox_capacity_unavailable`. Nothing is made then. The
+  allow-list of hosts is gone as a customer concept: `SandboxTemplateEgress`, the
+  template `egress` field and the codes `sandbox_egress_invalid` and
+  `sandbox_egress_policy_not_found` are removed from the models (the field was in the API
+  of the server, and no route let a customer write a policy for it, so no customer holds a list). `Sandbox.egress` stays for a sandbox that already holds an old
+  list. `ctx.sandboxes.run` of a workflow worker takes `network=` too. A sandbox of a
+  template with no `network` has network only where the server gives network by default.
+  A code that does not need network changes nothing.
+
 - A workflow step's value has its object keys in sorted order on the live run, as on a
   replay: `ctx.step` returns what the turn record saves. Code that serializes a step's value,
   such as a prompt built from it, now builds the same text in the run and in each replay.
