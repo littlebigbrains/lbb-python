@@ -13496,6 +13496,16 @@ class WorkflowRevisionTestedCounts(BaseModel):
     review: Annotated[int, Field(description='Values a person would review.', ge=0)]
 
 
+class WorkflowRunCoverage(Enum):
+    """
+    How much of a stopped run's work LBB can show a later run completed.
+    """
+
+    proven = 'proven'
+    caught_up = 'caught_up'
+    unknown = 'unknown'
+
+
 class WorkflowRunHour(BaseModel):
     """
     One hour of a workflow's runs, each counted in the hour it started.
@@ -13567,6 +13577,21 @@ class WorkflowRunPhase(BaseModel):
     started_at_ms: int
     total: Annotated[int | None, Field(ge=0)] = None
     unit: str | None = None
+
+
+class WorkflowRunRecovery(BaseModel):
+    """
+    The later run that completed the work of a run that stopped.
+    """
+
+    coverage: WorkflowRunCoverage
+    ended_at_ms: Annotated[
+        int,
+        Field(
+            description='When the later run ended, in milliseconds since the Unix epoch.'
+        ),
+    ]
+    run: Annotated[str, Field(description="The later run's id.")]
 
 
 class WorkflowRunResultCounts(BaseModel):
@@ -13641,6 +13666,35 @@ class WorkflowRunUsage(BaseModel):
     ] = None
     tokens_in: Annotated[int | None, Field(ge=0)] = None
     tokens_out: Annotated[int | None, Field(ge=0)] = None
+
+
+class WorkflowRunWrites(BaseModel):
+    """
+    What one run wrote, as far as a record shows it. An absent count is not
+    known; it is not zero.
+    """
+
+    commits: Annotated[
+        int | None,
+        Field(
+            description="Commits the run made to the graph. A replayed or empty commit is not\none. Known for steps of `values.extract` on LBB's own path.",
+            ge=0,
+        ),
+    ] = None
+    proposals_written: Annotated[
+        int | None,
+        Field(
+            description='Fact proposals a step of `documents.map` wrote, new and rewritten.',
+            ge=0,
+        ),
+    ] = None
+    review_items: Annotated[
+        int | None,
+        Field(
+            description='Review items the run sent work to: for `review`, the items it filed;\nelse the distinct items its recorded results name, an item that was\nalready open included.',
+            ge=0,
+        ),
+    ] = None
 
 
 class WorkflowRunsIn(Enum):
@@ -22781,6 +22835,7 @@ class WorkflowRunSummary(BaseModel):
             ge=0,
         ),
     ] = None
+    recovery: WorkflowRunRecovery | None = None
     revision: Annotated[
         str | None,
         Field(
@@ -22833,6 +22888,7 @@ class WorkflowRunSummary(BaseModel):
         ),
     ]
     workflow_type: str
+    writes: WorkflowRunWrites | None = None
 
 
 class WorkflowScopeResponse(BaseModel):
