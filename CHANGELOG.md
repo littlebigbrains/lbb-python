@@ -4,6 +4,14 @@ All notable changes to the `littlebigbrain` Python SDK are documented here.
 
 ## Unreleased
 
+- **Removed: PostgreSQL CDC** (breaking). Little Big Brain no longer offers change data
+  capture. Gone are the `cdc_*` methods of `client.integrations` (`cdc_overview`,
+  `cdc_discovery`, `cdc_discover`, `cdc_review_discovery`, `cdc_approve_discovery`,
+  `cdc_cancel_discovery`, `cdc_status`, `cdc_mute_alerts`, `cdc_control`), the
+  `IntegrationCdc*` types of `lbb.integrations` and the `Cdc*` models. The server
+  routes are gone. Remove the calls; there is no replacement method. The feature value
+  `cdc_plan` stays in `ModelActivityFeature` for stored rows. Nothing records it now.
+
 - `model_budget()` answers `money`: how to show the model amounts in the currency of the
   account (`currency`, `micros_per_usd`, `markup_percent`, `basis`: `contract`, `offer` or
   `usd`). For display only: the budget and the spend stay in millionths of a US dollar of

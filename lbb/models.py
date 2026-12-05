@@ -449,22 +449,6 @@ class AnswerTestVerdict(Enum):
     too_few = 'too_few'
 
 
-class ApplyMode(Enum):
-    running = 'running'
-    paused = 'paused'
-    retired = 'retired'
-
-
-class ApplyReceipt(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    applied_sequence: Annotated[int, Field(ge=0)]
-    graph_sequence: Annotated[int, Field(ge=0)]
-    replay: bool
-    visibility_token: str
-
-
 class AskFilterOperatorV2(Enum):
     eq = 'eq'
     ne = 'ne'
@@ -565,85 +549,6 @@ class CalibrationServingDefaults(BaseModel):
         ),
     ]
     target_kind: str
-
-
-class Kind(Enum):
-    transaction = 'transaction'
-
-
-class Kind1(Enum):
-    snapshot = 'snapshot'
-
-
-class Kind2(Enum):
-    snapshot_complete = 'snapshot_complete'
-
-
-class CaptureBatch3(BaseModel):
-    attempt_id: str
-    kind: Kind2
-
-
-class Kind3(Enum):
-    schema = 'schema'
-
-
-class Kind4(Enum):
-    heartbeat = 'heartbeat'
-
-
-class CaptureBatch5(BaseModel):
-    kind: Kind4
-
-
-class CaptureMode(Enum):
-    running = 'running'
-    paused = 'paused'
-    retired = 'retired'
-
-
-class Phase(Enum):
-    pending = 'pending'
-
-
-class CapturePhase1(BaseModel):
-    phase: Phase
-
-
-class Phase1(Enum):
-    snapshot = 'snapshot'
-
-
-class CapturePhase2(BaseModel):
-    attempt_id: str
-    next_chunk: Annotated[int, Field(ge=0)]
-    phase: Phase1
-
-
-class Phase2(Enum):
-    streaming = 'streaming'
-
-
-class CapturePhase3(BaseModel):
-    phase: Phase2
-
-
-class CaptureScope(BaseModel):
-    """
-    Immutable authorization and identity binding for a capture epoch.
-    """
-
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    capture_epoch: Annotated[int, Field(ge=0)]
-    connection_id: str
-    dataset_id: str
-    graph_epoch: Annotated[int, Field(ge=0)]
-    graph_id: str
-    source_id: str
-    source_incarnation: str
-    tenant_id: str
 
 
 class CardAttributeField(BaseModel):
@@ -868,141 +773,6 @@ class CatalogUsageTotals(BaseModel):
     work_byte_nanos: str
 
 
-class CdcApplyClaimRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    expected_term: Annotated[int, Field(ge=0)]
-    lease_ms: Annotated[int, Field(ge=0)]
-    owner: str
-    scope: CaptureScope
-
-
-class CdcApplyModeRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    expected_generation: Annotated[int, Field(ge=0)]
-    mode: ApplyMode
-    scope: CaptureScope
-
-
-class CdcApplyNextRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    expected_applied_sequence: Annotated[int, Field(ge=0)]
-    scope: CaptureScope
-
-
-class CdcCaptureClaimRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    expected_term: Annotated[int, Field(ge=0)]
-    lease_ms: Annotated[int, Field(ge=0)]
-    owner: str
-    scope: CaptureScope
-
-
-class CdcCaptureModeRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    expected_term: Annotated[int, Field(ge=0)]
-    mode: CaptureMode
-    scope: CaptureScope
-
-
-class CdcCaptureRetentionStatus(BaseModel):
-    """
-    Committed capture-retention facts; eligibility is not a scheduled deletion.
-    """
-
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    eligible_after_ms: Annotated[
-        int | None,
-        Field(
-            description='Earliest eligibility of the observed applied watermark, if one exists.'
-        ),
-    ] = None
-    minimum_retention_ms: int
-    pending_cleanup_bytes: Annotated[
-        int,
-        Field(
-            description='Still charged until the durable physical-cleanup plan is acknowledged.',
-            ge=0,
-        ),
-    ]
-    retained_after_sequence: Annotated[
-        int,
-        Field(
-            description='Capture batches at or below this floor no longer authorize replay.',
-            ge=0,
-        ),
-    ]
-
-
-class CdcDiscoveryCancelRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    expected_revision: Annotated[int, Field(ge=0)]
-    graph_epoch: Annotated[int, Field(ge=0)]
-    id: str
-
-
-class CdcDiscoveryClaimRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    expected_term: Annotated[int, Field(ge=0)]
-    graph_epoch: Annotated[int, Field(ge=0)]
-    id: str
-    owner: str
-
-
-class CdcMetadataPutRequest(BaseModel):
-    """
-    Operational metadata is scoped to an exact graph incarnation. The current
-    epoch comes from discovery/status; an old request cannot target a new graph.
-    """
-
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    expected_version: Annotated[int, Field(ge=0)]
-    graph_epoch: Annotated[int, Field(ge=0)]
-    name: str
-    value: Any
-
-
-class CdcReconcileRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    scope: CaptureScope
-
-
-class CdcSourceDiscoveryCancelRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    expected_revision: Annotated[int, Field(ge=0)]
-    id: str
-
-
-class CdcSourceDiscoveryClaimRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    expected_term: Annotated[int, Field(ge=0)]
-    id: str
-    owner: str
-
-
 class CheckVerdict(Enum):
     """
     The verdict of a check.
@@ -1072,73 +842,6 @@ class ConformanceViolationKind(Enum):
 
 class CurrentStatusVersion(Enum):
     status_1 = 'status/1'
-
-
-class CustomerBoundary(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    columns: list[str]
-    relation: str
-
-
-class CustomerGraphPolicy(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    include_shared: Annotated[
-        bool,
-        Field(
-            description="Explicit approval to copy tables classified as shared to this source's\nbounded customer set. False rejects shared tables; no default broadcast."
-        ),
-    ]
-    max_customers: Annotated[int, Field(ge=0)]
-    prefix: Annotated[
-        str,
-        Field(
-            description='An approved namespace, never a raw database value used as a path.'
-        ),
-    ]
-
-
-class Kind5(Enum):
-    direct = 'direct'
-
-
-class CustomerRule1(BaseModel):
-    columns: list[str]
-    kind: Kind5
-    relation: str
-
-
-class Kind6(Enum):
-    parent = 'parent'
-
-
-class CustomerRule2(BaseModel):
-    columns: list[str]
-    kind: Kind6
-    parent: str
-    parentColumns: list[str]
-    relation: str
-
-
-class Kind7(Enum):
-    shared = 'shared'
-
-
-class CustomerRule3(BaseModel):
-    kind: Kind7
-    relation: str
-
-
-class Kind8(Enum):
-    exclude = 'exclude'
-
-
-class CustomerRule4(BaseModel):
-    kind: Kind8
-    relation: str
 
 
 class DailyActivityCounts(BaseModel):
@@ -1593,70 +1296,6 @@ class DiagnosisStepKind(Enum):
     keep_as_test = 'keep_as_test'
     add_source = 'add_source'
     add_instruction = 'add_instruction'
-
-
-class DiscoveryApprovalReference(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    configuration: str | None = None
-    intent: Annotated[
-        str,
-        Field(
-            description='Validated content address. Deserialization cannot introduce an object path.'
-        ),
-    ]
-
-
-class DiscoveryFailure(Enum):
-    """
-    Fixed operator-facing failures. Source/driver exception strings cannot enter
-    the stored result. An adapter maps any unknown failure to `reader_failed`.
-    """
-
-    source_network_refused = 'source_network_refused'
-    source_tls_invalid = 'source_tls_invalid'
-    source_connection_failed = 'source_connection_failed'
-    source_readiness_failed = 'source_readiness_failed'
-    source_version_unsupported = 'source_version_unsupported'
-    source_key_required = 'source_key_required'
-    source_type_unsupported = 'source_type_unsupported'
-    source_table_unsupported = 'source_table_unsupported'
-    source_publication_scope_mismatch = 'source_publication_scope_mismatch'
-    source_slot_conflict = 'source_slot_conflict'
-    source_slot_in_use = 'source_slot_in_use'
-    source_catalog_too_large = 'source_catalog_too_large'
-    reader_capacity = 'reader_capacity'
-    reader_failed = 'reader_failed'
-    discovery_deadline = 'discovery_deadline'
-
-
-class State(Enum):
-    pending = 'pending'
-
-
-class DiscoveryPhase1(BaseModel):
-    state: State
-
-
-class State1(Enum):
-    running = 'running'
-
-
-class State2(Enum):
-    ready = 'ready'
-
-
-class State3(Enum):
-    failed = 'failed'
-
-
-class State4(Enum):
-    cancelled = 'cancelled'
-
-
-class DiscoveryPhase5(BaseModel):
-    state: State4
 
 
 class EdgeIdempotencyMode(Enum):
@@ -3877,20 +3516,6 @@ class FitTextSpend(BaseModel):
     ]
 
 
-class ForeignKeyMapping(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    columns: Annotated[
-        list[str],
-        Field(
-            description='Source columns in the exact order of the referenced primary key.'
-        ),
-    ]
-    predicate: str
-    target_relation: str
-
-
 class FullTextIndexInspectRequest(BaseModel):
     include_terms: bool
     targets: list[AnnTargetKind]
@@ -5005,7 +4630,7 @@ class ModelBudgetPartial(BaseModel):
     reason: Annotated[
         str,
         Field(
-            description='`dropped`, `unpriced_calls`, `training_not_in_dollars`,\n`host_jev_cost_not_priced`, `host_calls_not_asked` or\n`cdc_plan_spend_not_recorded` (the CDC plan runner reports its model\ncalls to no ledger, so its spend is not in the figure).'
+            description='`dropped`, `unpriced_calls`, `training_not_in_dollars`,\n`host_jev_cost_not_priced` or `host_calls_not_asked`.'
         ),
     ]
 
@@ -6935,35 +6560,6 @@ class PlattCalibration(BaseModel):
     b: float
 
 
-class PostgresColumn(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    elementOid: Annotated[int, Field(ge=0)]
-    name: str
-    optional: bool
-    position: Annotated[int, Field(ge=0)]
-    typeModifier: int
-    typeOid: Annotated[int, Field(ge=0)]
-
-
-class PostgresForeignKey(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    columns: list[str]
-    targetColumns: list[str]
-    targetOid: Annotated[int, Field(ge=0)]
-
-
-class PostgresTableName(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    schema_: Annotated[str, Field(alias='schema')]
-    table: str
-
-
 class PropertyMergeMode(Enum):
     """
     Whether an `entity_properties` write merges with or replaces the entity's
@@ -7812,15 +7408,6 @@ class RdfSchemaTermCount(BaseModel):
 
     count: Annotated[int, Field(ge=0)]
     term: str
-
-
-class ReaderLease(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    expires_at_ms: int
-    owner: str
-    term: Annotated[int, Field(ge=0)]
 
 
 class ReasonActivityRequest(BaseModel):
@@ -8696,27 +8283,6 @@ class ReviewWorkflowOrigin(BaseModel):
         None
     )
     turn: Annotated[int | None, Field(ge=0)] = None
-
-
-class RoutingObject(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    bytes: Annotated[int, Field(ge=0)]
-    digest: Annotated[
-        str,
-        Field(
-            description='Validated content address. Deserialization cannot introduce an object path.'
-        ),
-    ]
-    generation: Annotated[int, Field(ge=0)]
-
-
-class RowOperation(Enum):
-    read = 'read'
-    insert = 'insert'
-    update = 'update'
-    delete = 'delete'
 
 
 class RowPage(BaseModel):
@@ -10504,254 +10070,6 @@ class SnapshotView(BaseModel):
     ] = None
 
 
-class SourceCaptureScope(BaseModel):
-    """
-    Source capture has no destination graph. Customer graph deletion therefore
-    cannot retire a shared reader or erase another customer's replay history.
-    """
-
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    capture_epoch: Annotated[int, Field(ge=0)]
-    connection_id: str
-    dataset_id: str
-    source_id: str
-    source_incarnation: str
-    tenant_id: str
-
-
-class SourceCheckpoint(BaseModel):
-    """
-    The connector owns the meaning and comparison of offsets. Equality here is
-    an exact checkpoint-chain check, never a lexical LSN/GTID comparison.
-    """
-
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    adapter: str
-    adapter_version: str
-    offsets: dict[str, str]
-    partition: dict[str, str]
-    restore_state: Annotated[
-        str,
-        Field(
-            description='Exact opaque connector restore state, including schema history. Large\nschema snapshots must use separately verified, scoped objects later.'
-        ),
-    ]
-
-
-class SourceSetupScope(BaseModel):
-    """
-    A connection in the owning storage tenant. No customer graph exists yet.
-    """
-
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    connection_id: str
-    tenant_id: str
-
-
-class Type5(Enum):
-    null = 'null'
-
-
-class SourceValue1(BaseModel):
-    """
-    A source value never uses a JSON number for exact decimal/integer data.
-    Missing columns are absent map entries; unchanged and NULL are distinct.
-    """
-
-    type: Type5
-
-
-class Type6(Enum):
-    unchanged = 'unchanged'
-
-
-class SourceValue2(BaseModel):
-    """
-    A source value never uses a JSON number for exact decimal/integer data.
-    Missing columns are absent map entries; unchanged and NULL are distinct.
-    """
-
-    type: Type6
-
-
-class Type7(Enum):
-    boolean = 'boolean'
-
-
-class SourceValue3(BaseModel):
-    """
-    A source value never uses a JSON number for exact decimal/integer data.
-    Missing columns are absent map entries; unchanged and NULL are distinct.
-    """
-
-    type: Type7
-    value: bool
-
-
-class Type8(Enum):
-    integer = 'integer'
-
-
-class SourceValue4(BaseModel):
-    """
-    A source value never uses a JSON number for exact decimal/integer data.
-    Missing columns are absent map entries; unchanged and NULL are distinct.
-    """
-
-    type: Type8
-    value: str
-
-
-class Type9(Enum):
-    decimal = 'decimal'
-
-
-class SourceValue5(BaseModel):
-    """
-    A source value never uses a JSON number for exact decimal/integer data.
-    Missing columns are absent map entries; unchanged and NULL are distinct.
-    """
-
-    type: Type9
-    value: str
-
-
-class Type10(Enum):
-    float = 'float'
-
-
-class SourceValue6(BaseModel):
-    """
-    A source value never uses a JSON number for exact decimal/integer data.
-    Missing columns are absent map entries; unchanged and NULL are distinct.
-    """
-
-    type: Type10
-    value: str
-
-
-class Type11(Enum):
-    text = 'text'
-
-
-class SourceValue7(BaseModel):
-    """
-    A source value never uses a JSON number for exact decimal/integer data.
-    Missing columns are absent map entries; unchanged and NULL are distinct.
-    """
-
-    type: Type11
-    value: str
-
-
-class Type12(Enum):
-    uuid = 'uuid'
-
-
-class SourceValue8(BaseModel):
-    """
-    A source value never uses a JSON number for exact decimal/integer data.
-    Missing columns are absent map entries; unchanged and NULL are distinct.
-    """
-
-    type: Type12
-    value: str
-
-
-class Type13(Enum):
-    binary_hex = 'binary_hex'
-
-
-class SourceValue9(BaseModel):
-    """
-    A source value never uses a JSON number for exact decimal/integer data.
-    Missing columns are absent map entries; unchanged and NULL are distinct.
-    """
-
-    type: Type13
-    value: str
-
-
-class Type14(Enum):
-    date = 'date'
-
-
-class SourceValue10(BaseModel):
-    """
-    A source value never uses a JSON number for exact decimal/integer data.
-    Missing columns are absent map entries; unchanged and NULL are distinct.
-    """
-
-    type: Type14
-    value: str
-
-
-class Type15(Enum):
-    time = 'time'
-
-
-class SourceValue11(BaseModel):
-    """
-    A source value never uses a JSON number for exact decimal/integer data.
-    Missing columns are absent map entries; unchanged and NULL are distinct.
-    """
-
-    type: Type15
-    value: str
-
-
-class Type16(Enum):
-    timestamp = 'timestamp'
-
-
-class SourceValue12(BaseModel):
-    """
-    A source value never uses a JSON number for exact decimal/integer data.
-    Missing columns are absent map entries; unchanged and NULL are distinct.
-    """
-
-    type: Type16
-    value: str
-
-
-class Type17(Enum):
-    timestamp_tz = 'timestamp_tz'
-
-
-class SourceValue13(BaseModel):
-    """
-    A source value never uses a JSON number for exact decimal/integer data.
-    Missing columns are absent map entries; unchanged and NULL are distinct.
-    """
-
-    type: Type17
-    value: str
-
-
-class Type18(Enum):
-    json = 'json'
-
-
-class SourceValue14(BaseModel):
-    """
-    A source value never uses a JSON number for exact decimal/integer data.
-    Missing columns are absent map entries; unchanged and NULL are distinct.
-    """
-
-    type: Type18
-    value: str
-
-
-class Type19(Enum):
-    array = 'array'
-
-
 class SparqlAggregateFunc(Enum):
     """
     An aggregate function for a grouped SELECT.
@@ -11936,27 +11254,6 @@ class SyntheticEvalResponse(BaseModel):
     truncated: bool
 
 
-class TableMapping(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    class_iri: str
-    foreign_keys: list[ForeignKeyMapping]
-    properties: Annotated[
-        dict[str, str],
-        Field(
-            description='Source column to owned RDF predicate. SQL NULL contributes no fact.'
-        ),
-    ]
-    schema_: Annotated[
-        str,
-        Field(
-            alias='schema',
-            description='Validated content address. Deserialization cannot introduce an object path.',
-        ),
-    ]
-
-
 class TimeGranularity(Enum):
     instant = 'instant'
     day = 'day'
@@ -12507,46 +11804,6 @@ class WidenRelationOp(BaseModel):
     relation: Annotated[
         str, Field(description='Relation to widen, by name (case-insensitive).')
     ]
-
-
-class Scope(BaseModel):
-    """
-    Immutable authorization and identity binding for a capture epoch.
-    """
-
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    capture_epoch: Annotated[int, Field(ge=0)]
-    connection_id: str
-    dataset_id: str
-    graph_epoch: Annotated[int, Field(ge=0)]
-    graph_id: str
-    source_id: str
-    source_incarnation: str
-    tenant_id: str
-
-
-class Scope1(BaseModel):
-    """
-    Source capture has no destination graph. Customer graph deletion therefore
-    cannot retire a shared reader or erase another customer's replay history.
-    """
-
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    capture_epoch: Annotated[int, Field(ge=0)]
-    connection_id: str
-    dataset_id: str
-    source_id: str
-    source_incarnation: str
-    tenant_id: str
-
-
-class WorkerRole(Enum):
-    capture = 'capture'
-    apply = 'apply'
 
 
 class WorkflowAgentMeasures(BaseModel):
@@ -14607,29 +13864,6 @@ class AnswerTestRun(BaseModel):
     verdict: CheckVerdict | None = None
 
 
-class ApplyRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    configuration_generation: Annotated[int, Field(ge=0)]
-    descriptor: Annotated[
-        str,
-        Field(
-            description='Validated content address. Deserialization cannot introduce an object path.'
-        ),
-    ]
-    expected_applied_sequence: Annotated[int, Field(ge=0)]
-    lease: ReaderLease
-    mapping_hash: Annotated[
-        str,
-        Field(
-            description='Validated content address. Deserialization cannot introduce an object path.'
-        ),
-    ]
-    scope: CaptureScope
-    sequence: Annotated[int, Field(ge=0)]
-
-
 class AskStructuredPlanV2(BaseModel):
     execution_mode: AskPlanExecutionModeV2
     filters: list[AskTypedFilterV2] | None = None
@@ -14652,38 +13886,6 @@ class AssertionSearchResult(BaseModel):
     source: EntityView
     target: EntityView
     why: list[SearchExplanation]
-
-
-class CaptureBatch4(BaseModel):
-    kind: Kind3
-    relation_id: str
-    schema_: Annotated[
-        str,
-        Field(
-            alias='schema',
-            description='Validated content address. Deserialization cannot introduce an object path.',
-        ),
-    ]
-
-
-class CaptureReceipt(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    checkpoint: Annotated[
-        str,
-        Field(
-            description='Validated content address. Deserialization cannot introduce an object path.'
-        ),
-    ]
-    descriptor: Annotated[
-        str,
-        Field(
-            description='Validated content address. Deserialization cannot introduce an object path.'
-        ),
-    ]
-    replay: bool
-    sequence: Annotated[int, Field(ge=0)]
 
 
 class CatalogGraph(BaseModel):
@@ -14816,308 +14018,6 @@ class CatalogUsagePage(RootModel[CatalogRegisteredUsagePage | CatalogRawUsagePag
     root: CatalogRegisteredUsagePage | CatalogRawUsagePage
 
 
-class CdcApplyNext(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    receipt: CaptureReceipt | None = None
-
-
-class CdcApplyReleaseRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    configuration_generation: Annotated[int, Field(ge=0)]
-    lease: ReaderLease
-    scope: CaptureScope
-
-
-class CdcApplyRenewRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    configuration_generation: Annotated[int, Field(ge=0)]
-    lease: ReaderLease
-    lease_ms: Annotated[int, Field(ge=0)]
-    scope: CaptureScope
-
-
-class CdcBindingStatus(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    applied_graph_sequence: Annotated[int, Field(ge=0)]
-    applied_sequence: Annotated[int, Field(ge=0)]
-    capture_paused: bool | None = None
-    capture_phase: CapturePhase1 | CapturePhase2 | CapturePhase3
-    capture_retired: bool
-    captured_sequence: Annotated[int, Field(ge=0)]
-    configuration_generation: Annotated[int, Field(ge=0)]
-    mapping_hash: Annotated[
-        str,
-        Field(
-            description='Validated content address. Deserialization cannot introduce an object path.'
-        ),
-    ]
-    max_capture_bytes: Annotated[int, Field(ge=0)]
-    mode: ApplyMode
-    published_graph_sequence: Annotated[int, Field(ge=0)]
-    reader_lease: ReaderLease | None = None
-    reader_term: Annotated[int, Field(ge=0)]
-    retained_bytes: Annotated[int, Field(ge=0)]
-    retention: CdcCaptureRetentionStatus | None = None
-    scope: CaptureScope
-    snapshot_complete: bool
-    source_configuration: str | None = None
-    worker_lease: ReaderLease | None = None
-    worker_term: Annotated[int, Field(ge=0)]
-
-
-class CdcCaptureLeaseRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    lease: ReaderLease
-    scope: CaptureScope
-
-
-class CdcCaptureRenewRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    lease: ReaderLease
-    lease_ms: Annotated[int, Field(ge=0)]
-    scope: CaptureScope
-
-
-class CdcCaptureRestore(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    checkpoint: SourceCheckpoint | None = None
-    checkpoint_digest: str | None = None
-    phase: CapturePhase1 | CapturePhase2 | CapturePhase3
-    sequence: Annotated[int, Field(ge=0)]
-
-
-class CdcCaptureSchemaRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    lease: ReaderLease
-    schema_: Annotated[
-        str,
-        Field(
-            alias='schema',
-            description='Exact immutable schema bytes; digest must already be in the mapping.',
-        ),
-    ]
-    scope: CaptureScope
-
-
-class CdcCredentialIssueRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    owner: str
-    role: WorkerRole
-    scope: CaptureScope
-    ttl_ms: Annotated[int, Field(ge=0)]
-
-
-class CdcCredentialRevokeRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    id: Annotated[
-        str,
-        Field(
-            description='Validated content address. Deserialization cannot introduce an object path.'
-        ),
-    ]
-    scope: CaptureScope
-
-
-class CdcCustomerGraphStatus(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    customer: Annotated[
-        str,
-        Field(
-            description='Validated content address. Deserialization cannot introduce an object path.'
-        ),
-    ]
-    error: str | None = None
-    progress: CdcBindingStatus | None = None
-    scope: CaptureScope | None = None
-
-
-class CdcCustomerPauseRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    customer: Annotated[
-        str,
-        Field(
-            description='Validated content address. Deserialization cannot introduce an object path.'
-        ),
-    ]
-    expected_revision: Annotated[
-        int,
-        Field(
-            description='Revision observed by the caller. Only a later control for this customer\ninvalidates it; routing, acknowledgements and other customers do not.',
-            ge=0,
-        ),
-    ]
-    paused: bool
-
-
-class CdcDiscoveryActivateRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    graph_epoch: Annotated[int, Field(ge=0)]
-    id: str
-    intent: Annotated[
-        str,
-        Field(
-            description='Validated content address. Deserialization cannot introduce an object path.'
-        ),
-    ]
-
-
-class CdcDiscoveryFailRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    code: DiscoveryFailure
-    graph_epoch: Annotated[int, Field(ge=0)]
-    id: str
-    lease: ReaderLease
-
-
-class CdcSourceCaptureClaimRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    expected_term: Annotated[int, Field(ge=0)]
-    lease_ms: Annotated[int, Field(ge=0)]
-    owner: str
-    scope: SourceCaptureScope
-
-
-class CdcSourceCaptureLeaseRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    lease: ReaderLease
-    scope: SourceCaptureScope
-
-
-class CdcSourceCaptureModeRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    expected_term: Annotated[int, Field(ge=0)]
-    mode: CaptureMode
-    scope: SourceCaptureScope
-
-
-class CdcSourceCaptureRenewRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    lease: ReaderLease
-    lease_ms: Annotated[int, Field(ge=0)]
-    scope: SourceCaptureScope
-
-
-class CdcSourceCaptureSchemaRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    lease: ReaderLease
-    schema_: Annotated[
-        str,
-        Field(
-            alias='schema',
-            description='Exact immutable schema bytes; digest must already be in the mapping.',
-        ),
-    ]
-    scope: SourceCaptureScope
-
-
-class CdcSourceCaptureStatus(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    capture_paused: bool
-    capture_phase: CapturePhase1 | CapturePhase2 | CapturePhase3
-    capture_retired: bool
-    captured_sequence: Annotated[int, Field(ge=0)]
-    max_capture_bytes: Annotated[int, Field(ge=0)]
-    reader_lease: ReaderLease | None = None
-    reader_term: Annotated[int, Field(ge=0)]
-    retained_bytes: Annotated[int, Field(ge=0)]
-    scope: SourceCaptureScope
-
-
-class CdcSourceCaptureStatusResponse(BaseModel):
-    binding: CdcSourceCaptureStatus
-
-
-class CdcSourceCredentialIssueRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    owner: str
-    scope: SourceCaptureScope
-    ttl_ms: Annotated[int, Field(ge=0)]
-
-
-class CdcSourceCredentialRevokeRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    id: Annotated[
-        str,
-        Field(
-            description='Validated content address. Deserialization cannot introduce an object path.'
-        ),
-    ]
-    scope: SourceCaptureScope
-
-
-class CdcSourceDiscoveryFailRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    code: DiscoveryFailure
-    id: str
-    lease: ReaderLease
-
-
-class CdcSourceRoutingStartRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    plan: Annotated[
-        str,
-        Field(
-            description='Validated content address. Deserialization cannot introduce an object path.'
-        ),
-    ]
-
-
-class CdcStatus(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    binding: CdcBindingStatus | None = None
-    enabled: bool
-
-
 class ComputeRegion(BaseModel):
     """
     A region a GPU type is offered in.
@@ -15145,15 +14045,6 @@ class ConformanceResult(BaseModel):
     value: Annotated[
         str, Field(description="The offending value (the endpoint's entity-type name).")
     ]
-
-
-class CustomerOwnership(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    boundary: CustomerBoundary
-    rules: list[CustomerRule1 | CustomerRule2 | CustomerRule3 | CustomerRule4]
-    version: Annotated[int, Field(ge=0)]
 
 
 class DailyActivityResponse(BaseModel):
@@ -15294,54 +14185,6 @@ class DiagnosisNextStep(BaseModel):
         ),
     ] = None
     text: Annotated[str, Field(description='One sentence for a person.')]
-
-
-class DiscoveryPhase2(BaseModel):
-    lease: ReaderLease
-    state: State1
-
-
-class DiscoveryPhase3(BaseModel):
-    catalog: Annotated[
-        str,
-        Field(
-            description='Validated content address. Deserialization cannot introduce an object path.'
-        ),
-    ]
-    lease: ReaderLease
-    state: State2
-
-
-class DiscoveryPhase4(BaseModel):
-    code: DiscoveryFailure
-    lease: ReaderLease
-    state: State3
-
-
-class DiscoverySource(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    database: str
-    hostname: str
-    port: Annotated[int, Field(ge=0)]
-    publication: str
-    slot: str
-    tables: list[PostgresTableName]
-
-
-class DiscoveryTableMapping(BaseModel):
-    """
-    Schema hashes come from the verified catalog, never from a browser's JSON
-    serializer. Relation keys are the catalog's stable `pg_<table OID>` ids.
-    """
-
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    class_iri: str
-    foreign_keys: list[ForeignKeyMapping]
-    properties: dict[str, str]
 
 
 class EdgeEventRow(BaseModel):
@@ -17771,13 +16614,6 @@ class ManagedModelsResponse(BaseModel):
     ] = None
 
 
-class MappingPlan(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    tables: dict[str, TableMapping]
-
-
 class ModelActivityDay(BaseModel):
     """
     One feature and model on one day (UTC).
@@ -19148,18 +17984,6 @@ class PlannerTables(BaseModel):
     total: Annotated[PlannerLevelTotals, Field(description='The sum over every level.')]
 
 
-class PostgresTable(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    columns: list[PostgresColumn]
-    foreignKeys: list[PostgresForeignKey]
-    name: PostgresTableName
-    oid: Annotated[int, Field(ge=0)]
-    primaryKey: list[str]
-    replicaIdentity: str
-
-
 class PropertyInput(BaseModel):
     """
     One literal property: an ontology field name plus a typed value.
@@ -20387,16 +19211,6 @@ class RewrittenQuery(BaseModel):
             description='A SPARQL `SELECT` or `ASK` query, with its `PREFIX` declarations.'
         ),
     ]
-
-
-class RoutingIndexRef(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    entries: Annotated[int, Field(ge=0)]
-    object: RoutingObject
-    prefix: str
-    value_bytes: Annotated[int, Field(ge=0)]
 
 
 class SandboxBudgetLimit(BaseModel):
@@ -21722,46 +20536,6 @@ class SignalInput(BaseModel):
     snapshot_token: str | None = None
 
 
-class SourceDiscoveryDraft(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    format_version: Annotated[int, Field(ge=0)]
-    id: str
-    reader_version: str
-    scope: SourceSetupScope
-    sealed_credentials: str
-    source: DiscoverySource
-
-
-class SourceDiscoveryHead(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    attempts: Annotated[int, Field(ge=0)]
-    created_at_ms: int
-    draft: Annotated[
-        str,
-        Field(
-            description='Validated content address. Deserialization cannot introduce an object path.'
-        ),
-    ]
-    expires_at_ms: int
-    format_version: Annotated[int, Field(ge=0)]
-    id: str
-    jobs: Annotated[int, Field(ge=0)]
-    phase: (
-        DiscoveryPhase1
-        | DiscoveryPhase2
-        | DiscoveryPhase3
-        | DiscoveryPhase4
-        | DiscoveryPhase5
-    )
-    revision: Annotated[int, Field(ge=0)]
-    scope: SourceSetupScope
-    term: Annotated[int, Field(ge=0)]
-
-
 class SparqlGroup(BaseModel):
     """
     One result group of a grouped/aggregated SELECT: the GROUP BY key entities
@@ -22312,44 +21086,6 @@ class VocabularyFilter(BaseModel):
     namespace_allow: list[str] | None = None
     namespace_deny: list[str] | None = None
     origins: list[VocabularyOrigin] | None = None
-
-
-class WorkerGrantCaptureScope(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    expires_at_ms: int
-    format_version: Annotated[int, Field(ge=0)]
-    issued_at_ms: int
-    owner: str
-    revoked: bool
-    role: WorkerRole
-    scope: Annotated[
-        Scope,
-        Field(
-            description='Immutable authorization and identity binding for a capture epoch.'
-        ),
-    ]
-    source_configuration: str | None = None
-
-
-class WorkerGrantSourceCaptureScope(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    expires_at_ms: int
-    format_version: Annotated[int, Field(ge=0)]
-    issued_at_ms: int
-    owner: str
-    revoked: bool
-    role: WorkerRole
-    scope: Annotated[
-        Scope1,
-        Field(
-            description="Source capture has no destination graph. Customer graph deletion therefore\ncannot retire a shared reader or erase another customer's replay history."
-        ),
-    ]
-    source_configuration: str | None = None
 
 
 class WorkflowAgentRecord(BaseModel):
@@ -23387,67 +22123,6 @@ class CapturedSignal(BaseModel):
     seq: Annotated[int, Field(ge=0)]
 
 
-class CdcActivateRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    mapping: MappingPlan
-    max_capture_bytes: Annotated[int, Field(ge=0)]
-    scope: CaptureScope
-
-
-class CdcMetadataDocument(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    format_version: Annotated[int, Field(ge=0)]
-    graph: GraphKey
-    graph_epoch: Annotated[int, Field(ge=0)]
-    name: str
-    updated_at_ms: int
-    value: Any
-    version: Annotated[int, Field(ge=0)]
-
-
-class CdcMetadataResponse(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    document: CdcMetadataDocument | None = None
-
-
-class CdcSourceCredential(BaseModel):
-    grant: WorkerGrantSourceCaptureScope
-    id: Annotated[
-        str,
-        Field(
-            description='Validated content address. Deserialization cannot introduce an object path.'
-        ),
-    ]
-    token: str
-
-
-class CdcSourceDiscoveryCreateRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    draft: SourceDiscoveryDraft
-    expected_revision: Annotated[int, Field(ge=0)]
-
-
-class CdcSourceDiscoveryStatus(BaseModel):
-    """
-    Source-scoped discovery does not require a destination graph or graph epoch.
-    """
-
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    enabled: bool
-    head: SourceDiscoveryHead | None = None
-    scope: SourceSetupScope
-
-
 class ComputeGpu(BaseModel):
     """
     One GPU type.
@@ -23576,57 +22251,6 @@ class DeveloperWorkflowDetails(BaseModel):
         Field(description='Instances that left the class, waiting to be sent.', ge=0),
     ]
     workflow: WorkflowTypeRef
-
-
-class DiscoveryDraft(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    connection_id: str
-    format_version: Annotated[int, Field(ge=0)]
-    graph: GraphKey
-    graph_epoch: Annotated[int, Field(ge=0)]
-    id: str
-    reader_version: str
-    sealed_credentials: str
-    source: DiscoverySource
-
-
-class DiscoveryHead(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    approval: DiscoveryApprovalReference | None = None
-    attempts: Annotated[int, Field(ge=0)]
-    created_at_ms: int
-    draft: Annotated[
-        str,
-        Field(
-            description='Validated content address. Deserialization cannot introduce an object path.'
-        ),
-    ]
-    expires_at_ms: int
-    format_version: Annotated[int, Field(ge=0)]
-    graph: GraphKey
-    graph_epoch: Annotated[int, Field(ge=0)]
-    id: str
-    jobs: Annotated[int, Field(ge=0)]
-    phase: (
-        DiscoveryPhase1
-        | DiscoveryPhase2
-        | DiscoveryPhase3
-        | DiscoveryPhase4
-        | DiscoveryPhase5
-    )
-    revision: Annotated[int, Field(ge=0)]
-    term: Annotated[int, Field(ge=0)]
-
-
-class DiscoveryMapping(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    tables: dict[str, DiscoveryTableMapping]
 
 
 class Embedding(BaseModel):
@@ -24469,21 +23093,6 @@ class InstructionsList(BaseModel):
     ]
     data: list[InstructionsSummary]
     object: Annotated[str, Field(description='Always `list`.')]
-
-
-class IssuedWorkerCredential(BaseModel):
-    """
-    No Debug implementation: credentials must not appear in diagnostic output.
-    """
-
-    grant: WorkerGrantCaptureScope
-    id: Annotated[
-        str,
-        Field(
-            description='Validated content address. Deserialization cannot introduce an object path.'
-        ),
-    ]
-    token: str
 
 
 class ModelActivityResponse(BaseModel):
@@ -25377,29 +23986,6 @@ class PlannerStatsResponse(BaseModel):
     ]
 
 
-class PostgresCatalog(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    database: str
-    databaseOid: Annotated[int, Field(ge=0)]
-    formatVersion: Annotated[int, Field(ge=0)]
-    publication: str
-    systemId: str
-    tables: list[PostgresTable]
-    timeline: Annotated[int, Field(ge=0)]
-
-
-class PostgresSource(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    catalog: PostgresCatalog
-    hostname: str
-    port: Annotated[int, Field(ge=0)]
-    slot: str
-
-
 class QueryAnswer(BaseModel):
     """
     The answer in plain words.
@@ -25601,19 +24187,6 @@ class ReviewAnsweredMessage(BaseModel):
     workflow: Annotated[str, Field(description='The workflow that receives it.')]
 
 
-class RoutingPlan(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    catalog: PostgresCatalog
-    format_version: Annotated[int, Field(ge=0)]
-    graphs: CustomerGraphPolicy
-    mapping: MappingPlan
-    ontology: RoutingObject | None = None
-    ownership: CustomerOwnership
-    scope: SourceCaptureScope
-
-
 class SandboxCost(BaseModel):
     """
     What a sandbox cost so far, in millionths of a US dollar: the operator's cost.
@@ -25781,22 +24354,6 @@ class SignalReadResponse(BaseModel):
     truncated: Annotated[
         bool, Field(description='True when the limit cut the result short.')
     ]
-
-
-class SourceConfiguration(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    format_version: Annotated[int, Field(ge=0)]
-    reader_version: str
-    scope: CaptureScope
-    sealed_credentials: Annotated[
-        str,
-        Field(
-            description='Sealed by the SaaS control plane. Username, password and optional CA\nopen only in its isolated reader supervisor, never in a workflow step.'
-        ),
-    ]
-    source: PostgresSource
 
 
 class SparqlAggregate(BaseModel):
@@ -26689,134 +25246,6 @@ class AnswerTestList(BaseModel):
     object: Annotated[str, Field(description='Always `list`.')]
 
 
-class CdcDiscoveryCompleteRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    catalog: PostgresCatalog
-    graph_epoch: Annotated[int, Field(ge=0)]
-    id: str
-    lease: ReaderLease
-
-
-class CdcDiscoveryCreateRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    draft: DiscoveryDraft
-    expected_revision: Annotated[int, Field(ge=0)]
-
-
-class CdcDiscoveryPrepareRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    configuration: SourceConfiguration
-    graph_epoch: Annotated[int, Field(ge=0)]
-    id: str
-    intent: Annotated[
-        str,
-        Field(
-            description='Validated content address. Deserialization cannot introduce an object path.'
-        ),
-    ]
-
-
-class CdcDiscoveryStatus(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    enabled: bool
-    graph: GraphKey
-    graph_epoch: Annotated[int, Field(ge=0)]
-    head: DiscoveryHead | None = None
-
-
-class CdcSourceConfiguration(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    configuration: SourceConfiguration | None = None
-    mapping: Annotated[
-        MappingPlan,
-        Field(
-            description='Authoritative mapping, including the exact approved schema digests the\nhosted supervisor passes to the pinned reader.'
-        ),
-    ]
-    reader_term: Annotated[int, Field(ge=0)]
-    reference: str | None = None
-
-
-class CdcSourceConfigureRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    configuration: SourceConfiguration
-    expected_configuration: str | None = None
-    expected_term: Annotated[int, Field(ge=0)]
-
-
-class CdcSourceDiscoveryCompleteRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    catalog: PostgresCatalog
-    id: str
-    lease: ReaderLease
-
-
-class CdcSourceDiscoveryInput(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    catalog: PostgresCatalog | None = None
-    draft: SourceDiscoveryDraft
-    head: SourceDiscoveryHead
-
-
-class CdcSourceRoutingPrepareRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    catalog: Annotated[
-        str,
-        Field(
-            description='Validated content address. Deserialization cannot introduce an object path.'
-        ),
-    ]
-    discovery_id: str
-    discovery_revision: Annotated[int, Field(ge=0)]
-    graphs: CustomerGraphPolicy
-    mapping: DiscoveryMapping
-    max_capture_bytes: Annotated[int, Field(ge=0)]
-    max_pending_bytes: Annotated[int, Field(ge=0)]
-    ontology_ops: (
-        list[
-            Annotated[
-                WidenRelationOp
-                | AddEntityTypeOp
-                | AddSuperTypesOp
-                | AddRelationOp
-                | AddPropertyOp
-                | SetPropertyConstraintOp
-                | SetPropertyUnitOp
-                | RenameEntityTypeOp
-                | RenameRelationOp
-                | SetRelationInverseOp
-                | SetRelationCardinalityOp
-                | NarrowRelationOp
-                | RemoveEntityTypeOp
-                | RemoveRelationOp,
-                Field(discriminator='op'),
-            ]
-        ]
-        | None
-    ) = None
-    ontology_template_graph: str | None = None
-    ontology_template_version: Annotated[int | None, Field(ge=0)] = None
-    ownership: CustomerOwnership
-
-
 class CommitResponse(BaseModel):
     commit_seq: Annotated[int, Field(ge=0)]
     conformance: ConformanceReport | None = None
@@ -26886,23 +25315,6 @@ class CurrentStatusResponse(BaseModel):
     storage: str
     uptime_seconds: Annotated[int, Field(ge=0)]
     version: CurrentStatusVersion
-
-
-class DiscoveryApprovalRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    catalog: Annotated[
-        str,
-        Field(
-            description='Validated content address. Deserialization cannot introduce an object path.'
-        ),
-    ]
-    expected_revision: Annotated[int, Field(ge=0)]
-    graph_epoch: Annotated[int, Field(ge=0)]
-    id: str
-    mapping: DiscoveryMapping
-    max_capture_bytes: Annotated[int, Field(ge=0)]
 
 
 class EmbeddingIndexInspectResponse(BaseModel):
@@ -28003,22 +26415,6 @@ class WorkflowTurnClaimResponse(BaseModel):
     task: WorkflowTurnTask | None = None
 
 
-class DiscoveryApproval(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    draft: Annotated[
-        str,
-        Field(
-            description='Validated content address. Deserialization cannot introduce an object path.'
-        ),
-    ]
-    format_version: Annotated[int, Field(ge=0)]
-    mapping: MappingPlan
-    request: DiscoveryApprovalRequest
-    scope: CaptureScope
-
-
 class EvalDataset(BaseModel):
     """
     An Evals dataset: a name, a kind, the settings it is graded with, and
@@ -28685,130 +27081,6 @@ class WorkflowListResponse(BaseModel):
     runs: list[WorkflowRun]
 
 
-class CdcDiscoveryInput(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    approval: DiscoveryApproval | None = None
-    catalog: PostgresCatalog | None = None
-    configuration: SourceConfiguration | None = None
-    draft: DiscoveryDraft
-    head: DiscoveryHead
-
-
-class CaptureBatch1(BaseModel):
-    """
-    Exactly one complete committed source transaction in this first codec.
-    """
-
-    kind: Kind
-    rows: list[RowChange]
-    transaction_id: str
-
-
-class CaptureBatch2(BaseModel):
-    attempt_id: str
-    chunk: Annotated[int, Field(ge=0)]
-    kind: Kind1
-    rows: list[RowChange]
-
-
-class CdcCaptureAppendRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    batch: CaptureBatch1 | CaptureBatch2 | CaptureBatch3 | CaptureBatch4 | CaptureBatch5
-    before_checkpoint: str | None = None
-    checkpoint: SourceCheckpoint
-    lease: ReaderLease
-    scope: CaptureScope
-    sequence: Annotated[int, Field(ge=0)]
-
-
-class CdcSourceCaptureAppendRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    batch: CaptureBatch1 | CaptureBatch2 | CaptureBatch3 | CaptureBatch4 | CaptureBatch5
-    before_checkpoint: str | None = None
-    checkpoint: SourceCheckpoint
-    lease: ReaderLease
-    scope: SourceCaptureScope
-    sequence: Annotated[int, Field(ge=0)]
-
-
-class CdcSourceRoutingInput(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    draft: SourceDiscoveryDraft
-    head: RoutingHead
-    plan: RoutingPlan
-    schema_digests: dict[str, str]
-
-
-class CdcSourceRoutingStatus(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    capture: CdcSourceCaptureStatus | None = None
-    destinations: list[CdcCustomerGraphStatus]
-    enabled: bool
-    routing: RoutingHead | None = None
-    scope: SourceSetupScope
-
-
-class CustomerDestination(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    control_revision: Annotated[
-        int | None,
-        Field(
-            description="Routing revision of the last customer control, independent of data\nprogress. A poll's revision fences conflicting controls, not appends.",
-            ge=0,
-        ),
-    ] = None
-    customer_key: list[
-        SourceValue1
-        | SourceValue2
-        | SourceValue3
-        | SourceValue4
-        | SourceValue5
-        | SourceValue6
-        | SourceValue7
-        | SourceValue8
-        | SourceValue9
-        | SourceValue10
-        | SourceValue11
-        | SourceValue12
-        | SourceValue13
-        | SourceValue14
-        | SourceValue15
-    ]
-    delivered_sequence: Annotated[int, Field(ge=0)]
-    detached: Annotated[
-        bool,
-        Field(
-            description='A proved graph deletion permanently detaches this destination.'
-        ),
-    ]
-    failure: str | None = None
-    graph_epoch: Annotated[int | None, Field(ge=0)] = None
-    graph_id: str
-    outbox: RoutingIndexRef | None = None
-    paused: bool
-    pending_bytes: Annotated[int, Field(ge=0)]
-    planned_sequence: Annotated[int, Field(ge=0)]
-    provisioned: Annotated[
-        bool | None,
-        Field(
-            description='The graph binding, delivery log and all pinned schemas are durable.'
-        ),
-    ] = None
-    retired: bool
-
-
 class EmbeddingSearchRequest(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -29292,116 +27564,6 @@ class RecordTriple(BaseModel):
     ]
 
 
-class RoutingHead(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    customers: dict[str, CustomerDestination]
-    dependencies: RoutingIndexRef | None = None
-    discovery: RoutingObject | None = None
-    enabled: bool
-    failure: str | None = None
-    format_version: Annotated[int, Field(ge=0)]
-    max_pending_bytes: Annotated[int, Field(ge=0)]
-    pending_bytes: Annotated[int, Field(ge=0)]
-    plan: Annotated[
-        str,
-        Field(
-            description='Validated content address. Deserialization cannot introduce an object path.'
-        ),
-    ]
-    retained_customers: list[str]
-    revision: Annotated[int, Field(ge=0)]
-    routed_sequence: Annotated[int, Field(ge=0)]
-    row_count: Annotated[int, Field(ge=0)]
-    rows: RoutingIndexRef | None = None
-    scope: SourceCaptureScope
-    snapshot: RoutingIndexRef | None = None
-    snapshot_bytes: Annotated[int, Field(ge=0)]
-    snapshot_complete: bool
-    source_descriptor: str | None = None
-
-
-class RowChange(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    fields: dict[
-        str,
-        SourceValue1
-        | SourceValue2
-        | SourceValue3
-        | SourceValue4
-        | SourceValue5
-        | SourceValue6
-        | SourceValue7
-        | SourceValue8
-        | SourceValue9
-        | SourceValue10
-        | SourceValue11
-        | SourceValue12
-        | SourceValue13
-        | SourceValue14
-        | SourceValue15,
-    ]
-    key: Annotated[
-        list[
-            SourceValue1
-            | SourceValue2
-            | SourceValue3
-            | SourceValue4
-            | SourceValue5
-            | SourceValue6
-            | SourceValue7
-            | SourceValue8
-            | SourceValue9
-            | SourceValue10
-            | SourceValue11
-            | SourceValue12
-            | SourceValue13
-            | SourceValue14
-            | SourceValue15
-        ],
-        Field(
-            description='Canonical typed source key, encoded by the versioned adapter. It must be\nlossless and stable across restart. No key is inferred from row content.'
-        ),
-    ]
-    operation: RowOperation
-    previous_key: Annotated[
-        list[
-            SourceValue1
-            | SourceValue2
-            | SourceValue3
-            | SourceValue4
-            | SourceValue5
-            | SourceValue6
-            | SourceValue7
-            | SourceValue8
-            | SourceValue9
-            | SourceValue10
-            | SourceValue11
-            | SourceValue12
-            | SourceValue13
-            | SourceValue14
-            | SourceValue15
-        ]
-        | None,
-        Field(
-            description="For a primary-key move, name the immediately preceding delete's key.\nThis permits unchanged TOAST columns to carry forward from that exact\nrow image within the same source transaction; it is never a point read."
-        ),
-    ] = None
-    relation_id: Annotated[
-        str, Field(description='Stable relation incarnation, not its display name.')
-    ]
-    schema_: Annotated[
-        str,
-        Field(
-            alias='schema',
-            description='Validated content address. Deserialization cannot introduce an object path.',
-        ),
-    ]
-
-
 class SearchEngineOptions(BaseModel):
     bm25: bool | None = None
     consistency: SearchConsistency | None = None
@@ -29600,32 +27762,6 @@ class ShadowEvalRequest(BaseModel):
     top_k: Annotated[int | None, Field(ge=0)] = None
 
 
-class SourceValue15(BaseModel):
-    """
-    A source value never uses a JSON number for exact decimal/integer data.
-    Missing columns are absent map entries; unchanged and NULL are distinct.
-    """
-
-    type: Type19
-    value: list[
-        SourceValue1
-        | SourceValue2
-        | SourceValue3
-        | SourceValue4
-        | SourceValue5
-        | SourceValue6
-        | SourceValue7
-        | SourceValue8
-        | SourceValue9
-        | SourceValue10
-        | SourceValue11
-        | SourceValue12
-        | SourceValue13
-        | SourceValue14
-        | SourceValue15
-    ]
-
-
 class SparqlFilter2(BaseModel):
     """
     A FILTER over a solution: a comparison, or a boolean composition of filters.
@@ -29804,11 +27940,6 @@ class EntityReadResponse(RootModel[EntityDetailResponse | RecordReadResponse]):
 
 
 SchemaAuditResult.model_rebuild()
-CaptureBatch1.model_rebuild()
-CaptureBatch2.model_rebuild()
-CdcSourceRoutingInput.model_rebuild()
-CdcSourceRoutingStatus.model_rebuild()
-CustomerDestination.model_rebuild()
 EmbeddingSearchRequest.model_rebuild()
 EntityFilterRequest.model_rebuild()
 FullTextSearchRequest.model_rebuild()
@@ -29821,12 +27952,10 @@ RecordEntityMutation.model_rebuild()
 RecordMutationConditions.model_rebuild()
 RecordQuotedTripleTerm.model_rebuild()
 RecordReadResponse.model_rebuild()
-RowChange.model_rebuild()
 SearchEngineOptions.model_rebuild()
 SearchFilterExpr20.model_rebuild()
 SearchFilterExpr21.model_rebuild()
 SearchFilterExpr22.model_rebuild()
-SourceValue15.model_rebuild()
 SparqlFilter2.model_rebuild()
 SparqlFilter3.model_rebuild()
 SparqlFilter4.model_rebuild()
