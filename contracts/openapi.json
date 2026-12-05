@@ -22655,6 +22655,10 @@
               "null"
             ]
           },
+          "processed_outside_eu": {
+            "description": "The provider processes the model's calls outside the EU. Set only on\nsuch a model.",
+            "type": "boolean"
+          },
           "provider": {
             "type": "string"
           },
