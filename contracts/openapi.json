@@ -75477,7 +75477,7 @@
             "bearer": []
           }
         ],
-        "summary": "Upload a file: the raw request body is stored once under its SHA-256, and a `Document` entity (key `file:<sha256>`) is committed for it, with its `Content` (key `content:<sha256>`) and the edge `HAS_CONTENT`. `language` and `schema` are stored on the `Document` when given. A file holds at most 1 GiB by default (the server setting `LBB_FILES_MAX_BYTES`); a larger body is refused with 413 `file_too_large` before it is read. An empty body is an empty file. The same bytes under the same name change nothing. 409 `file_generated` for the bytes of a generated file (one a workflow run wrote, or a key kept from a sandbox): delete that file first, then upload the bytes as a source. 429 `file_reclaim_in_progress` while a reclaim pass deletes the same bytes of a deleted file (seconds). Under a `file_write` execution credential (a turn of the hosted agent type; LBB's hosted workers only) the upload writes a generated file, an output: `step` is required, the server sets `origin.workflow` and `origin.run` from the credential, the file expires after `retain_days` (default 31), and no `Document`, `Content` or content log entry is written. The type is text/plain, text/markdown or application/json, the extension must match, the body holds at most 1 MiB, and one message writes at most 5 files and 4 MiB (415 `file_output_type`, 400 `file_output_content`, 403 `file_output_limit`). A file that already exists is answered with `created: false` and a `collision` (`retry` or `existing`). A person or a stack key that sends `step` gets 400, and `retain_days` too unless the request is a keep. With `source_sandbox` and `source_path` (an environment key or a console session, while the sandbox feature is on, else 409 `sandbox_not_enabled`) the route keeps a file of a sandbox's `/workspace` as a generated file, an output: the body is empty, `origin.sandbox` names the sandbox, the file expires after `retain_days`, and no `Document` is written. The server reads the file from the guest in parts, refuses one over 1 MiB (413 `file_too_large`) and hashes it itself; the type follows the name as for any output (415 `file_output_type`, 400 `file_output_content`), and a sandbox keeps 5 files and 4 MiB (403 `file_output_limit`). A repeat under the same `Idempotency-Key` answers the same File (`created: false`, `collision: retry`), also when the workspace file has changed. A kept file is never evidence (`source_generated`). 404 `sandbox_not_found`, 404 `sandbox_file_not_found`, 400 `sandbox_path_invalid`, 409 `sandbox_not_running`, 409 `graph_epoch_changed`, 403 `sandbox_plan_unavailable` (a keep by a Free account)",
+        "summary": "Upload a file: the raw request body is stored once under its SHA-256, and a `Document` entity (key `file:<sha256>`) is committed for it, with its `Content` (key `content:<sha256>`) and the edge `HAS_CONTENT`. `language` and `schema` are stored on the `Document` when given. A file holds at most 1 GiB by default (the server setting `LBB_FILES_MAX_BYTES`); a larger body is refused with 413 `file_too_large` before it is read. An empty body is an empty file. The same bytes under the same name change nothing. 409 `file_generated` for the bytes of a generated file (one a workflow run wrote, or a key kept from a sandbox): delete that file first, then upload the bytes as a source. 429 `file_reclaim_in_progress` while a reclaim pass deletes the same bytes of a deleted file (seconds). Under a `file_write` execution credential (a turn of the hosted agent type; LBB's hosted workers only) the upload writes a generated file, an output: `step` is required, the server sets `origin.workflow` and `origin.run` from the credential, the file expires after `retain_days` (default 31), and no `Document`, `Content` or content log entry is written. The type is text/plain, text/markdown or application/json, the extension must match, the body holds at most 1 MiB, and one message writes at most 5 files and 4 MiB (415 `file_output_type`, 400 `file_output_content`, 403 `file_output_limit`). A file that already exists is answered with `created: false` and a `collision` (`retry` or `existing`). A person or a stack key that sends `step` gets 400, and `retain_days` too unless the request is a keep. With `source_sandbox` and `source_path` (an environment key or a console session, while the sandbox feature is on, else 409 `sandbox_not_enabled`) the route keeps a file of a sandbox's `/workspace` as a generated file, an output: the body is empty, `origin.sandbox` names the sandbox, the file expires after `retain_days`, and no `Document` is written. The server reads the file from the guest in parts, refuses one over 1 MiB (413 `file_too_large`) and hashes it itself; the type follows the name as for any output (415 `file_output_type`, 400 `file_output_content`), and a sandbox keeps 5 files and 4 MiB (403 `file_output_limit`). A repeat under the same `Idempotency-Key` answers the same File (`created: false`, `collision: retry`), also when the workspace file has changed. A kept file is never evidence (`source_generated`). 404 `sandbox_not_found`, 404 `sandbox_file_not_found`, 400 `sandbox_path_invalid`, 409 `sandbox_browser_closed` (a keep from a browser sandbox), 409 `sandbox_not_running`, 409 `graph_epoch_changed`, 403 `sandbox_plan_unavailable` (a keep by a Free account)",
         "tags": [
           "files"
         ]
@@ -123062,7 +123062,7 @@
             "bearer": []
           }
         ],
-        "summary": "The commands of a sandbox, newest first. 404 `sandbox_not_found`",
+        "summary": "The commands of a sandbox, newest first. 404 `sandbox_not_found`, 409 `sandbox_browser_closed` (a browser sandbox takes no command)",
         "tags": [
           "sandboxes"
         ]
@@ -123350,7 +123350,7 @@
             "bearer": []
           }
         ],
-        "summary": "Start a command: `argv` (an array, so a shell is explicit: `[\"bash\", \"-lc\", \"...\"]`) or `run` (`run(input, config)` of the template's harness), with `cwd`, `env`, `stdin`, `timeout_ms` and `wait_ms` (0 to 30,000, default 0). The request needs an `Idempotency-Key`: a command never runs twice for one key, and a command whose outcome cannot be settled stays `lost`. `env` values and `stdin` are never stored. A sandbox runs 8 commands at once and holds 32 waiting. 400 `idempotency_key_required`, 400 `sandbox_path_invalid`, 403 `sandbox_plan_unavailable` (a Free account), 404 `sandbox_not_found`, 409 `sandbox_not_running`, 429 `sandbox_limit_reached`, 429 `sandbox_budget_exceeded` (the environment spent its monthly sandbox budget), 503 `sandbox_unavailable`",
+        "summary": "Start a command: `argv` (an array, so a shell is explicit: `[\"bash\", \"-lc\", \"...\"]`) or `run` (`run(input, config)` of the template's harness), with `cwd`, `env`, `stdin`, `timeout_ms` and `wait_ms` (0 to 30,000, default 0). The request needs an `Idempotency-Key`: a command never runs twice for one key, and a command whose outcome cannot be settled stays `lost`. `env` values and `stdin` are never stored. A sandbox runs 8 commands at once and holds 32 waiting. 400 `idempotency_key_required`, 400 `sandbox_path_invalid`, 403 `sandbox_plan_unavailable` (a Free account), 404 `sandbox_not_found`, 409 `sandbox_browser_closed` (a browser sandbox takes no command), 409 `sandbox_not_running`, 429 `sandbox_limit_reached`, 429 `sandbox_budget_exceeded` (the environment spent its monthly sandbox budget), 503 `sandbox_unavailable`",
         "tags": [
           "sandboxes"
         ]
@@ -123649,7 +123649,7 @@
             "bearer": []
           }
         ],
-        "summary": "End a command: `SIGTERM` to its process group, then `SIGKILL` after `grace_ms` (0 to 60,000, default 5,000). A cancel of a command that has ended answers the record as it is. 404 `sandbox_not_found`, 404 `sandbox_command_not_found`, 503 `sandbox_unavailable`",
+        "summary": "End a command: `SIGTERM` to its process group, then `SIGKILL` after `grace_ms` (0 to 60,000, default 5,000). A cancel of a command that has ended answers the record as it is. 404 `sandbox_not_found`, 404 `sandbox_command_not_found`, 409 `sandbox_browser_closed` (a browser sandbox takes no command), 503 `sandbox_unavailable`",
         "tags": [
           "sandboxes"
         ]
@@ -123929,7 +123929,7 @@
             "bearer": []
           }
         ],
-        "summary": "One command. 404 `sandbox_not_found`, 404 `sandbox_command_not_found`",
+        "summary": "One command. 404 `sandbox_not_found`, 404 `sandbox_command_not_found`, 409 `sandbox_browser_closed` (a browser sandbox takes no command)",
         "tags": [
           "sandboxes"
         ]
@@ -124251,7 +124251,7 @@
             "bearer": []
           }
         ],
-        "summary": "A page of one output stream of a command: frames of bytes as text, `next_offset`, `done` and `gap`. The server keeps the first 256 KiB and the last 768 KiB of each stream; `gap` marks the bytes between them. With `follow=true` the answer is NDJSON, one `sandbox_log_frame` a line, and holds until the command ends or 20 seconds pass. 404 `sandbox_not_found`, 404 `sandbox_command_not_found`",
+        "summary": "A page of one output stream of a command: frames of bytes as text, `next_offset`, `done` and `gap`. The server keeps the first 256 KiB and the last 768 KiB of each stream; `gap` marks the bytes between them. With `follow=true` the answer is NDJSON, one `sandbox_log_frame` a line, and holds until the command ends or 20 seconds pass. 404 `sandbox_not_found`, 404 `sandbox_command_not_found`, 409 `sandbox_browser_closed` (a browser sandbox takes no command)",
         "tags": [
           "sandboxes"
         ]
@@ -124549,7 +124549,7 @@
             "bearer": []
           }
         ],
-        "summary": "Delete a file or a directory of `/workspace`. A directory needs `recursive=true`. A path that is already gone answers the same. 400 `sandbox_path_invalid`, 404 `sandbox_not_found`, 409 `sandbox_not_running`",
+        "summary": "Delete a file or a directory of `/workspace`. A directory needs `recursive=true`. A path that is already gone answers the same. 400 `sandbox_path_invalid`, 404 `sandbox_not_found`, 409 `sandbox_browser_closed` (a browser sandbox takes no file operation), 409 `sandbox_not_running`",
         "tags": [
           "sandboxes"
         ]
@@ -124854,7 +124854,7 @@
             "bearer": []
           }
         ],
-        "summary": "The entries of a directory of `/workspace`, in path order, 1,000 at most a page. A path is under `/workspace`: 1,024 bytes of UTF-8 at most, no NUL, no `..` after normalization (400 `sandbox_path_invalid`). 404 `sandbox_not_found`, 404 `sandbox_file_not_found`, 409 `sandbox_not_running`",
+        "summary": "The entries of a directory of `/workspace`, in path order, 1,000 at most a page. A path is under `/workspace`: 1,024 bytes of UTF-8 at most, no NUL, no `..` after normalization (400 `sandbox_path_invalid`). 404 `sandbox_not_found`, 404 `sandbox_file_not_found`, 409 `sandbox_browser_closed` (a browser sandbox takes no file operation), 409 `sandbox_not_running`",
         "tags": [
           "sandboxes"
         ]
@@ -125241,7 +125241,7 @@
             "bearer": []
           }
         ],
-        "summary": "The bytes of a file of `/workspace`, 4 MiB at most an answer. One `Range: bytes=a-b`, `bytes=a-` or `bytes=-n` answers 206 with `Content-Range`; a range with no byte of the file answers 416. The answer sends `X-Content-Type-Options: nosniff` and `Content-Disposition: attachment`. 400 `sandbox_path_invalid`, 404 `sandbox_file_not_found`, 409 `sandbox_not_running`, 413 `sandbox_file_too_large` for a read of more than 4 MiB without a range",
+        "summary": "The bytes of a file of `/workspace`, 4 MiB at most an answer. One `Range: bytes=a-b`, `bytes=a-` or `bytes=-n` answers 206 with `Content-Range`; a range with no byte of the file answers 416. The answer sends `X-Content-Type-Options: nosniff` and `Content-Disposition: attachment`. 400 `sandbox_path_invalid`, 404 `sandbox_file_not_found`, 409 `sandbox_browser_closed` (a browser sandbox takes no file operation), 409 `sandbox_not_running`, 413 `sandbox_file_too_large` for a read of more than 4 MiB without a range",
         "tags": [
           "sandboxes"
         ]
@@ -125558,7 +125558,7 @@
             "bearer": []
           }
         ],
-        "summary": "Write a file of `/workspace` with the request body, 4 MiB at most, and make its directories. An empty body is an empty file. The same bytes again change nothing. With `source_sha256` and `source_graph` the body is empty and the file is the File with that SHA-256 in the named graph (an import): the server reads it from storage and sends it to the guest in parts of 512 KiB, up to the server's file limit (`LBB_FILES_MAX_BYTES`) and the sandbox's disk, and checks its SHA-256 before the file appears at `path`; a File whose bytes do not match is refused and the path stays as it was. 400 `sandbox_path_invalid`, 403 `sandbox_plan_unavailable` (a Free account), 404 `sandbox_not_found`, 404 `file_not_found` (an import), 409 `sandbox_not_running`, 409 `graph_epoch_changed` (an import), 413 `sandbox_file_too_large`, 413 `file_too_large` (an import)",
+        "summary": "Write a file of `/workspace` with the request body, 4 MiB at most, and make its directories. An empty body is an empty file. The same bytes again change nothing. With `source_sha256` and `source_graph` the body is empty and the file is the File with that SHA-256 in the named graph (an import): the server reads it from storage and sends it to the guest in parts of 512 KiB, up to the server's file limit (`LBB_FILES_MAX_BYTES`) and the sandbox's disk, and checks its SHA-256 before the file appears at `path`; a File whose bytes do not match is refused and the path stays as it was. 400 `sandbox_path_invalid`, 403 `sandbox_plan_unavailable` (a Free account), 404 `sandbox_not_found`, 404 `file_not_found` (an import), 409 `sandbox_browser_closed` (a browser sandbox takes no file operation), 409 `sandbox_not_running`, 409 `graph_epoch_changed` (an import), 413 `sandbox_file_too_large`, 413 `file_too_large` (an import)",
         "tags": [
           "sandboxes"
         ]
