@@ -12190,6 +12190,27 @@ class TriggeredWorkflowBackfill(BaseModel):
     target_seq: Annotated[int, Field(ge=0)]
 
 
+class TriggeredWorkflowBlockReason(Enum):
+    """
+    Why a triggered workflow cannot go on now (`TriggeredWorkflowBlock`).
+    """
+
+    budget = 'budget'
+    storage = 'storage'
+    unavailable = 'unavailable'
+    paused = 'paused'
+    error = 'error'
+
+
+class TriggeredWorkflowBudgetScope(Enum):
+    """
+    Which budget stopped the work.
+    """
+
+    workflow = 'workflow'
+    environment = 'environment'
+
+
 class TriggeredWorkflowDeleteResponse(BaseModel):
     """
     `DELETE /v1/workflows/triggered`.
@@ -12264,45 +12285,6 @@ class TriggeredWorkflowState(Enum):
     paused = 'paused'
     failed = 'failed'
     unavailable = 'unavailable'
-
-
-class TriggeredWorkflowStatus(BaseModel):
-    """
-    The one status shape every triggered workflow reports.
-    """
-
-    backfill: TriggeredWorkflowBackfill | None = None
-    budget_usd_per_month: float | None = None
-    counters: Annotated[
-        dict[str, int] | None,
-        Field(
-            description='Work counters, by name (`entries`, `instances`, `kept`, `sent_messages`, …).'
-        ),
-    ] = None
-    lag_commits: Annotated[
-        int | None,
-        Field(
-            description='Published commits the workflow has not read yet (when ready).',
-            ge=0,
-        ),
-    ] = None
-    last_error: str | None = None
-    last_error_at: str | None = None
-    outputs: SuggestionStatusCounts | None = None
-    pending: Annotated[
-        int | None, Field(description='Instances waiting to be read or sent.', ge=0)
-    ] = None
-    pending_since_ms: Annotated[
-        int | None,
-        Field(
-            description='When the queue last went from empty to not empty, in milliseconds\nsince the Unix epoch: the age of the oldest wait. Absent while\nnothing waits, and for `search.embed` and `ontology.fit`.'
-        ),
-    ] = None
-    processed_through_seq: Annotated[int | None, Field(ge=0)] = None
-    published_seq: Annotated[int | None, Field(ge=0)] = None
-    running: TriggeredWorkflowRunning | None = None
-    spend: TriggeredWorkflowSpend | None = None
-    state: TriggeredWorkflowState
 
 
 class TruncatedCollection(BaseModel):
@@ -12770,6 +12752,15 @@ class WorkflowEnvironmentSummaryState(Enum):
     ready = 'ready'
 
 
+class WorkflowEnvironmentUnreadReason(Enum):
+    """
+    Why a graph of the page could not be read.
+    """
+
+    timeout = 'timeout'
+    error = 'error'
+
+
 class WorkflowEvent(BaseModel):
     """
     One event a client sends.
@@ -13218,6 +13209,74 @@ class WorkflowMessageRequest(BaseModel):
     message: Any
     origin: WorkflowMessageOrigin | None = None
     workflow_id: str
+
+
+class WorkflowObservedClass(BaseModel):
+    """
+    A class a workflow's commits added instances of.
+    """
+
+    class_: Annotated[
+        str,
+        Field(
+            alias='class',
+            description='The class IRI: the object of an `rdf:type` statement a commit added.',
+        ),
+    ]
+    commits: Annotated[
+        int,
+        Field(
+            description='The commits read that added it. A lower bound unless `complete`.',
+            ge=0,
+        ),
+    ]
+    last_seen_ms: Annotated[
+        int,
+        Field(
+            description='When the newest of the commits read that added it was written, in\nmilliseconds since the Unix epoch.'
+        ),
+    ]
+
+
+class WorkflowObservedWindow(BaseModel):
+    """
+    What the read looked at.
+    """
+
+    from_commit_seq: Annotated[
+        int | None,
+        Field(
+            description='The oldest commit of the graph the read looked at. Absent when no\ncommit of the graph is in the window.',
+            ge=0,
+        ),
+    ] = None
+    since_ms: Annotated[
+        int,
+        Field(
+            description='The start of the window of this workflow, in milliseconds since the\nUnix epoch: 30 days ago, or about its creation when that is later.'
+        ),
+    ]
+    through_commit_seq: Annotated[
+        int, Field(description="The graph's newest commit at the read.", ge=0)
+    ]
+
+
+class WorkflowObservedWrites(BaseModel):
+    """
+    What a workflow's turns were seen to write. Absent from a row: unknown.
+    """
+
+    classes: Annotated[
+        list[WorkflowObservedClass],
+        Field(description='The classes, the newest seen first.'),
+    ]
+    complete: Annotated[
+        bool,
+        Field(
+            description="Every commit of the window was looked at and each of this workflow's\nwas read whole: then a class that is not listed was not added by one.\n`false`: a bound, a deadline or a failed read left a part unread."
+        ),
+    ]
+    window: WorkflowObservedWindow
 
 
 class WorkflowOnExhausted(Enum):
@@ -22081,6 +22140,34 @@ class TrainModelJobStatusResponse(BaseModel):
     updated_at_micros: int
 
 
+class TriggeredWorkflowBlockBudget(BaseModel):
+    """
+    The budget that stopped the work, as it is now.
+    """
+
+    limit_micro_usd: Annotated[
+        int | None,
+        Field(
+            description='The limit of the month, in millionths of a US dollar. Absent when\nthe server cannot name it.',
+            ge=0,
+        ),
+    ] = None
+    resets_at_ms: Annotated[
+        int,
+        Field(
+            description='The first millisecond of the next month (UTC), since the Unix epoch.'
+        ),
+    ]
+    scope: TriggeredWorkflowBudgetScope
+    spent_micro_usd: Annotated[
+        int | None,
+        Field(
+            description='The spend of the month that counts against the limit, in millionths\nof a US dollar. Absent when the server cannot name it.',
+            ge=0,
+        ),
+    ] = None
+
+
 class TriggeredWorkflowPreview(BaseModel):
     """
     The answer of `POST /v1/workflows/triggered/preview`.
@@ -22256,6 +22343,22 @@ class WorkflowClaimResponse(BaseModel):
     task: WorkflowTask | None = None
 
 
+class WorkflowEnvironmentRun(BaseModel):
+    """
+    The newest run of a workflow that is kept.
+    """
+
+    ended_at_ms: int
+    id: Annotated[
+        str,
+        Field(
+            description="The run's id (`GET /v1/workflows/named/runs/get?graph=&name=&run=`)."
+        ),
+    ]
+    outcome: WorkflowRunOutcome
+    started_at_ms: int
+
+
 class WorkflowEnvironmentSummaryResponse(BaseModel):
     """
     `GET /v1/workflows/environment/summary`.
@@ -22275,6 +22378,15 @@ class WorkflowEnvironmentSummaryResponse(BaseModel):
     ]
     counts: WorkflowEnvironmentCounts | None = None
     state: WorkflowEnvironmentSummaryState
+
+
+class WorkflowEnvironmentUnread(BaseModel):
+    """
+    A graph of the page whose workflows are not in it.
+    """
+
+    graph_id: str
+    reason: WorkflowEnvironmentUnreadReason
 
 
 class WorkflowEventsMessage(BaseModel):
@@ -25813,6 +25925,43 @@ class SuggestionPatternGroup(BaseModel):
     ]
 
 
+class TriggeredWorkflowBlock(BaseModel):
+    """
+    What stops a triggered workflow now (`TriggeredWorkflowStatus::blocked`).
+    """
+
+    budget: TriggeredWorkflowBlockBudget | None = None
+    clears_at_ms: Annotated[
+        int | None,
+        Field(
+            description='When LBB tries again by itself, in milliseconds since the Unix\nepoch. Absent when it needs a person, or no time is set.'
+        ),
+    ] = None
+    message: Annotated[
+        str,
+        Field(
+            description='One or two plain sentences the server wrote. It holds no text of the\nerror; `last_error` does.'
+        ),
+    ]
+    reason: TriggeredWorkflowBlockReason
+    since_ms: Annotated[
+        int | None,
+        Field(
+            description='Since when, in milliseconds since the Unix epoch. For a failure that\nrepeats, the latest one.'
+        ),
+    ] = None
+    turn: Annotated[
+        int | None,
+        Field(description='The turn of `workflow_id` that cannot go on.', ge=0),
+    ] = None
+    workflow_id: Annotated[
+        str | None,
+        Field(
+            description='The engine instance that cannot go on, when one turn or shard is the\ncause.'
+        ),
+    ] = None
+
+
 class TriggeredWorkflowPreviewRequest(TriggeredWorkflowRequest):
     """
     `POST /v1/workflows/triggered/preview`: what creating or changing a
@@ -25835,6 +25984,97 @@ class TriggeredWorkflowPreviewRequest(TriggeredWorkflowRequest):
             ge=0,
         ),
     ] = None
+
+
+class TriggeredWorkflowStatus(BaseModel):
+    """
+    The one status shape every triggered workflow reports.
+    """
+
+    backfill: TriggeredWorkflowBackfill | None = None
+    blocked: TriggeredWorkflowBlock | None = None
+    budget_usd_per_month: float | None = None
+    counters: Annotated[
+        dict[str, int] | None,
+        Field(
+            description='Work counters, by name (`entries`, `instances`, `kept`, `sent_messages`, …).'
+        ),
+    ] = None
+    lag_commits: Annotated[
+        int | None,
+        Field(
+            description='Published commits the workflow has not read yet (when ready).',
+            ge=0,
+        ),
+    ] = None
+    last_error: str | None = None
+    last_error_at: str | None = None
+    outputs: SuggestionStatusCounts | None = None
+    pending: Annotated[
+        int | None, Field(description='Instances waiting to be read or sent.', ge=0)
+    ] = None
+    pending_since_ms: Annotated[
+        int | None,
+        Field(
+            description='When the queue last went from empty to not empty, in milliseconds\nsince the Unix epoch: the age of the oldest wait. Absent while\nnothing waits, and for `search.embed` and `ontology.fit`.'
+        ),
+    ] = None
+    processed_through_seq: Annotated[int | None, Field(ge=0)] = None
+    published_seq: Annotated[int | None, Field(ge=0)] = None
+    running: TriggeredWorkflowRunning | None = None
+    spend: TriggeredWorkflowSpend | None = None
+    state: TriggeredWorkflowState
+
+
+class WorkflowEnvironmentRow(BaseModel):
+    """
+    One workflow with a trigger on one graph of the environment.
+    """
+
+    created_at: str | None = None
+    graph_id: str
+    last_run: WorkflowEnvironmentRun | None = None
+    name: Annotated[
+        str,
+        Field(description="The workflow's name, unique on its graph for its starter."),
+    ]
+    observed_writes: WorkflowObservedWrites | None = None
+    owns: Annotated[
+        WorkflowOwns | None,
+        Field(description='The classes, relations and properties the workflow writes.'),
+    ] = None
+    paused: bool
+    runs_in: Annotated[
+        WorkflowRunsIn,
+        Field(
+            description='`worker`: your worker runs the turns. `lbb`: LBB runs the work.'
+        ),
+    ]
+    starter: Annotated[
+        str,
+        Field(
+            description="The starter workflow it was made from: `workflow` for a workflow of\nyour worker, a catalog id (`search.embed`, `documents.parse`, …) for\nLBB's own."
+        ),
+    ]
+    status: Annotated[
+        TriggeredWorkflowStatus,
+        Field(
+            description='The status of every workflow, with `blocked`, `pending`,\n`lag_commits`, `running`, `spend` (it names its month) and\n`budget_usd_per_month`. `outputs` is absent: this read does not count\nreview items.'
+        ),
+    ]
+    triggers: Annotated[
+        list[WorkflowTriggerResolved],
+        Field(
+            description='As on `GET /v1/workflows/named`: the watch (the class and the\nfields), the content trigger, the schedule or the stream first, and a\nreview trigger when the workflow has one.'
+        ),
+    ]
+    updated_at: str | None = None
+    workflow: Annotated[
+        WorkflowTypeRef,
+        Field(
+            description="The target: the workflow type and version that receive the work.\nLBB's own are `lbb.*` types."
+        ),
+    ]
 
 
 class WorkflowGateCalibration(BaseModel):
@@ -27121,6 +27361,7 @@ class NamedWorkflow(BaseModel):
         ),
     ]
     object: Annotated[str | None, Field(description='`workflow`.')] = None
+    observed_writes: WorkflowObservedWrites | None = None
     on_exhausted: Annotated[
         WorkflowOnExhausted | None,
         Field(
@@ -27503,6 +27744,7 @@ class TriggeredWorkflow(BaseModel):
     gate: WorkflowGate | None = None
     gate_calibration: WorkflowGateCalibration | None = None
     name: str
+    observed_writes: WorkflowObservedWrites | None = None
     owns: WorkflowOwns | None = None
     params: Any | None = None
     starter: Annotated[
@@ -27594,6 +27836,34 @@ class WorkflowEnvironmentClaimResponse(BaseModel):
     """
 
     claim: WorkflowEnvironmentClaim | None = None
+
+
+class WorkflowEnvironmentList(BaseModel):
+    """
+    `GET /v1/workflows/environment/triggered`: ordered by graph, then
+    starter, then name.
+    """
+
+    data: list[WorkflowEnvironmentRow]
+    has_more: Annotated[
+        bool,
+        Field(
+            description='More graphs or more workflows follow. A page can hold no workflow\nand still say so.'
+        ),
+    ]
+    next_cursor: Annotated[
+        str | None,
+        Field(
+            description='Pass as `cursor` for the next page; absent on the last page.'
+        ),
+    ] = None
+    object: Annotated[str, Field(description='`list`.')]
+    unread: Annotated[
+        list[WorkflowEnvironmentUnread],
+        Field(
+            description='The graphs this page covers and could not read. Their workflows are\nunknown, not none; the cursor has passed them. Read one with\n`GET /v1/workflows/triggered?graph=`.'
+        ),
+    ]
 
 
 class WorkflowGateCalibrationReport(BaseModel):

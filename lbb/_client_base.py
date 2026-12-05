@@ -6528,6 +6528,8 @@ class _ChecksNamespace:
         self,
         *,
         job: str | models.ModelJob | None = None,
+        outcome: str | None = None,
+        workflow: str | None = None,
         day: str | None = None,
         checked: bool | None = None,
         after: str | None = None,
@@ -6538,7 +6540,10 @@ class _ChecksNamespace:
         ``day`` (``yyyy-mm-dd``, UTC) is the newest day of the page (default
         today, or the day of ``after``); a page reads back at most 31 days.
         ``checked=True`` keeps the calls that have a check, ``False`` those
-        without one. ``after`` is the ``next_after`` of the previous page;
+        without one. ``outcome="failed"`` keeps the calls that failed,
+        ``"ok"`` the others. ``workflow`` keeps the calls that count under one
+        workflow (``"@activities"``: the activity calls of no named workflow).
+        ``after`` is the ``next_after`` of the previous page;
         ``limit`` is 1 to 100 (default 50).
         """
         return self._client._request(
@@ -6546,6 +6551,8 @@ class _ChecksNamespace:
             "/v1/models/calls",
             params={
                 "job": _enum_value(job),
+                "outcome": outcome,
+                "workflow": workflow,
                 "day": day,
                 "checked": checked,
                 "after": after,
@@ -7309,15 +7316,21 @@ class _NamedWorkflowsNamespace:
         raise NotImplementedError
 
     def list(
-        self, *, limit: int | None = None, cursor: str | None = None
+        self,
+        *,
+        limit: int | None = None,
+        cursor: str | None = None,
+        observed_writes: bool = False,
     ) -> models.NamedWorkflowList:
         """One page of the graph's workflows by name, with their status
         (``GET /v1/workflows/named``): at most ``limit`` (1 to 200, default
-        100) after ``cursor``, the ``next_cursor`` of the page before."""
+        100) after ``cursor``, the ``next_cursor`` of the page before.
+        ``observed_writes`` adds the classes the commits of your worker's
+        workflows added instances of; ``None`` on a workflow: unknown."""
         return self._list(
             models.NamedWorkflowList,
             "/v1/workflows/named",
-            {"limit": limit, "cursor": cursor},
+            {"limit": limit, "cursor": cursor, "observed_writes": observed_writes or None},
             _EARLIER_WORKFLOWS,
         )
 

@@ -1659,9 +1659,16 @@ class _AsyncNamedWorkflowsNamespace(_NamedWorkflowsNamespace):
         return _parse_model(model_cls, payload)
 
     async def list(
-        self, *, limit: int | None = None, cursor: str | None = None
+        self,
+        *,
+        limit: int | None = None,
+        cursor: str | None = None,
+        observed_writes: bool = False,
     ) -> models.NamedWorkflowList:
-        return cast(models.NamedWorkflowList, await super().list(limit=limit, cursor=cursor))
+        return cast(
+            models.NamedWorkflowList,
+            await super().list(limit=limit, cursor=cursor, observed_writes=observed_writes),
+        )
 
     async def get(self, name: str) -> models.NamedWorkflow:
         return cast(models.NamedWorkflow, await super().get(name))
@@ -1781,9 +1788,13 @@ class _AsyncNamedWorkflowsNamespace(_NamedWorkflowsNamespace):
             ),
         )
 
-    def all(self, *, limit: int | None = None) -> AsyncIterator[models.NamedWorkflow]:
+    def all(
+        self, *, limit: int | None = None, observed_writes: bool = False
+    ) -> AsyncIterator[models.NamedWorkflow]:
         """Every workflow of the graph, by name: :meth:`list` page by page."""
-        return _aevery(lambda cursor: self.list(limit=limit, cursor=cursor))
+        return _aevery(
+            lambda cursor: self.list(limit=limit, cursor=cursor, observed_writes=observed_writes)
+        )
 
     def all_runs(
         self,

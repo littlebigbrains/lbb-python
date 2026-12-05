@@ -680,9 +680,13 @@ class _SyncNamedWorkflowsNamespace(_NamedWorkflowsNamespace):
                 payload = _list_envelope(payload, earlier)
         return _parse_model(model_cls, payload)
 
-    def all(self, *, limit: int | None = None) -> Iterator[models.NamedWorkflow]:
+    def all(
+        self, *, limit: int | None = None, observed_writes: bool = False
+    ) -> Iterator[models.NamedWorkflow]:
         """Every workflow of the graph, by name: :meth:`list` page by page."""
-        return _every(lambda cursor: self.list(limit=limit, cursor=cursor))
+        return _every(
+            lambda cursor: self.list(limit=limit, cursor=cursor, observed_writes=observed_writes)
+        )
 
     def all_runs(
         self,
@@ -996,6 +1000,33 @@ class _SyncWorkflowsNamespace:
                 models.WorkflowEnvironmentSummaryResponse,
                 "GET",
                 "/v1/workflows/environment/summary",
+            ),
+        )
+
+    def environment_triggered(
+        self,
+        *,
+        cursor: str | None = None,
+        limit: int | None = None,
+        observed_writes: bool = False,
+    ) -> models.WorkflowEnvironmentList:
+        """Every workflow with a trigger of the environment's graphs, one page
+        over many graphs (``GET /v1/workflows/environment/triggered``). Pass
+        ``next_cursor`` as ``cursor`` while ``has_more``; a page can be empty
+        and still have more. A graph of the page that could not be read is in
+        ``unread``. ``observed_writes`` adds the classes your worker's
+        workflows were seen to write, as on ``named.list``."""
+        return cast(
+            models.WorkflowEnvironmentList,
+            self._client._model_request(
+                models.WorkflowEnvironmentList,
+                "GET",
+                "/v1/workflows/environment/triggered",
+                params={
+                    "cursor": cursor,
+                    "limit": limit,
+                    "observed_writes": observed_writes or None,
+                },
             ),
         )
 
