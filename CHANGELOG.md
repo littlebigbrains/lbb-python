@@ -9,7 +9,21 @@ All notable changes to the `littlebigbrain` Python SDK are documented here.
   `usd`). For display only: the budget and the spend stay in millionths of a US dollar of
   base cost. It is absent when the account cannot be read: show US dollars. No code needs a
   change.
-
+- `client.workflows.named.list(observed_writes=True)`, `named.all(...)` and
+  `client.workflows.environment_triggered(observed_writes=True)` add
+  `observed_writes` to your worker's workflows (`WorkflowObservedWrites`): the
+  classes their commits added instances of, tied by the step effect id that
+  `write_owned` sends. A workflow without it is unknown, not one that wrote
+  nothing.
+- `client.workflows.environment_triggered(cursor=None, limit=None)` reads every
+  workflow with a trigger of the environment's graphs, one page over many graphs
+  (`WorkflowEnvironmentList`): each row has its graph, triggers, owned outputs,
+  status and newest run, and `unread` names the graphs that could not be read.
+- The model call list (`calls(...)`) takes `outcome=` (`"failed"` or `"ok"`) and
+  `workflow=`.
+- A triggered or named workflow's `status` has `blocked`: what stops it now
+  (`TriggeredWorkflowBlock`, with `reason`, `message` and, for a spent budget,
+  `budget`), or `None` while nothing stops it.
 - Sandboxes have a network switch, on or off. `sandboxes.create`, `scoped`, `run` and
   `templates.create` take `network=` (bool). `True`: HTTPS (port 443) to any public
   host name through the proxy of the host, for programs that honor `HTTPS_PROXY`;

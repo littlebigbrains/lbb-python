@@ -184,6 +184,89 @@ def test_environment_summary_reads_the_environment_route(asynchronous: bool) -> 
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])
+def test_environment_triggered_reads_a_page_of_the_environment(asynchronous: bool) -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "object": "list",
+                "data": [],
+                "has_more": False,
+                "unread": [{"graph_id": "main", "reason": "timeout"}],
+            },
+        )
+
+    transport = httpx.MockTransport(handler)
+
+    async def run() -> models.WorkflowEnvironmentList:
+        async with AsyncLbbClient("http://h", graph="main", transport=transport) as client:
+            return await client.workflows.environment_triggered(cursor="alpha", limit=50)
+
+    if asynchronous:
+        result = asyncio.run(run())
+    else:
+        with LbbClient("http://h", graph="main", transport=transport) as client:
+            result = client.workflows.environment_triggered(cursor="alpha", limit=50)
+
+    assert result.unread[0].reason == models.WorkflowEnvironmentUnreadReason.timeout
+    assert seen[0].url.path == "/v1/workflows/environment/triggered"
+    assert seen[0].url.params["cursor"] == "alpha"
+    assert seen[0].url.params["limit"] == "50"
+    assert "observed_writes" not in seen[0].url.params
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+def test_workflow_lists_ask_for_observed_writes(asynchronous: bool) -> None:
+    seen: list[httpx.Request] = []
+    observed = {
+        "classes": [{"class": "https://example.com/Publication", "last_seen_ms": 2, "commits": 1}],
+        "window": {"since_ms": 1, "through_commit_seq": 4},
+        "complete": True,
+    }
+    row = {
+        "graph_id": "main",
+        "name": "crawl",
+        "starter": "workflow",
+        "workflow": {"workflow_type": "acme.crawl", "version": "v1"},
+        "runs_in": "worker",
+        "triggers": [],
+        "paused": False,
+        "status": {"state": "ready"},
+        "observed_writes": observed,
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        data = [row] if request.url.path.endswith("/environment/triggered") else []
+        return httpx.Response(
+            200, json={"object": "list", "data": data, "has_more": False, "unread": []}
+        )
+
+    transport = httpx.MockTransport(handler)
+
+    async def run() -> models.WorkflowEnvironmentList:
+        async with AsyncLbbClient("http://h", graph="main", transport=transport) as client:
+            page = await client.workflows.environment_triggered(observed_writes=True)
+            await client.workflows.named.list(observed_writes=True)
+            return page
+
+    if asynchronous:
+        page = asyncio.run(run())
+    else:
+        with LbbClient("http://h", graph="main", transport=transport) as client:
+            page = client.workflows.environment_triggered(observed_writes=True)
+            client.workflows.named.list(observed_writes=True)
+
+    seen_writes = page.data[0].observed_writes
+    assert seen_writes is not None
+    assert seen_writes.classes[0].commits == 1
+    assert [request.url.params["observed_writes"] for request in seen] == ["true", "true"]
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
 @pytest.mark.parametrize("route", ["fit-text", "calibration"])
 @pytest.mark.parametrize("failure", ["lost-response", "server-error", "rate-limited"])
 def test_model_work_retries_only_rate_limit_responses(

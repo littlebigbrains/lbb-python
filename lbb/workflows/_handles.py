@@ -284,6 +284,33 @@ class WorkflowNamespace:
             ),
         )
 
+    async def environment_triggered(
+        self,
+        *,
+        cursor: str | None = None,
+        limit: int | None = None,
+        observed_writes: bool = False,
+    ) -> models.WorkflowEnvironmentList:
+        """Every workflow with a trigger of the environment's graphs, one page
+        over many graphs (``GET /v1/workflows/environment/triggered``). Pass
+        ``next_cursor`` as ``cursor`` while ``has_more``; a page can be empty
+        and still have more. A graph of the page that could not be read is in
+        ``unread``. ``observed_writes`` adds the classes your worker's
+        workflows were seen to write, as on ``named.list``."""
+        return cast(
+            models.WorkflowEnvironmentList,
+            await self._client._model_request(
+                models.WorkflowEnvironmentList,
+                "GET",
+                "/v1/workflows/environment/triggered",
+                params={
+                    "cursor": cursor,
+                    "limit": limit,
+                    "observed_writes": observed_writes or None,
+                },
+            ),
+        )
+
     async def start(
         self,
         definition: WorkflowDefinition[Any, Any],

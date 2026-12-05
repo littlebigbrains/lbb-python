@@ -25914,6 +25914,17 @@
             "description": "`workflow`.",
             "type": "string"
           },
+          "observed_writes": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WorkflowObservedWrites",
+                "description": "The classes the workflow's commits added instances of, asked with\n`observed_writes=true`. Absent: not asked, or unknown."
+              }
+            ]
+          },
           "on_exhausted": {
             "$ref": "#/components/schemas/WorkflowOnExhausted",
             "description": "What a turn of a shard that failed for good does: absent while\n`block`."
@@ -47344,6 +47355,17 @@
           "name": {
             "type": "string"
           },
+          "observed_writes": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WorkflowObservedWrites",
+                "description": "The classes the workflow's commits added instances of, asked with\n`observed_writes=true` on the list. Absent: not asked, or unknown."
+              }
+            ]
+          },
           "owns": {
             "$ref": "#/components/schemas/WorkflowOwns"
           },
@@ -47418,6 +47440,121 @@
           "scanned"
         ],
         "type": "object"
+      },
+      "TriggeredWorkflowBlock": {
+        "description": "What stops a triggered workflow now (`TriggeredWorkflowStatus::blocked`).",
+        "properties": {
+          "budget": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TriggeredWorkflowBlockBudget",
+                "description": "Present with `reason: budget`."
+              }
+            ]
+          },
+          "clears_at_ms": {
+            "description": "When LBB tries again by itself, in milliseconds since the Unix\nepoch. Absent when it needs a person, or no time is set.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "message": {
+            "description": "One or two plain sentences the server wrote. It holds no text of the\nerror; `last_error` does.",
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/TriggeredWorkflowBlockReason"
+          },
+          "since_ms": {
+            "description": "Since when, in milliseconds since the Unix epoch. For a failure that\nrepeats, the latest one.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "turn": {
+            "description": "The turn of `workflow_id` that cannot go on.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "workflow_id": {
+            "description": "The engine instance that cannot go on, when one turn or shard is the\ncause.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "reason",
+          "message"
+        ],
+        "type": "object"
+      },
+      "TriggeredWorkflowBlockBudget": {
+        "description": "The budget that stopped the work, as it is now.",
+        "properties": {
+          "limit_micro_usd": {
+            "description": "The limit of the month, in millionths of a US dollar. Absent when\nthe server cannot name it.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "resets_at_ms": {
+            "description": "The first millisecond of the next month (UTC), since the Unix epoch.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/TriggeredWorkflowBudgetScope"
+          },
+          "spent_micro_usd": {
+            "description": "The spend of the month that counts against the limit, in millionths\nof a US dollar. Absent when the server cannot name it.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "scope",
+          "resets_at_ms"
+        ],
+        "type": "object"
+      },
+      "TriggeredWorkflowBlockReason": {
+        "description": "Why a triggered workflow cannot go on now (`TriggeredWorkflowBlock`).",
+        "enum": [
+          "budget",
+          "storage",
+          "unavailable",
+          "paused",
+          "error"
+        ],
+        "type": "string"
+      },
+      "TriggeredWorkflowBudgetScope": {
+        "description": "Which budget stopped the work.",
+        "enum": [
+          "workflow",
+          "environment"
+        ],
+        "type": "string"
       },
       "TriggeredWorkflowDeleteResponse": {
         "description": "`DELETE /v1/workflows/triggered`.",
@@ -47725,6 +47862,17 @@
               },
               {
                 "$ref": "#/components/schemas/TriggeredWorkflowBackfill"
+              }
+            ]
+          },
+          "blocked": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TriggeredWorkflowBlock",
+                "description": "What stops the workflow now: an object while its work cannot go on,\n`null` while nothing stops it (a paused workflow included: `state`\nsays that). An earlier failure that no longer holds is not one; it\nstays in the run history and perhaps in `last_error`. Absent when\nthe server does not say: `search.embed`, or a read of the engine\nthat failed."
               }
             ]
           },
@@ -49264,6 +49412,160 @@
         ],
         "type": "object"
       },
+      "WorkflowEnvironmentList": {
+        "description": "`GET /v1/workflows/environment/triggered`: ordered by graph, then\nstarter, then name.",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowEnvironmentRow"
+            },
+            "type": "array"
+          },
+          "has_more": {
+            "description": "More graphs or more workflows follow. A page can hold no workflow\nand still say so.",
+            "type": "boolean"
+          },
+          "next_cursor": {
+            "description": "Pass as `cursor` for the next page; absent on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "object": {
+            "description": "`list`.",
+            "type": "string"
+          },
+          "unread": {
+            "description": "The graphs this page covers and could not read. Their workflows are\nunknown, not none; the cursor has passed them. Read one with\n`GET /v1/workflows/triggered?graph=`.",
+            "items": {
+              "$ref": "#/components/schemas/WorkflowEnvironmentUnread"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "object",
+          "data",
+          "has_more",
+          "unread"
+        ],
+        "type": "object"
+      },
+      "WorkflowEnvironmentRow": {
+        "description": "One workflow with a trigger on one graph of the environment.",
+        "properties": {
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "graph_id": {
+            "type": "string"
+          },
+          "last_run": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WorkflowEnvironmentRun",
+                "description": "The newest run that is kept (30 days). `null`: no run is kept. Absent\nwhen the server cannot say: the workflow keeps no runs\n(`search.embed`, `ontology.fit`), or the read of its history failed.\nA run summary that was lost is not written again by this read."
+              }
+            ]
+          },
+          "name": {
+            "description": "The workflow's name, unique on its graph for its starter.",
+            "type": "string"
+          },
+          "observed_writes": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WorkflowObservedWrites",
+                "description": "The classes the workflow's commits added instances of, asked with\n`observed_writes=true`. Absent: not asked, or unknown."
+              }
+            ]
+          },
+          "owns": {
+            "$ref": "#/components/schemas/WorkflowOwns",
+            "description": "The classes, relations and properties the workflow writes."
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "runs_in": {
+            "$ref": "#/components/schemas/WorkflowRunsIn",
+            "description": "`worker`: your worker runs the turns. `lbb`: LBB runs the work."
+          },
+          "starter": {
+            "description": "The starter workflow it was made from: `workflow` for a workflow of\nyour worker, a catalog id (`search.embed`, `documents.parse`, …) for\nLBB's own.",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TriggeredWorkflowStatus",
+            "description": "The status of every workflow, with `blocked`, `pending`,\n`lag_commits`, `running`, `spend` (it names its month) and\n`budget_usd_per_month`. `outputs` is absent: this read does not count\nreview items."
+          },
+          "triggers": {
+            "description": "As on `GET /v1/workflows/named`: the watch (the class and the\nfields), the content trigger, the schedule or the stream first, and a\nreview trigger when the workflow has one.",
+            "items": {
+              "$ref": "#/components/schemas/WorkflowTriggerResolved"
+            },
+            "type": "array"
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workflow": {
+            "$ref": "#/components/schemas/WorkflowTypeRef",
+            "description": "The target: the workflow type and version that receive the work.\nLBB's own are `lbb.*` types."
+          }
+        },
+        "required": [
+          "graph_id",
+          "name",
+          "starter",
+          "workflow",
+          "runs_in",
+          "triggers",
+          "paused",
+          "status"
+        ],
+        "type": "object"
+      },
+      "WorkflowEnvironmentRun": {
+        "description": "The newest run of a workflow that is kept.",
+        "properties": {
+          "ended_at_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "The run's id (`GET /v1/workflows/named/runs/get?graph=&name=&run=`).",
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/WorkflowRunOutcome"
+          },
+          "started_at_ms": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "outcome",
+          "started_at_ms",
+          "ended_at_ms"
+        ],
+        "type": "object"
+      },
       "WorkflowEnvironmentSummaryResponse": {
         "description": "`GET /v1/workflows/environment/summary`.",
         "properties": {
@@ -49309,6 +49611,30 @@
           "off",
           "building",
           "ready"
+        ],
+        "type": "string"
+      },
+      "WorkflowEnvironmentUnread": {
+        "description": "A graph of the page whose workflows are not in it.",
+        "properties": {
+          "graph_id": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/WorkflowEnvironmentUnreadReason"
+          }
+        },
+        "required": [
+          "graph_id",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "WorkflowEnvironmentUnreadReason": {
+        "description": "Why a graph of the page could not be read.",
+        "enum": [
+          "timeout",
+          "error"
         ],
         "type": "string"
       },
@@ -50748,6 +51074,87 @@
           "workflow_id",
           "id",
           "message"
+        ],
+        "type": "object"
+      },
+      "WorkflowObservedClass": {
+        "description": "A class a workflow's commits added instances of.",
+        "properties": {
+          "class": {
+            "description": "The class IRI: the object of an `rdf:type` statement a commit added.",
+            "type": "string"
+          },
+          "commits": {
+            "description": "The commits read that added it. A lower bound unless `complete`.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "last_seen_ms": {
+            "description": "When the newest of the commits read that added it was written, in\nmilliseconds since the Unix epoch.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "class",
+          "last_seen_ms",
+          "commits"
+        ],
+        "type": "object"
+      },
+      "WorkflowObservedWindow": {
+        "description": "What the read looked at.",
+        "properties": {
+          "from_commit_seq": {
+            "description": "The oldest commit of the graph the read looked at. Absent when no\ncommit of the graph is in the window.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "since_ms": {
+            "description": "The start of the window of this workflow, in milliseconds since the\nUnix epoch: 30 days ago, or about its creation when that is later.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "through_commit_seq": {
+            "description": "The graph's newest commit at the read.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "since_ms",
+          "through_commit_seq"
+        ],
+        "type": "object"
+      },
+      "WorkflowObservedWrites": {
+        "description": "What a workflow's turns were seen to write. Absent from a row: unknown.",
+        "properties": {
+          "classes": {
+            "description": "The classes, the newest seen first.",
+            "items": {
+              "$ref": "#/components/schemas/WorkflowObservedClass"
+            },
+            "type": "array"
+          },
+          "complete": {
+            "description": "Every commit of the window was looked at and each of this workflow's\nwas read whole: then a class that is not listed was not added by one.\n`false`: a bound, a deadline or a failed read left a part unread.",
+            "type": "boolean"
+          },
+          "window": {
+            "$ref": "#/components/schemas/WorkflowObservedWindow"
+          }
+        },
+        "required": [
+          "classes",
+          "window",
+          "complete"
         ],
         "type": "object"
       },
@@ -111811,6 +112218,24 @@
             }
           },
           {
+            "description": "failed: only the calls with `ok: false`; ok: only the others",
+            "in": "query",
+            "name": "outcome",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "a workflow name: only the calls that count under this workflow (`origin.workflow`; an embed counts under the workflow of its run); `@activities`: the activity calls of no named workflow",
+            "in": "query",
+            "name": "workflow",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "description": "yyyy-mm-dd (UTC) to start from; default: today",
             "in": "query",
             "name": "day",
@@ -112070,7 +112495,7 @@
             "bearer": []
           }
         ],
-        "summary": "The graph's model call log, newest first: every call LBB made for its own work (rerank, route, rewrite, fit, propose, label, embed, answer, ask) with its model, whether it was sampled for a check, and the brief of its check. Walks back day by day from `day` (or the day of `after`), up to 31 days, until the page fills",
+        "summary": "The graph's model call log, newest first: every call LBB made for its own work (rerank, route, rewrite, fit, propose, label, embed, answer, ask) with its model, whether it was sampled for a check, and the brief of its check. Walks back day by day from `day` (or the day of `after`), up to 31 days, until the page fills. `outcome` keeps the failed calls or the others, `workflow` the calls of one workflow",
         "tags": [
           "system"
         ]
@@ -156123,6 +156548,304 @@
         ]
       }
     },
+    "/v1/workflows/environment/triggered": {
+      "get": {
+        "operationId": "get_v1_workflows_environment_triggered",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the `next_cursor` of the previous page",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "workflows, 1 to 200; default 100",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`true` adds `observed_writes` to the rows of your worker's workflows: the classes their commits added instances of, tied by the step effect id sent as `Idempotency-Key`. Absent from a row: unknown. Bounded: the graph's newest 512 commits of 30 days, 16 commits opened per workflow, 2 s per graph",
+            "in": "query",
+            "name": "observed_writes",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowEnvironmentList"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Every workflow with a trigger of the environment's graphs, one page over many graphs, ordered by graph, starter and name. A row holds the graph, the starter, the target, the triggers (a watch names its class and fields), the owned outputs, the status of `/v1/workflows/triggered` (`blocked`, `pending`, `lag_commits`, `running`, `spend`, `budget_usd_per_month`; `outputs` is absent) and the newest kept run. A page holds at most `limit` workflows and reads at most 50 graphs, each within 4 s and the page within 12 s. A graph that fails or does not answer in time is named in `unread` and the page goes on. Follow `next_cursor` while `has_more`; a page can be empty and still have more. The credential must have the whole environment as its scope: the environment key or a console session. An environment read; the graph scope is not used",
+        "tags": [
+          "system"
+        ]
+      }
+    },
     "/v1/workflows/environment/turns/claim": {
       "post": {
         "operationId": "post_v1_workflows_environment_turns_claim",
@@ -160974,6 +161697,15 @@
             "description": "the `next_cursor` of the previous page",
             "in": "query",
             "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`true` adds `observed_writes` to the rows of your worker's workflows: the classes their commits added instances of, tied by the step effect id sent as `Idempotency-Key`. Absent from a row: unknown. Bounded: the graph's newest 512 commits of 30 days, 16 commits opened per workflow, 2 s per graph",
+            "in": "query",
+            "name": "observed_writes",
             "required": false,
             "schema": {
               "type": "string"
@@ -168936,6 +169668,15 @@
             "description": "`true` adds each workflow's own status (`details`) to the list; absent or `false`, the list leaves it out",
             "in": "query",
             "name": "details",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`true` adds `observed_writes` to the rows of your worker's workflows: the classes their commits added instances of, tied by the step effect id sent as `Idempotency-Key`. Absent from a row: unknown. Bounded: the graph's newest 512 commits of 30 days, 16 commits opened per workflow, 2 s per graph",
+            "in": "query",
+            "name": "observed_writes",
             "required": false,
             "schema": {
               "type": "string"
