@@ -21353,6 +21353,14 @@
         ],
         "type": "object"
       },
+      "ModelBudgetCurrency": {
+        "description": "The currency of the account that pays.",
+        "enum": [
+          "eur",
+          "usd"
+        ],
+        "type": "string"
+      },
       "ModelBudgetDay": {
         "description": "The spend of one day (UTC).",
         "properties": {
@@ -21484,6 +21492,45 @@
         ],
         "type": "object"
       },
+      "ModelBudgetMoney": {
+        "description": "How to show a model amount in the currency of the account: the amount in\nUS dollars of base cost, times `micros_per_usd` / 1000000, plus\n`markup_percent`. For display only: every figure of the answer, every\nbudget and every check stays in millionths of a US dollar of base cost.",
+        "properties": {
+          "basis": {
+            "$ref": "#/components/schemas/ModelBudgetMoneyBasis"
+          },
+          "currency": {
+            "$ref": "#/components/schemas/ModelBudgetCurrency"
+          },
+          "markup_percent": {
+            "description": "What a charge adds to the base cost, in percent: 10 under a contract\nwith model terms, else 0.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "micros_per_usd": {
+            "description": "Millionths of `currency` for one US dollar of base cost. 1000000 for\nUS dollars.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "currency",
+          "micros_per_usd",
+          "markup_percent",
+          "basis"
+        ],
+        "type": "object"
+      },
+      "ModelBudgetMoneyBasis": {
+        "description": "Where the conversion of `money` comes from.",
+        "enum": [
+          "contract",
+          "offer",
+          "usd"
+        ],
+        "type": "string"
+      },
       "ModelBudgetPartial": {
         "description": "A way the answer is partial.",
         "properties": {
@@ -21578,6 +21625,17 @@
             "type": [
               "integer",
               "null"
+            ]
+          },
+          "money": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ModelBudgetMoney",
+                "description": "How to show the amounts in the currency of the account. Absent when\nthe account or its terms cannot be read in time: show US dollars."
+              }
             ]
           },
           "month": {
