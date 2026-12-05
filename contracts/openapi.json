@@ -51868,6 +51868,15 @@
         ],
         "type": "object"
       },
+      "WorkflowRunCoverage": {
+        "description": "How much of a stopped run's work LBB can show a later run completed.",
+        "enum": [
+          "proven",
+          "caught_up",
+          "unknown"
+        ],
+        "type": "string"
+      },
       "WorkflowRunDetail": {
         "description": "One run with its model calls, in time order.",
         "properties": {
@@ -52138,6 +52147,29 @@
           "started_at_ms",
           "ended_at_ms",
           "done"
+        ],
+        "type": "object"
+      },
+      "WorkflowRunRecovery": {
+        "description": "The later run that completed the work of a run that stopped.",
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/WorkflowRunCoverage"
+          },
+          "ended_at_ms": {
+            "description": "When the later run ended, in milliseconds since the Unix epoch.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "run": {
+            "description": "The later run's id.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run",
+          "ended_at_ms",
+          "coverage"
         ],
         "type": "object"
       },
@@ -52514,6 +52546,17 @@
             "minimum": 0,
             "type": "integer"
           },
+          "recovery": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WorkflowRunRecovery",
+                "description": "On a run that ended `failed`, `retried` or `budget`: the later run\nthat completed the same work. Derived on each read of the runs and\nnever stored. Absent while no later run is known to have completed\nit."
+              }
+            ]
+          },
           "revision": {
             "description": "The settings revision the run ran on (`wrev_…`, added 2026-10-21):\nfor a step of the Rust path the settings it read first, for an\nengine run the revision its message was sent with (its origin's\n`revision`). Absent for an identity of no named workflow and for a\nmessage without one. A summary keeps it after the revision is\ncollected.",
             "type": [
@@ -52586,6 +52629,17 @@
           },
           "workflow_type": {
             "type": "string"
+          },
+          "writes": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WorkflowRunWrites",
+                "description": "What the run wrote, on `…/runs/get` only. Derived on each read and\nnever stored. Absent when no record shows it, which is not zero."
+              }
+            ]
           }
         },
         "required": [
@@ -52631,6 +52685,39 @@
             "format": "int64",
             "minimum": 0,
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "WorkflowRunWrites": {
+        "description": "What one run wrote, as far as a record shows it. An absent count is not\nknown; it is not zero.",
+        "properties": {
+          "commits": {
+            "description": "Commits the run made to the graph. A replayed or empty commit is not\none. Known for steps of `values.extract` on LBB's own path.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "proposals_written": {
+            "description": "Fact proposals a step of `documents.map` wrote, new and rewritten.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "review_items": {
+            "description": "Review items the run sent work to: for `review`, the items it filed;\nelse the distinct items its recorded results name, an item that was\nalready open included.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "type": "object"

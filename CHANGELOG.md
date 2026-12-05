@@ -21,6 +21,11 @@ All notable changes to the `littlebigbrain` Python SDK are documented here.
   status and newest run, and `unread` names the graphs that could not be read.
 - The model call list (`calls(...)`) takes `outcome=` (`"failed"` or `"ok"`) and
   `workflow=`.
+- A workflow run that ended `failed`, `retried` or `budget` has `recovery` once a
+  later run completed the same work (`WorkflowRunRecovery`: `run`, `ended_at_ms`,
+  `coverage` of `proven`, `caught_up` or `unknown`). A run read on its own has
+  `writes` (`WorkflowRunWrites`: `commits`, `review_items`, `proposals_written`).
+  An absent count is not known.
 - A triggered or named workflow's `status` has `blocked`: what stops it now
   (`TriggeredWorkflowBlock`, with `reason`, `message` and, for a spent budget,
   `budget`), or `None` while nothing stops it.
