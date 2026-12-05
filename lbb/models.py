@@ -5444,6 +5444,12 @@ class ModelTrialCandidate(BaseModel):
         Field(description='USD per million input and output tokens, when known.'),
     ] = None
     price_out_per_million_usd: float | None = None
+    processed_outside_eu: Annotated[
+        bool | None,
+        Field(
+            description="The provider processes the model's calls outside the EU. Set only on\nsuch a model."
+        ),
+    ] = None
     provider: str
     switchable: Annotated[
         bool | None,
