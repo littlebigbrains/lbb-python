@@ -3604,6 +3604,78 @@ class GraphCard(BaseModel):
     types: list[CardType]
 
 
+class GraphChangesResponse(BaseModel):
+    """
+    The answer of `GET /v1/graph/changes`. The device keeps `graph_epoch` and
+    `through` as its position.
+
+    When `up_to_date` is `true` there is nothing to apply, and `through` equals
+    `since`. Otherwise `additions` and `removals` are the net changes of the
+    commits `(since, through]`: a statement is in at most one of them, and
+    removing a statement the copy lacks, or adding one it holds, changes
+    nothing.
+    """
+
+    addition_count: Annotated[
+        int | None,
+        Field(
+            description='The number of statements in `additions`. Absent when `up_to_date`.',
+            ge=0,
+        ),
+    ] = None
+    additions: Annotated[
+        str | None,
+        Field(
+            description='The statements to add, as N-Triples, one per line. Absent when\n`up_to_date`.'
+        ),
+    ] = None
+    graph_epoch: Annotated[
+        int,
+        Field(
+            description='The incarnation of the graph. A graph that was deleted and created\nagain has a new epoch, and a copy of the old one is discarded.',
+            ge=0,
+        ),
+    ]
+    head_commit_seq: Annotated[
+        int, Field(description='The newest commit of the graph.', ge=0)
+    ]
+    published_commit_seq: Annotated[
+        int,
+        Field(
+            description='The newest commit the published generation holds. Search and eventual\nreads answer from it, so it can be behind the feed.',
+            ge=0,
+        ),
+    ]
+    removal_count: Annotated[
+        int | None,
+        Field(
+            description='The number of statements in `removals`. Absent when `up_to_date`.',
+            ge=0,
+        ),
+    ] = None
+    removals: Annotated[
+        str | None,
+        Field(
+            description='The statements to remove, as N-Triples, one per line. Absent when\n`up_to_date`.'
+        ),
+    ] = None
+    shapes_revision: Annotated[
+        int | None,
+        Field(
+            description="The version of the graph's active SHACL shapes, the `shapes_version`\nof `GET /v1/schema`; `null` when the graph has none. It is not part of\nthe changes: a device reads the shapes again when it differs.",
+            ge=0,
+        ),
+    ] = None
+    since: Annotated[int, Field(description='The `since` of the request.', ge=0)]
+    through: Annotated[
+        int,
+        Field(
+            description='The commit the copy is at after it applies this answer.', ge=0
+        ),
+    ]
+    up_to_date: bool
+
+
 class GraphCommitResolution(Enum):
     """
     How `GET /v1/graph/commit-at` placed the moment.
