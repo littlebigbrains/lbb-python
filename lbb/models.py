@@ -4925,6 +4925,15 @@ class ModelBudgetCheckResponse(BaseModel):
     ]
 
 
+class ModelBudgetCurrency(Enum):
+    """
+    The currency of the account that pays.
+    """
+
+    eur = 'eur'
+    usd = 'usd'
+
+
 class ModelBudgetDay(BaseModel):
     """
     The spend of one day (UTC).
@@ -4963,6 +4972,16 @@ class ModelBudgetModel(BaseModel):
     cost_micro_usd: Annotated[int, Field(ge=0)]
     model: str
     provider: str
+
+
+class ModelBudgetMoneyBasis(Enum):
+    """
+    Where the conversion of `money` comes from.
+    """
+
+    contract = 'contract'
+    offer = 'offer'
+    usd = 'usd'
 
 
 class ModelBudgetPartial(BaseModel):
@@ -17765,6 +17784,32 @@ class ModelBudgetLimit(BaseModel):
     ]
 
 
+class ModelBudgetMoney(BaseModel):
+    """
+    How to show a model amount in the currency of the account: the amount in
+    US dollars of base cost, times `micros_per_usd` / 1000000, plus
+    `markup_percent`. For display only: every figure of the answer, every
+    budget and every check stays in millionths of a US dollar of base cost.
+    """
+
+    basis: ModelBudgetMoneyBasis
+    currency: ModelBudgetCurrency
+    markup_percent: Annotated[
+        int,
+        Field(
+            description='What a charge adds to the base cost, in percent: 10 under a contract\nwith model terms, else 0.',
+            ge=0,
+        ),
+    ]
+    micros_per_usd: Annotated[
+        int,
+        Field(
+            description='Millionths of `currency` for one US dollar of base cost. 1000000 for\nUS dollars.',
+            ge=0,
+        ),
+    ]
+
+
 class ModelBudgetResponse(BaseModel):
     """
     `GET /v1/models/budget`.
@@ -17796,6 +17841,7 @@ class ModelBudgetResponse(BaseModel):
             ge=0,
         ),
     ] = None
+    money: ModelBudgetMoney | None = None
     month: Annotated[str, Field(description='`yyyy-mm` (UTC).')]
     months: Annotated[
         list[str], Field(description='The months that have a record, oldest first.')

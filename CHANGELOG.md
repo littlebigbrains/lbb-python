@@ -4,6 +4,12 @@ All notable changes to the `littlebigbrain` Python SDK are documented here.
 
 ## Unreleased
 
+- `model_budget()` answers `money`: how to show the model amounts in the currency of the
+  account (`currency`, `micros_per_usd`, `markup_percent`, `basis`: `contract`, `offer` or
+  `usd`). For display only: the budget and the spend stay in millionths of a US dollar of
+  base cost. It is absent when the account cannot be read: show US dollars. No code needs a
+  change.
+
 - Sandboxes have a network switch, on or off. `sandboxes.create`, `scoped`, `run` and
   `templates.create` take `network=` (bool). `True`: HTTPS (port 443) to any public
   host name through the proxy of the host, for programs that honor `HTTPS_PROXY`;
