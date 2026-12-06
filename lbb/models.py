@@ -3604,6 +3604,83 @@ class GraphCard(BaseModel):
     types: list[CardType]
 
 
+class GraphChangesPushRequest(BaseModel):
+    """
+    The body of `POST /v1/graph/changes`: the triple-level changes a device
+    made to its copy, sent as one atomic commit.
+
+    A statement of `additions` that the graph holds is not an error: the push
+    adds it again and changes nothing. Every statement of `removals` must be in
+    the graph when the commit applies, or nothing is written and the answer is
+    `409 push_conflict`. A statement in both documents is a `400`. The
+    documents hold IRIs and literals: a blank node is `400 push_blank_node`.
+
+    The commit is checked against the head of the graph at the time it applies.
+    `base` is not part of that check.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    additions: Annotated[
+        str | None,
+        Field(description='The statements to add, as N-Triples, one per line.'),
+    ] = None
+    base: Annotated[
+        int,
+        Field(
+            description="The commit the device's copy is at. The answer to a conflict and the\nmetrics use it; the check does not.",
+            ge=0,
+        ),
+    ]
+    epoch: Annotated[
+        int,
+        Field(
+            description="The graph epoch of the device's copy. Another epoch of the graph\nanswers `409 graph_epoch_changed`.",
+            ge=0,
+        ),
+    ]
+    removals: Annotated[
+        str | None,
+        Field(
+            description='The statements to remove, as N-Triples, one per line. Each must be in\nthe graph.'
+        ),
+    ] = None
+
+
+class GraphChangesPushResponse(BaseModel):
+    """
+    The answer of `POST /v1/graph/changes`. The device pulls the feed through
+    `commit_seq`: its pending changes are then in its copy.
+
+    A repeat of the push with the same `Idempotency-Key` returns `commit_seq`,
+    `inserted` and `deleted` of the first answer; `head_commit_seq` is the head
+    at the time of the repeat.
+    """
+
+    commit_seq: Annotated[
+        int,
+        Field(
+            description='The commit that holds the push. A push that changed nothing answers the\nhead it found.',
+            ge=0,
+        ),
+    ]
+    deleted: Annotated[int, Field(description='The statements the push removed.', ge=0)]
+    graph_epoch: Annotated[
+        int, Field(description='The incarnation of the graph.', ge=0)
+    ]
+    head_commit_seq: Annotated[
+        int, Field(description='The newest commit of the graph.', ge=0)
+    ]
+    inserted: Annotated[
+        int,
+        Field(
+            description='The statements the push added: those of `additions` the graph lacked.',
+            ge=0,
+        ),
+    ]
+
+
 class GraphChangesResponse(BaseModel):
     """
     The answer of `GET /v1/graph/changes`. The device keeps `graph_epoch` and
@@ -6796,6 +6873,34 @@ class PublishedReadFamilyView(BaseModel):
     ]
     served_at_seq: CommitSeq | None = None
     target_hash: str | None = None
+
+
+class PushConflictEntry(BaseModel):
+    """
+    One subject and predicate of a `409 push_conflict`: the push removes
+    statements of them that the graph does not hold. Terms are N-Triples terms.
+    """
+
+    current: Annotated[
+        list[str],
+        Field(
+            description='The objects the graph holds now for this subject and predicate, at most\n[`PUSH_CONFLICT_MAX_OBJECTS`]. The device decides: keep its value, take\nthis one, or ask the person.'
+        ),
+    ]
+    missing: Annotated[
+        list[str],
+        Field(
+            description="The objects of the push's removals that the graph does not hold, at\nmost [`PUSH_CONFLICT_MAX_OBJECTS`]."
+        ),
+    ]
+    predicate: Annotated[str, Field(description='The predicate, as an N-Triples term.')]
+    subject: Annotated[str, Field(description='The subject, as an N-Triples term.')]
+    truncated: Annotated[
+        bool,
+        Field(
+            description='`true` when `missing` or `current` holds fewer terms than there are.'
+        ),
+    ]
 
 
 class QueryAnswerChartKind(Enum):
@@ -18120,6 +18225,30 @@ class PublishedReadStatusResponse(BaseModel):
     head_seq: Annotated[int, Field(ge=0)]
     query_lag_commits: Annotated[int, Field(ge=0)]
     snapshot: PublishedReadSnapshotView
+
+
+class PushConflictDetails(BaseModel):
+    """
+    `error.details` of `409 push_conflict`. The head it names is the one the
+    push was checked against.
+    """
+
+    conflicts: Annotated[
+        list[PushConflictEntry],
+        Field(
+            description='The subject and predicate pairs with a missing removal, at most\n[`PUSH_CONFLICT_MAX_PAIRS`], in the order of their N-Triples text.'
+        ),
+    ]
+    conflicts_truncated: Annotated[
+        bool,
+        Field(
+            description='`true` when the push has more conflicting pairs than `conflicts` lists.'
+        ),
+    ]
+    graph_epoch: Annotated[int, Field(ge=0)]
+    head_commit_seq: Annotated[
+        int, Field(description='The head the push was checked against.', ge=0)
+    ]
 
 
 class QueryAnswerChart(BaseModel):
