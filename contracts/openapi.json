@@ -23417,6 +23417,17 @@
         "properties": {
           "deleted": {
             "type": "boolean"
+          },
+          "open_review_items": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WorkflowDeletedReviewItems",
+                "description": "Absent when the workflow had no open live review items."
+              }
+            ]
           }
         },
         "required": [
@@ -32044,6 +32055,31 @@
         ],
         "type": "string"
       },
+      "ReviewAcceptBlocked": {
+        "description": "Why an accept or a correction of a `value` item would commit nothing: the\nworkflow that filed it is gone, and not exactly one other workflow owns\nits property on the record's class.",
+        "properties": {
+          "property": {
+            "description": "The property the item asks about.",
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ReviewAcceptBlockedReason"
+          }
+        },
+        "required": [
+          "reason",
+          "property"
+        ],
+        "type": "object"
+      },
+      "ReviewAcceptBlockedReason": {
+        "description": "How many workflows own the property of a blocked item.",
+        "enum": [
+          "no_owner",
+          "two_owners"
+        ],
+        "type": "string"
+      },
       "ReviewAnswer": {
         "description": "A person's answer to a review item.\n\n`value` goes with `correct` and `option` with `choose`; `note` holds the\nfree text of an `answer` item. The server sets `by`, `at` and `via`.",
         "properties": {
@@ -32648,6 +32684,17 @@
       "ReviewItem": {
         "description": "A question for a person (`/v1/reviews`). A list holds each item without\nits `facts` and `comments`, with its first quote only, and with\n`rationale` and long question texts cut to 300 characters; `GET\n/v1/reviews/get` returns it in full.",
         "properties": {
+          "accept_blocked": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReviewAcceptBlocked",
+                "description": "For an open live `value` item whose filing workflow is gone: why an\naccept would be refused. Computed when the item is read. Absent when\nan accept is not refused for ownership."
+              }
+            ]
+          },
           "answer": {
             "oneOf": [
               {
@@ -43925,6 +43972,17 @@
         "properties": {
           "deleted": {
             "type": "boolean"
+          },
+          "open_review_items": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WorkflowDeletedReviewItems",
+                "description": "Absent when the workflow had no open live review items."
+              }
+            ]
           }
         },
         "required": [
@@ -45451,6 +45509,43 @@
         },
         "required": [
           "media_types"
+        ],
+        "type": "object"
+      },
+      "WorkflowDeletedReviewItems": {
+        "description": "The open live review items a workflow delete found, and what it does with\nthem.",
+        "properties": {
+          "choice": {
+            "$ref": "#/components/schemas/WorkflowOpenReviewItems"
+          },
+          "job_id": {
+            "description": "The job that withdraws them (`withdraw`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "open": {
+            "description": "The open items before the delete. Absent when the count stopped at\nits bound.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "open_at_least": {
+            "description": "The least number of open items, when the count stopped at its bound.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "choice"
         ],
         "type": "object"
       },
@@ -47344,6 +47439,14 @@
         "enum": [
           "block",
           "skip"
+        ],
+        "type": "string"
+      },
+      "WorkflowOpenReviewItems": {
+        "description": "What a workflow delete does with the workflow's open live review items\n(the `open_review_items` parameter).",
+        "enum": [
+          "withdraw",
+          "keep"
         ],
         "type": "string"
       },
@@ -141370,6 +141473,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "what to do with the workflow's open live review items: `withdraw` (a background job withdraws them) or `keep`; required when it has any",
+            "in": "query",
+            "name": "open_review_items",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -141595,7 +141707,7 @@
             "bearer": []
           }
         ],
-        "summary": "Delete a workflow's triggers. What it wrote stays, and so do the engine identities of your worker's type",
+        "summary": "Delete a workflow's triggers. What it wrote stays, and so do the engine identities of your worker's type. 409 `workflow_has_open_review_items` (`details.open` or `details.open_at_least`) when it has open live review items and the request names no `open_review_items`",
         "tags": [
           "workflows"
         ]
@@ -149340,6 +149452,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "what to do with the workflow's open live review items: `withdraw` (a background job withdraws them) or `keep`; required when it has any",
+            "in": "query",
+            "name": "open_review_items",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -149565,7 +149686,7 @@
             "bearer": []
           }
         ],
-        "summary": "Delete a triggered workflow. What it already wrote stays",
+        "summary": "Delete a triggered workflow. What it already wrote stays. 409 `workflow_has_open_review_items` (`details.open` or `details.open_at_least`) when it has open live review items and the request names no `open_review_items`",
         "tags": [
           "workflows"
         ]

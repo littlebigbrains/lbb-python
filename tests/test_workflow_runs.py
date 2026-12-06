@@ -17,6 +17,7 @@ from lbb.models import (
     NamedWorkflowList,
     NamedWorkflowQueue,
     TriggeredDocumentPage,
+    WorkflowOpenReviewItems,
     WorkflowRevision,
     WorkflowRevisionList,
     WorkflowRunDetail,
@@ -333,6 +334,47 @@ class RunResultsTests(unittest.TestCase):
             ],
         )
         self.assertTrue(all(r.url.path == "/v1/workflows/named/runs/results" for r in seen))
+
+
+class WorkflowDeleteReviewItemsTests(unittest.TestCase):
+    def test_a_delete_sends_the_choice_for_open_review_items(self) -> None:
+        seen: list[httpx.Request] = []
+        found = {
+            "deleted": True,
+            "open_review_items": {"choice": "withdraw", "open": 2, "job_id": "job-1"},
+        }
+        with LbbClient(
+            "http://h",
+            graph="crm",
+            transport=capturing_transport(seen, [found, {"deleted": True}]),
+        ) as client:
+            named = client.workflows.named.delete(
+                "rooms", confirm="rooms", open_review_items="withdraw"
+            )
+            client.delete_triggered_workflow(
+                "values.extract", "rooms", open_review_items=WorkflowOpenReviewItems.keep
+            )
+        self.assertEqual(
+            [dict(request.url.params) for request in seen],
+            [
+                {
+                    "graph": "crm",
+                    "name": "rooms",
+                    "confirm": "rooms",
+                    "open_review_items": "withdraw",
+                },
+                {
+                    "graph": "crm",
+                    "starter": "values.extract",
+                    "name": "rooms",
+                    "confirm": "rooms",
+                    "open_review_items": "keep",
+                },
+            ],
+        )
+        self.assertIsNotNone(named.open_review_items)
+        assert named.open_review_items is not None
+        self.assertEqual((named.open_review_items.open, named.open_review_items.job_id), (2, "job-1"))
 
 
 class NamedWorkflowsTests(unittest.TestCase):

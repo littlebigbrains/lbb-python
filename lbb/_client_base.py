@@ -1880,9 +1880,17 @@ class _StarterWorkflowMethods(_WorkflowActivityMethods):
             ),
         )
 
-    def delete_triggered_workflow(self, starter: str, name: str) -> Any:
+    def delete_triggered_workflow(
+        self,
+        starter: str,
+        name: str,
+        *,
+        open_review_items: str | models.WorkflowOpenReviewItems | None = None,
+    ) -> Any:
         """Delete a triggered workflow (``DELETE /v1/workflows/triggered``);
-        the client repeats the name as ``confirm``.
+        the client repeats the name as ``confirm``. ``open_review_items``
+        (``withdraw`` or ``keep``) is required when the workflow has open live
+        review items, as for ``client.workflows.named.delete``.
 
         Deleting ``search.embed`` deletes the embedding and its vectors.
         The suggestions an ``ontology.fit`` filed stay in the inbox. A
@@ -1895,7 +1903,10 @@ class _StarterWorkflowMethods(_WorkflowActivityMethods):
             "DELETE",
             "/v1/workflows/triggered",
             params=self._workflows_scope(
-                {"starter": starter, "name": name, "confirm": name}
+                _delete_params(
+                    {"starter": starter, "name": name, "confirm": name},
+                    open_review_items,
+                )
             ),
         )
 
@@ -6342,6 +6353,13 @@ def _enum_value(value: Any) -> Any:
     return getattr(value, "value", value)
 
 
+def _delete_params(params: dict[str, Any], open_review_items: Any) -> dict[str, Any]:
+    """The query of a workflow delete: ``open_review_items`` only when set."""
+    if open_review_items is not None:
+        params["open_review_items"] = _enum_value(open_review_items)
+    return params
+
+
 class _AnswerTestsNamespace:
     """Answer tests: one change tested on a diagnosed ``ask`` call before
     anyone applies it (``/v1/models/checks/answer-tests``).
@@ -7409,15 +7427,30 @@ class _NamedWorkflowsNamespace:
             options={"retry": True},
         )
 
-    def delete(self, name: str, *, confirm: str) -> models.NamedWorkflowDeleteResponse:
+    def delete(
+        self,
+        name: str,
+        *,
+        confirm: str,
+        open_review_items: str | models.WorkflowOpenReviewItems | None = None,
+    ) -> models.NamedWorkflowDeleteResponse:
         """Delete a workflow's triggers (``DELETE /v1/workflows/named``);
         ``confirm`` repeats the name. What it wrote stays, and so do the
-        engine identities of your worker's type."""
+        engine identities of your worker's type.
+
+        ``open_review_items`` says what happens to the workflow's open live
+        review items, and is required when it has any: without it the delete
+        raises ``409 workflow_has_open_review_items`` (``details`` has
+        ``open`` or ``open_at_least``) and deletes nothing. ``withdraw``: a
+        background job withdraws them, and the answer names its ``job_id``.
+        ``keep``: they stay open, and an accept commits as the one workflow
+        that owns the property then (a review item's ``accept_blocked`` says
+        when there is none, or two)."""
         return self._client._model_request(
             models.NamedWorkflowDeleteResponse,
             "DELETE",
             "/v1/workflows/named",
-            params={"name": name, "confirm": confirm},
+            params=_delete_params({"name": name, "confirm": confirm}, open_review_items),
         )
 
     def run(self, name: str) -> models.NamedWorkflowRunResponse:

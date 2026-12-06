@@ -5697,14 +5697,6 @@ class NamedEntityInput(BaseModel):
     type: str
 
 
-class NamedWorkflowDeleteResponse(BaseModel):
-    """
-    `DELETE /v1/workflows/named`.
-    """
-
-    deleted: bool
-
-
 class NamedWorkflowPauseRequest(BaseModel):
     """
     `POST /v1/workflows/named/pause`: pause (`paused: true`) or resume.
@@ -8142,6 +8134,15 @@ class RetrievalProfileId(Enum):
     scored_atom_v1 = 'scored_atom_v1'
     graph_aware_v1 = 'graph_aware_v1'
     ndcg_v1 = 'ndcg_v1'
+
+
+class ReviewAcceptBlockedReason(Enum):
+    """
+    How many workflows own the property of a blocked item.
+    """
+
+    no_owner = 'no_owner'
+    two_owners = 'two_owners'
 
 
 class ReviewAnswerVia(BaseModel):
@@ -11586,14 +11587,6 @@ class TriggeredWorkflowBudgetScope(Enum):
     environment = 'environment'
 
 
-class TriggeredWorkflowDeleteResponse(BaseModel):
-    """
-    `DELETE /v1/workflows/triggered`.
-    """
-
-    deleted: bool
-
-
 class TriggeredWorkflowPauseRequest(BaseModel):
     """
     `POST /v1/workflows/triggered/pause`.
@@ -12622,6 +12615,16 @@ class WorkflowOnExhausted(Enum):
 
     block = 'block'
     skip = 'skip'
+
+
+class WorkflowOpenReviewItems(Enum):
+    """
+    What a workflow delete does with the workflow's open live review items
+    (the `open_review_items` parameter).
+    """
+
+    withdraw = 'withdraw'
+    keep = 'keep'
 
 
 class WorkflowOperationKind(Enum):
@@ -19059,6 +19062,17 @@ class ResolvedTerm(BaseModel):
     type_signature: VocabularyTypeSignature | None = None
 
 
+class ReviewAcceptBlocked(BaseModel):
+    """
+    Why an accept or a correction of a `value` item would commit nothing: the
+    workflow that filed it is gone, and not exactly one other workflow owns
+    its property on the record's class.
+    """
+
+    property: Annotated[str, Field(description='The property the item asks about.')]
+    reason: ReviewAcceptBlockedReason
+
+
 class ReviewAnswer(BaseModel):
     """
     A person's answer to a review item.
@@ -21209,6 +21223,32 @@ class WorkflowAgentTestInput(BaseModel):
 
 class WorkflowClaimResponse(BaseModel):
     task: WorkflowTask | None = None
+
+
+class WorkflowDeletedReviewItems(BaseModel):
+    """
+    The open live review items a workflow delete found, and what it does with
+    them.
+    """
+
+    choice: WorkflowOpenReviewItems
+    job_id: Annotated[
+        str | None, Field(description='The job that withdraws them (`withdraw`).')
+    ] = None
+    open: Annotated[
+        int | None,
+        Field(
+            description='The open items before the delete. Absent when the count stopped at\nits bound.',
+            ge=0,
+        ),
+    ] = None
+    open_at_least: Annotated[
+        int | None,
+        Field(
+            description='The least number of open items, when the count stopped at its bound.',
+            ge=0,
+        ),
+    ] = None
 
 
 class WorkflowEnvironmentRun(BaseModel):
@@ -23640,6 +23680,15 @@ class NamedAgentWorkflowRequest(BaseModel):
     triggers: list[WorkflowTrigger]
 
 
+class NamedWorkflowDeleteResponse(BaseModel):
+    """
+    `DELETE /v1/workflows/named`.
+    """
+
+    deleted: bool
+    open_review_items: WorkflowDeletedReviewItems | None = None
+
+
 class NamedWorkflowRequest(BaseModel):
     """
     Create a workflow with triggers, or change one (`PUT
@@ -24651,6 +24700,15 @@ class TriggeredWorkflowBlock(BaseModel):
             description='The engine instance that cannot go on, when one turn or shard is the\ncause.'
         ),
     ] = None
+
+
+class TriggeredWorkflowDeleteResponse(BaseModel):
+    """
+    `DELETE /v1/workflows/triggered`.
+    """
+
+    deleted: bool
+    open_review_items: WorkflowDeletedReviewItems | None = None
 
 
 class TriggeredWorkflowPreviewRequest(TriggeredWorkflowRequest):
@@ -27050,6 +27108,7 @@ class ReviewItem(BaseModel):
     /v1/reviews/get` returns it in full.
     """
 
+    accept_blocked: ReviewAcceptBlocked | None = None
     answer: ReviewAnswer | None = None
     comments: list[SuggestionComment] | None = None
     created: Annotated[str, Field(description='RFC 3339 times.')]

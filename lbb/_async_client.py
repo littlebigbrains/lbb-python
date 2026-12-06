@@ -923,8 +923,16 @@ class _AsyncStarterWorkflowMethods(_StarterWorkflowMethods):
             starter, name, q=q, sort=sort, after=after, limit=limit
         )
 
-    async def delete_triggered_workflow(self, starter: str, name: str) -> Any:
-        return await super().delete_triggered_workflow(starter, name)
+    async def delete_triggered_workflow(
+        self,
+        starter: str,
+        name: str,
+        *,
+        open_review_items: str | models.WorkflowOpenReviewItems | None = None,
+    ) -> Any:
+        return await super().delete_triggered_workflow(
+            starter, name, open_review_items=open_review_items
+        )
 
 
 class _AsyncGraphNamespace(_AsyncStarterWorkflowMethods, _GraphNamespace):
@@ -1615,9 +1623,16 @@ class _AsyncNamedWorkflowsNamespace(_NamedWorkflowsNamespace):
     ) -> models.NamedWorkflow:
         return cast(models.NamedWorkflow, await super().put(body))
 
-    async def delete(self, name: str, *, confirm: str) -> models.NamedWorkflowDeleteResponse:
+    async def delete(
+        self,
+        name: str,
+        *,
+        confirm: str,
+        open_review_items: str | models.WorkflowOpenReviewItems | None = None,
+    ) -> models.NamedWorkflowDeleteResponse:
         return cast(
-            models.NamedWorkflowDeleteResponse, await super().delete(name, confirm=confirm)
+            models.NamedWorkflowDeleteResponse,
+            await super().delete(name, confirm=confirm, open_review_items=open_review_items),
         )
 
     async def run(self, name: str) -> models.NamedWorkflowRunResponse:
