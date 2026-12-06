@@ -1643,7 +1643,7 @@
         "type": "string"
       },
       "CalibrationServingDefaults": {
-        "description": "Calibration serving default derived from a promoted `calibration` run:\nthe Platt scaler the retrieval-premise producer applies when a request\nsupplies no inline `calibration`. The scaler is fit on the BM25 entity\nchannel (the same channel query-driven premise requests use) from\nexecution-verified outcomes.",
+        "description": "Calibration serving default derived from a promoted `calibration` run: a\nPlatt scaler fitted on retired BM25 entity scores. The trainer is retired;\nthe projection of a recorded run stays readable.",
         "properties": {
           "a": {
             "description": "Platt scaler `P(relevant|s) = 1/(1+exp(a·s+b))`.",
@@ -6319,18 +6319,7 @@
               },
               {
                 "$ref": "#/components/schemas/CommitSeq",
-                "description": "Highest commit covered by the **vector/ANN index**, or `None` when no ANN\nindex has been built. See [`Self::bm25_indexed_commit_seq`]."
-              }
-            ]
-          },
-          "bm25_indexed_commit_seq": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/CommitSeq",
-                "description": "Highest commit covered by the **BM25 full-text index**, or `None` when no\nfull-text index has been built. Together with `ann_indexed_commit_seq`\nthis answers \"is this graph indexed for search?\" on the dedicated entity\nmetadata diagnostics read — unlike `snapshot.compacted_seq`, which is the\ngraph snapshot base. Ordinary entity detail leaves derived-index lineage\nabsent so a point read never blocks on index discovery. Lag behind\n`snapshot.commit_seq` is the unindexed tail."
+                "description": "Highest commit covered by the **vector/ANN index**, or `None` when no ANN\nindex has been built. This answers \"is this graph indexed for search?\" on\nthe dedicated entity metadata diagnostics read — unlike\n`snapshot.compacted_seq`, which is the graph snapshot base. Ordinary\nentity detail leaves derived-index lineage absent so a point read never\nblocks on index discovery. Lag behind `snapshot.commit_seq` is the\nunindexed tail."
               }
             ]
           },
@@ -13849,361 +13838,6 @@
         ],
         "description": "A bare JSON value in the flat `{ field: value }` property shape: a boolean,\nan integer, a number, a string, or an array of integers or of strings. The\nwire type is inferred from JSON; the commit path coerces it to the field's\ndeclared `PropertyType`, so the inferred variant only needs to be in the\nright ballpark."
       },
-      "FullTextIndexInspectRequest": {
-        "properties": {
-          "include_terms": {
-            "type": "boolean"
-          },
-          "targets": {
-            "items": {
-              "$ref": "#/components/schemas/AnnTargetKind"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "targets",
-          "include_terms"
-        ],
-        "type": "object"
-      },
-      "FullTextIndexInspectResponse": {
-        "properties": {
-          "average_document_len": {
-            "format": "float",
-            "type": "number"
-          },
-          "document_count": {
-            "minimum": 0,
-            "type": "integer"
-          },
-          "manifest_key": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "snapshot": {
-            "$ref": "#/components/schemas/SnapshotView"
-          },
-          "term_count": {
-            "minimum": 0,
-            "type": "integer"
-          },
-          "terms": {
-            "items": {
-              "$ref": "#/components/schemas/FullTextTermView"
-            },
-            "type": "array"
-          },
-          "tokenizer": {
-            "$ref": "#/components/schemas/FullTextTokenizerConfig"
-          }
-        },
-        "required": [
-          "snapshot",
-          "document_count",
-          "term_count",
-          "average_document_len",
-          "tokenizer",
-          "terms"
-        ],
-        "type": "object"
-      },
-      "FullTextSearchExplain": {
-        "properties": {
-          "candidates": {
-            "minimum": 0,
-            "type": "integer"
-          },
-          "document_count": {
-            "minimum": 0,
-            "type": "integer"
-          },
-          "filter_prefiltered_candidates": {
-            "minimum": 0,
-            "type": "integer"
-          },
-          "filter_skipped_candidates": {
-            "minimum": 0,
-            "type": "integer"
-          },
-          "filtered_candidates": {
-            "minimum": 0,
-            "type": "integer"
-          },
-          "indexed_commit_seq": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/CommitSeq"
-              }
-            ]
-          },
-          "manifest_key": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "published_lag_commits": {
-            "description": "Commit distance from the graph head to the pinned published generation.",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "ranged": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/RangedReadStats"
-              }
-            ]
-          },
-          "temporal_coverage": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/SearchTemporalCoverage",
-                "description": "Which immutable run in the pinned published generation served this\nquery. Present only when `explain` is set. See\n[`SearchTemporalCoverage`]."
-              }
-            ]
-          },
-          "term_count": {
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "published_lag_commits",
-          "document_count",
-          "term_count",
-          "candidates",
-          "filtered_candidates",
-          "filter_prefiltered_candidates",
-          "filter_skipped_candidates"
-        ],
-        "type": "object"
-      },
-      "FullTextSearchRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "consistency": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/SearchConsistency"
-              }
-            ]
-          },
-          "explain": {
-            "type": "boolean"
-          },
-          "facets": {
-            "items": {
-              "$ref": "#/components/schemas/FacetRequest"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "filters": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/SearchFilterExpr"
-              }
-            ]
-          },
-          "min_indexed_seq": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/CommitSeq",
-                "description": "A5 read-your-writes floor: require the read to be served from state whose\nwatermark ≥ this `commit_seq` (the `new_commit_seq` a commit/import\nreturned). Under the default `Eventual`, a floor not yet covered returns a\nretryable `read_your_writes_pending` 429. `None` == no floor. See\n`SearchEngineOptions::min_indexed_seq`."
-              }
-            ]
-          },
-          "offset": {
-            "description": "Number of leading results to skip after ordering, for stateless paging:\n`offset = page * top_k` walks pages deterministically. Defaults to 0.\nPaging operates over a bounded candidate pool (~16 × `top_k`), not the\nfull match set, so paging is lossy past that pool: an `offset` beyond the\npool returns an empty page and documents outside the pool are omitted.\nKeep `top_k` large enough that the pages you need fall inside the pool.",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "order": {
-            "$ref": "#/components/schemas/SearchOrder",
-            "description": "Sort direction for `order_by`. Defaults to descending (highest score /\nmetadata value first)."
-          },
-          "order_by": {
-            "$ref": "#/components/schemas/SearchOrderBy",
-            "description": "Ordering key for the result page. Defaults to relevance score. Ties\nalways break on the stable document id so paging is deterministic.\nOrdering is applied over the bounded candidate pool (~16 × `top_k`), so\n`order_by: metadata` reorders the top-scoring slice rather than the full\nmatch set — matches outside the pool are not considered."
-          },
-          "query": {
-            "type": "string"
-          },
-          "targets": {
-            "items": {
-              "$ref": "#/components/schemas/AnnTargetKind"
-            },
-            "type": "array"
-          },
-          "tokenizer": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/FullTextTokenizerConfig"
-              }
-            ]
-          },
-          "top_k": {
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "query",
-          "targets",
-          "top_k",
-          "explain"
-        ],
-        "type": "object"
-      },
-      "FullTextSearchResponse": {
-        "properties": {
-          "explain": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/FullTextSearchExplain"
-              }
-            ]
-          },
-          "facets": {
-            "items": {
-              "$ref": "#/components/schemas/FacetResult"
-            },
-            "type": "array"
-          },
-          "results": {
-            "items": {
-              "$ref": "#/components/schemas/FullTextSearchResult"
-            },
-            "type": "array"
-          },
-          "snapshot": {
-            "$ref": "#/components/schemas/SnapshotView"
-          }
-        },
-        "required": [
-          "results",
-          "facets",
-          "snapshot"
-        ],
-        "type": "object"
-      },
-      "FullTextSearchResult": {
-        "properties": {
-          "label": {
-            "type": "string"
-          },
-          "matched_terms": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "metadata": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "propertyNames": {
-              "type": "string"
-            },
-            "type": "object"
-          },
-          "score": {
-            "format": "float",
-            "type": "number"
-          },
-          "target": {
-            "type": "string"
-          },
-          "target_kind": {
-            "$ref": "#/components/schemas/AnnTargetKind"
-          },
-          "text": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "target_kind",
-          "target",
-          "label",
-          "text",
-          "score",
-          "matched_terms",
-          "metadata"
-        ],
-        "type": "object"
-      },
-      "FullTextTermView": {
-        "properties": {
-          "document_frequency": {
-            "minimum": 0,
-            "type": "integer"
-          },
-          "term": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "term",
-          "document_frequency"
-        ],
-        "type": "object"
-      },
-      "FullTextTokenizerConfig": {
-        "properties": {
-          "ascii_folding": {
-            "type": "boolean"
-          },
-          "case_sensitive": {
-            "type": "boolean"
-          },
-          "min_token_len": {
-            "minimum": 0,
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "stemming": {
-            "type": "boolean"
-          },
-          "stopwords": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "type": "object"
-      },
       "FusionServingDefaults": {
         "description": "Fusion serving default derived from a promoted `fusion` run: the weights\nthe search path applies when a request neither overrides the field nor\npins an explicit retrieval profile.",
         "properties": {
@@ -14675,7 +14309,7 @@
         "type": "string"
       },
       "GraphCard": {
-        "description": "WS3 — a per-graph, per-snapshot self-description an agent can inject as prompt\ncontext: the types, relations, properties, and top attribute values that\nactually exist, with counts and a freshness watermark. The database writes\nits own guaranteed-true few-shot examples. Computed from the ontology,\nresident overlay, and BM25 meta — no doc/postings reads — and bounded by\n`limits` so it stays small enough to prompt with.",
+        "description": "WS3 — a per-graph, per-snapshot self-description an agent can inject as prompt\ncontext: the types, relations, properties, and top attribute values that\nactually exist, with counts and a freshness watermark. The database writes\nits own guaranteed-true few-shot examples. Computed from the ontology and the\nresident overlay, and bounded by `limits` so it stays small enough to prompt\nwith.",
         "properties": {
           "attribute_fields": {
             "items": {
@@ -15975,7 +15609,7 @@
             ]
           },
           "include_indexes": {
-            "description": "Opt in to deprecated BM25/ANN family lineage inspection. RDF publication\nstatus is always reported independently; this does not inspect current\nclass-declared embeddings. HTTP and CLI defaults are false.",
+            "description": "Opt in to deprecated ANN family lineage inspection. RDF publication\nstatus is always reported independently; this does not inspect current\nclass-declared embeddings. HTTP and CLI defaults are false.",
             "type": "boolean"
           },
           "max_clusters": {
@@ -16019,21 +15653,11 @@
               }
             ]
           },
-          "bm25_indexed_commit_seq": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/CommitSeq"
-              }
-            ]
-          },
           "graph": {
             "$ref": "#/components/schemas/GraphKey"
           },
           "index_caught_up": {
-            "description": "One-shot \"has the published RDF base caught up to head?\" signal, so a\nbulk-import caller does not hand-assemble the predicate.\n`Some(true)` iff the validated RDF generation is served at the head commit;\n`Some(false)` when publication is still pending or absent. This is\nreported even when legacy index inspection is disabled. The optional\nrepresentation remains for wire compatibility with earlier servers.\n\nThis is a **publication lag** signal, not a statement about index\ncontent, class embedding readiness, or model/configuration coverage.\n`include_indexes=true` separately reports legacy BM25/ANN lineage when\npresent; its watermarks never determine this RDF signal.",
+            "description": "One-shot \"has the published RDF base caught up to head?\" signal, so a\nbulk-import caller does not hand-assemble the predicate.\n`Some(true)` iff the validated RDF generation is served at the head commit;\n`Some(false)` when publication is still pending or absent. This is\nreported even when legacy index inspection is disabled. The optional\nrepresentation remains for wire compatibility with earlier servers.\n\nThis is a **publication lag** signal, not a statement about index\ncontent, class embedding readiness, or model/configuration coverage.\n`include_indexes=true` separately reports legacy ANN lineage when\npresent; its watermark never determines this RDF signal.",
             "type": [
               "boolean",
               "null"
@@ -16671,9 +16295,6 @@
           "embeddings": {
             "type": "boolean"
           },
-          "full_text": {
-            "type": "boolean"
-          },
           "max_clusters": {
             "minimum": 0,
             "type": [
@@ -16709,9 +16330,6 @@
             "minimum": 0,
             "type": "integer"
           },
-          "full_text_loaded": {
-            "type": "boolean"
-          },
           "object_gets": {
             "minimum": 0,
             "type": "integer"
@@ -16723,7 +16341,6 @@
         "required": [
           "snapshot",
           "object_gets",
-          "full_text_loaded",
           "embedding_spaces_loaded"
         ],
         "type": "object"
@@ -17245,7 +16862,7 @@
         "description": "Typed convergence view over the persisted serving families.",
         "properties": {
           "ann_empty": {
-            "description": "True when the published ANN family is an empty root. Same meaning as\n`bm25_empty`.",
+            "description": "True when the published ANN family is an empty root — the deployment\nruns without the search stack\n(`LBB_PUBLISH_EMPTY_INDEX_FAMILIES`), or the corpus genuinely has no\nvectors at this watermark. Either way the family is current *and*\ncontains nothing, so a health check must not read `caught_up` alone as\n\"search is serving results\".",
             "type": "boolean"
           },
           "ann_indexed_commit_seq": {
@@ -17255,27 +16872,12 @@
               },
               {
                 "$ref": "#/components/schemas/CommitSeq",
-                "description": "Watermark the published ANN family is served at. Same caveat as\n`bm25_indexed_commit_seq`; read `ann_empty` alongside it."
-              }
-            ]
-          },
-          "bm25_empty": {
-            "description": "True when the published BM25 family is an empty root — the deployment\nruns without the search stack\n(`LBB_PUBLISH_EMPTY_INDEX_FAMILIES`), or the corpus genuinely has no\nindexable documents at this watermark. Either way the family is current\n*and* contains nothing, so a health check must not read `caught_up`\nalone as \"search is serving results\".",
-            "type": "boolean"
-          },
-          "bm25_indexed_commit_seq": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/CommitSeq",
-                "description": "Watermark the published BM25 family is served at. This reports\n*publication currency*, not index content: a family published as a\nself-identifying empty root is current at this watermark while\ncontaining no documents. Read `bm25_empty` alongside it."
+                "description": "Watermark the published ANN family is served at. This reports\n*publication currency*, not index content: a family published as a\nself-identifying empty root is current at this watermark while\ncontaining no vectors. Read `ann_empty` alongside it."
               }
             ]
           },
           "caught_up": {
-            "description": "Both families are published at the head commit. This is a *publication\nlag* signal — it says the derived families have caught up with graph\ntruth, not that they hold data. An empty family is caught up.",
+            "description": "The ANN family is published at the head commit. This is a *publication\nlag* signal — it says the derived family has caught up with graph\ntruth, not that it holds data. An empty family is caught up.",
             "type": "boolean"
           },
           "head_commit_seq": {
@@ -17425,7 +17027,6 @@
         "enum": [
           "base",
           "rdf",
-          "bm25",
           "ann"
         ],
         "type": "string"
@@ -29877,12 +29478,12 @@
             "type": "integer"
           },
           "blocks_fetched": {
-            "description": "Data blocks fetched with range reads (ANN cluster blocks; BM25\npostings plus doc blocks).",
+            "description": "Data blocks fetched with range reads (ANN cluster blocks).",
             "minimum": 0,
             "type": "integer"
           },
           "blocks_skipped_by_attributes": {
-            "description": "Blocks skipped thanks to attribute pruning (ANN clusters dropped from\nthe probe set; BM25 doc blocks never fetched).",
+            "description": "Blocks skipped thanks to attribute pruning (ANN clusters dropped from\nthe probe set).",
             "minimum": 0,
             "type": "integer"
           },
@@ -32200,7 +31801,7 @@
         "type": "object"
       },
       "RetrievalProfileId": {
-        "description": "Named retrieval profile selecting the fusion knobs (BM25 normalization,\nchannel weights, score floor, degree-boost mode, ontology class-intent +\nexpansion de-noise). A closed enum — the only profile identifier that may\nreach a metric label — so the cardinality stays bounded.\n\n- `ndcg_v1` is the **shipped default** (a search that names no profile\n  resolves to it): `graph_aware_v1` plus candidate-scoped lexical scoring\n  and a moderate vector lift, selected by the 2026-06-22 nDCG@10 gate.\n- `graph_aware_v1` is the graph-aware comparison anchor: ontology class-intent\n  surfacing + entity-fold expansion de-noise, ≈2.5× nDCG@10 over the legacy\n  blend on membership/dimension queries, generalising cross-corpus with the\n  same knobs and inert on graphs without ontology class structure\n  (retrieval-quality-ledger R21/R23).\n- `baseline` is the historical hardcoded blend — kept selectable as the\n  comparison anchor and the instant rollback path.\n- `scored_atom_v1` flips BM25 to the candidate-set-independent theoretical-max\n  normalizer (`S_max`): quality-neutral on a single lexical channel, better\n  cross-channel fusion calibration (retrieval-quality-ledger R15/R16).",
+        "description": "Named retrieval profile selecting the fusion knobs (channel weights, score\nfloor, degree-boost mode, ontology class-intent +\nexpansion de-noise). A closed enum — the only profile identifier that may\nreach a metric label — so the cardinality stays bounded.\n\n- `ndcg_v1` is the **shipped default** (a search that names no profile\n  resolves to it): `graph_aware_v1` plus candidate-scoped lexical scoring\n  and a moderate vector lift, selected by the 2026-06-22 nDCG@10 gate.\n- `graph_aware_v1` is the graph-aware comparison anchor: ontology class-intent\n  surfacing + entity-fold expansion de-noise, ≈2.5× nDCG@10 over the legacy\n  blend on membership/dimension queries, generalising cross-corpus with the\n  same knobs and inert on graphs without ontology class structure\n  (retrieval-quality-ledger R21/R23).\n- `baseline` is the historical hardcoded blend — kept selectable as the\n  comparison anchor and the instant rollback path.\n- `scored_atom_v1` differed from `baseline` only in the retired BM25\n  normalizer. Stored settings still name it; it now ranks like `baseline`.",
         "enum": [
           "baseline",
           "scored_atom_v1",
@@ -36501,9 +36102,6 @@
       },
       "SearchEngineOptions": {
         "properties": {
-          "bm25": {
-            "type": "boolean"
-          },
           "consistency": {
             "oneOf": [
               {
@@ -36622,16 +36220,6 @@
             "type": [
               "integer",
               "null"
-            ]
-          },
-          "tokenizer": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/FullTextTokenizerConfig"
-              }
             ]
           },
           "vector": {
@@ -37881,25 +37469,6 @@
       },
       "SearchHitContributions": {
         "properties": {
-          "bm25": {
-            "$ref": "#/components/schemas/SearchChannelContribution"
-          },
-          "bm25_indexed_commit_seq": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/CommitSeq"
-              }
-            ]
-          },
-          "bm25_manifest_key": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "filter_pruned": {
             "type": "boolean"
           },
@@ -37954,7 +37523,6 @@
         },
         "required": [
           "lexical",
-          "bm25",
           "vector",
           "ontology",
           "graph",
@@ -37964,53 +37532,6 @@
           "snapshot_commit_seq"
         ],
         "type": "object"
-      },
-      "SearchOrder": {
-        "description": "Sort direction for a query's `order_by` key. `Desc` is the default for the\nimplicit relevance ordering (highest score first); `Asc` is most useful when\nordering by a metadata field.",
-        "enum": [
-          "asc",
-          "desc"
-        ],
-        "type": "string"
-      },
-      "SearchOrderBy": {
-        "description": "Deterministic ordering key for a search result page. The default (`Score`)\nranks by relevance; `Metadata` orders by a result's metadata field so a\nclient can page by, e.g., a timestamp or title. Either way ties break on the\nstable document id, so paging with `offset` never skips or repeats a result.",
-        "oneOf": [
-          {
-            "description": "Order by relevance score (the default ranking).",
-            "properties": {
-              "by": {
-                "enum": [
-                  "score"
-                ],
-                "type": "string"
-              }
-            },
-            "required": [
-              "by"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "Order by a string-valued metadata field. Results missing the field sort\nlast regardless of direction, then fall back to the document-id\ntiebreaker, so the page boundary stays deterministic.",
-            "properties": {
-              "by": {
-                "enum": [
-                  "metadata"
-                ],
-                "type": "string"
-              },
-              "field": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "field",
-              "by"
-            ],
-            "type": "object"
-          }
-        ]
       },
       "SearchRequest": {
         "additionalProperties": false,
@@ -38449,13 +37970,6 @@
       },
       "SearchSignalWeights": {
         "properties": {
-          "bm25": {
-            "format": "float",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
           "graph": {
             "format": "float",
             "type": [
@@ -38499,159 +38013,6 @@
             ]
           }
         },
-        "type": "object"
-      },
-      "SearchSuggestRequest": {
-        "additionalProperties": false,
-        "description": "Turn-level grounding: complete a prefix from the index's own vocabulary\n(BM25 term dictionary, attribute directory) and the graph ontology\n(classes, relations, properties). Never reads doc/postings blocks; the\ncompletions are strings that provably exist in the graph at this snapshot.",
-        "properties": {
-          "context": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/SuggestContext",
-                "description": "Type-signature narrowing context. When either endpoint type is set,\n`relation` suggestions are filtered and ranked by the graph's empirical\ntype signatures (the map `relation → {(src_type, dst_type)}` learned from\ncurrent edges at this snapshot), falling back to declared domain/range\nonly when it is narrower. A type pair with no history returns the\nunfiltered ranking — narrowing never produces an empty relation set."
-              }
-            ]
-          },
-          "field": {
-            "description": "Restrict `attribute_value` suggestions to one attribute field.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "kinds": {
-            "description": "Which suggestion sources to draw from; empty means all.",
-            "items": {
-              "$ref": "#/components/schemas/SuggestKind"
-            },
-            "type": "array"
-          },
-          "limit": {
-            "description": "Max suggestions to return (default 8, clamped to 50).",
-            "minimum": 0,
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "prefix": {
-            "type": "string"
-          },
-          "ranker": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/SuggestRankerWeights",
-                "description": "Explicit ranker-weight override. Precedence per field:\nrequest > trained serving defaults (a promoted `suggest_ranker` run) >\nthe shipped kind weights. Mirrors `SearchSignalWeights` on search."
-              }
-            ]
-          },
-          "vocabulary_filter": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/VocabularyFilter"
-              }
-            ]
-          }
-        },
-        "required": [
-          "prefix"
-        ],
-        "type": "object"
-      },
-      "SearchSuggestResponse": {
-        "properties": {
-          "snapshot": {
-            "$ref": "#/components/schemas/SnapshotView"
-          },
-          "snapshot_token": {
-            "description": "Opaque vocabulary token binding graph epoch, commit, and ontology\nversion. Feed it to a subsequent suggest/resolve request to fail closed\non vocabulary drift.",
-            "type": "string"
-          },
-          "suggestions": {
-            "items": {
-              "$ref": "#/components/schemas/SearchSuggestion"
-            },
-            "type": "array"
-          },
-          "trained_ranker_run": {
-            "description": "The promoted `suggest_ranker` run whose trained weights ranked this\nresponse; absent when the shipped defaults (or a request override)\napplied.",
-            "format": "int64",
-            "minimum": 0,
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "truncated": {
-            "description": "True when more candidates matched than `limit` returned.",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "suggestions",
-          "snapshot",
-          "snapshot_token",
-          "truncated"
-        ],
-        "type": "object"
-      },
-      "SearchSuggestion": {
-        "properties": {
-          "document_frequency": {
-            "description": "Document frequency, when the source carries it (`term`).",
-            "minimum": 0,
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "field": {
-            "description": "The attribute field, for `attribute_value` suggestions.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "kind": {
-            "$ref": "#/components/schemas/SuggestKind"
-          },
-          "provenance": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/VocabularyProvenance"
-              }
-            ]
-          },
-          "score": {
-            "format": "float",
-            "type": "number"
-          },
-          "signature_forced": {
-            "description": "True when this is a `relation` suggestion and the request's type-signature\ncontext (`src_type`/`dst_type`) admits exactly one relation — i.e. the type\npair *forces* this predicate. Only ever set under\n[`SearchSuggestRequest::context`]; absent (via `skip_serializing_if`)\notherwise, so context-free responses are byte-identical to before WS10.",
-            "type": "boolean"
-          },
-          "text": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "text",
-          "kind",
-          "score"
-        ],
         "type": "object"
       },
       "SearchTargetMatch": {
@@ -38707,28 +38068,6 @@
       "SearchTemporalCoverage": {
         "description": "Provenance for the immutable family roots selected from one pinned published\ngeneration. `ceiling_commit_seq` is that generation's common query\nwatermark; per-leg fields are `None` only when the corresponding leg was\ndisabled.",
         "properties": {
-          "bm25_covered_through": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/CommitSeq",
-                "description": "Highest commit covered by the selected immutable BM25 root."
-              }
-            ]
-          },
-          "bm25_run_snapshot_commit_seq": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/CommitSeq",
-                "description": "Base snapshot commit sequence of the selected BM25 run, or `None` when\nthe BM25 leg was disabled."
-              }
-            ]
-          },
           "ceiling_commit_seq": {
             "$ref": "#/components/schemas/CommitSeq",
             "description": "Common query watermark of the pinned published generation."
@@ -39381,16 +38720,6 @@
           },
           "snapshot": {
             "$ref": "#/components/schemas/SnapshotView"
-          },
-          "suggested_queries": {
-            "description": "Populated only when the result set is empty: index-grounded\nalternatives (vocabulary terms, schema labels) the caller might have\nmeant. Absent (not `[]`) when there are results or rescue is disabled.",
-            "items": {
-              "$ref": "#/components/schemas/SuggestedQuery"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
           }
         },
         "required": [
@@ -39440,45 +38769,6 @@
       },
       "SemanticSearchExplain": {
         "properties": {
-          "bm25_candidates": {
-            "minimum": 0,
-            "type": "integer"
-          },
-          "bm25_documents": {
-            "minimum": 0,
-            "type": "integer"
-          },
-          "bm25_indexed_commit_seq": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/CommitSeq"
-              }
-            ]
-          },
-          "bm25_manifest_key": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "bm25_ms": {
-            "format": "int64",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "bm25_ranged": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/RangedReadStats"
-              }
-            ]
-          },
           "engine_remainder_ms": {
             "description": "Difference between `total_ms` and the sum of the named engine phases.\nThis captures response assembly and other small engine work that is not\nworth a dedicated phase row.",
             "format": "int64",
@@ -39576,7 +38866,7 @@
             "type": "integer"
           },
           "target_prep_ms": {
-            "description": "Time spent preparing the concrete search target set, optional filtered\ntarget allow-list, and snapshot-visible target join set before BM25/vector\ncandidate generation.",
+            "description": "Time spent preparing the concrete search target set, optional filtered\ntarget allow-list, and snapshot-visible target join set before vector\ncandidate generation.",
             "format": "int64",
             "minimum": 0,
             "type": "integer"
@@ -39588,7 +38878,7 @@
               },
               {
                 "$ref": "#/components/schemas/SearchTemporalCoverage",
-                "description": "Which persisted runs served this search relative to the resolved `as_of`\nceiling (BM25 and vector legs). Present only when `explain` is set. See\n[`SearchTemporalCoverage`]."
+                "description": "Which persisted runs served this search relative to the resolved `as_of`\nceiling (the vector leg). Present only when `explain` is set. See\n[`SearchTemporalCoverage`]."
               }
             ]
           },
@@ -39659,8 +38949,6 @@
           "graph_hops",
           "paths_considered",
           "supernodes_pruned",
-          "bm25_documents",
-          "bm25_candidates",
           "vector_candidates",
           "vector_spaces_searched",
           "hybrid_ranked",
@@ -40230,7 +39518,7 @@
               },
               {
                 "$ref": "#/components/schemas/CommitSeq",
-                "description": "The coherent watermark named by the one immutable published generation\npinned for this response. All enabled families (RDF, Base, BM25, ANN,\nsummary, and conformance) are interpreted against this same\nwatermark; request pressure cannot select an older family or change it\nmid-request. Omitted only for responses that do not use published state."
+                "description": "The coherent watermark named by the one immutable published generation\npinned for this response. All enabled families (RDF, Base, ANN,\nsummary, and conformance) are interpreted against this same\nwatermark; request pressure cannot select an older family or change it\nmid-request. Omitted only for responses that do not use published state."
               }
             ]
           },
@@ -42465,65 +41753,6 @@
         ],
         "type": "object"
       },
-      "SuggestContext": {
-        "description": "Endpoint types for [`SearchSuggestRequest::context`]. Both optional; supplying\nonly one narrows on that side alone (a known source type, unknown target).",
-        "properties": {
-          "dst_type": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "src_type": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "type": "object"
-      },
-      "SuggestDatasetResponse": {
-        "description": "`GET /v1/models/suggest-dataset` — the suggest-ranker trainer's probe\nfeed: `suggestion_adopted` signals (each carries the typed prefix and the\nadopted suggestion text) at or below the split pin, topped up with\nexecution-verified synthetic pairs from the graph's own vocabulary so a\ncold graph can still train.",
-        "properties": {
-          "adopted_count": {
-            "minimum": 0,
-            "type": "integer"
-          },
-          "probes": {
-            "description": "`query` = the typed prefix, `expected` = the adopted (or synthetic\ngold) suggestion text.",
-            "items": {
-              "$ref": "#/components/schemas/ShadowQuery"
-            },
-            "type": "array"
-          },
-          "snapshot": {
-            "$ref": "#/components/schemas/SnapshotView"
-          },
-          "split_seq": {
-            "description": "Signals with flush seq ≤ this were consumed (record it as the run's\n`trained_at_commit_seq` so the split audit can verify).",
-            "format": "int64",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "synthetic_count": {
-            "minimum": 0,
-            "type": "integer"
-          },
-          "truncated": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "probes",
-          "adopted_count",
-          "synthetic_count",
-          "split_seq",
-          "truncated",
-          "snapshot"
-        ],
-        "type": "object"
-      },
       "SuggestKind": {
         "enum": [
           "term",
@@ -42536,7 +41765,7 @@
         "type": "string"
       },
       "SuggestRankerWeights": {
-        "description": "Per-kind multipliers for the suggest ranking (`score = kind_weight ×\ndf_factor`): the trainable artifact of the `suggest_ranker` model kind.\n`None` leaves that kind on the shipped default weight, so a trained vector\nonly moves the kinds it learned about.",
+        "description": "Per-kind multipliers that a recorded `suggest_ranker` model run holds. The\nsuggest surface and its trainer are retired; the weights stay readable for\nrun history and serving defaults.",
         "properties": {
           "attribute_field": {
             "format": "float",
@@ -42583,16 +41812,8 @@
         },
         "type": "object"
       },
-      "SuggestReason": {
-        "enum": [
-          "term",
-          "schema",
-          "fuzzy"
-        ],
-        "type": "string"
-      },
       "SuggestServingDefaults": {
-        "description": "Suggest-ranker serving default derived from a promoted `suggest_ranker`\nrun: the per-kind weights the suggest path applies when a request does not\noverride `ranker`.",
+        "description": "Suggest-ranker serving default derived from a promoted `suggest_ranker`\nrun. The suggest path is retired; the projection stays readable.",
         "properties": {
           "run": {
             "description": "The promoted registry run these weights came from.",
@@ -42677,22 +41898,6 @@
           "members",
           "reason",
           "confidence"
-        ],
-        "type": "object"
-      },
-      "SuggestedQuery": {
-        "description": "One zero-result-rescue alternative: a query the caller might have meant,\nwith the source that produced it.",
-        "properties": {
-          "query": {
-            "type": "string"
-          },
-          "reason": {
-            "$ref": "#/components/schemas/SuggestReason"
-          }
-        },
-        "required": [
-          "query",
-          "reason"
         ],
         "type": "object"
       },
@@ -43717,7 +42922,7 @@
               },
               {
                 "$ref": "#/components/schemas/PlattCalibration",
-                "description": "Winning Platt scaler for `kind: calibration` ticks. For calibration,\narm `hit_rate_at_k` carries `1 − Brier` (higher is better) and the\nmanifest metrics carry the explicit Brier scores."
+                "description": "Winning Platt scaler of a `kind: calibration` tick, on results recorded\nbefore that kind was retired. For calibration, arm `hit_rate_at_k`\ncarries `1 − Brier` (higher is better) and the manifest metrics carry\nthe explicit Brier scores."
               }
             ]
           },
@@ -43771,7 +42976,7 @@
             "type": "string"
           },
           "outcome": {
-            "description": "`promoted` | `held` | `not_due` | `insufficient_data`.",
+            "description": "`promoted` | `held` | `not_due` | `insufficient_data`; a queued job of\na retired kind completes with `retired`.",
             "type": "string"
           },
           "run": {
@@ -43793,7 +42998,7 @@
               },
               {
                 "$ref": "#/components/schemas/SuggestRankerWeights",
-                "description": "Winning candidate weights for `kind: suggest_ranker` ticks."
+                "description": "Winning candidate weights of a `kind: suggest_ranker` tick, on results\nrecorded before that kind was retired."
               }
             ]
           },
@@ -44927,51 +44132,6 @@
           "git_commit",
           "built_at",
           "persisted_format"
-        ],
-        "type": "object"
-      },
-      "VocabExportResponse": {
-        "description": "`GET /v1/search/vocab` — the graph's grounding vocabulary as sorted,\ndeduped string sections: the canonical input for a decoder-side automaton\n(an FST/trie builder consumes byte-sorted streams directly), and the\nvocabulary half of an \"intelligence to go\" export bundle. Derived per\nsnapshot from the same sources the suggest surface reads — no doc/postings\nblock reads.",
-        "properties": {
-          "attribute_values": {
-            "description": "Attribute directory entries as `field=value`, byte-sorted. Present only\nwhen a persisted index run carries the attribute directory.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "entities": {
-            "description": "Live entity display names, byte-sorted and deduped.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "schema": {
-            "description": "Ontology schema names (entity types, relations, property fields),\nbyte-sorted and deduped.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "snapshot": {
-            "$ref": "#/components/schemas/SnapshotView"
-          },
-          "terms": {
-            "description": "BM25 dictionary terms (tokenizer-normalized), byte-sorted.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "truncated": {
-            "description": "True when any section hit its cap (silent truncation is never OK).",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "truncated",
-          "snapshot"
         ],
         "type": "object"
       },
@@ -84944,7 +84104,7 @@
           },
           {
             "deprecated": true,
-            "description": "Opt in to deprecated legacy BM25/ANN lineage (default false). RDF publication status is reported independently; this does not inspect current class embeddings.",
+            "description": "Opt in to deprecated legacy ANN lineage (default false). RDF publication status is reported independently; this does not inspect current class embeddings.",
             "in": "query",
             "name": "include_indexes",
             "required": false,
@@ -100138,295 +99298,6 @@
           }
         ],
         "summary": "Verify a run's temporal-split obligation from its recorded lineage (train ≤ pin, eval > pin)",
-        "tags": [
-          "system"
-        ]
-      }
-    },
-    "/v1/models/suggest-dataset": {
-      "get": {
-        "operationId": "get_v1_models_suggest_dataset",
-        "parameters": [
-          {
-            "description": "Graph name (default `main`)",
-            "in": "query",
-            "name": "graph",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
-            "in": "header",
-            "name": "Lbb-Version",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
-            "in": "query",
-            "name": "environment",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "deprecated": true,
-            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
-            "in": "query",
-            "name": "stack",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "Max probes (default 100, cap 200)",
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "Maximum signal sequence included",
-            "in": "query",
-            "name": "split_seq",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuggestDatasetResponse"
-                }
-              }
-            },
-            "description": "OK",
-            "headers": {
-              "Lbb-Version": {
-                "description": "API contract version used for the response",
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "X-Request-Id": {
-                "description": "Request correlation id",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LbbErrorEnvelope"
-                }
-              }
-            },
-            "description": "Bad request",
-            "headers": {
-              "Lbb-Version": {
-                "description": "API contract version used for the response",
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "X-Request-Id": {
-                "description": "Request correlation id",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LbbErrorEnvelope"
-                }
-              }
-            },
-            "description": "Unauthorized",
-            "headers": {
-              "Lbb-Version": {
-                "description": "API contract version used for the response",
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "X-Request-Id": {
-                "description": "Request correlation id",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LbbErrorEnvelope"
-                }
-              }
-            },
-            "description": "Forbidden",
-            "headers": {
-              "Lbb-Version": {
-                "description": "API contract version used for the response",
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "X-Request-Id": {
-                "description": "Request correlation id",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LbbErrorEnvelope"
-                }
-              }
-            },
-            "description": "Not found",
-            "headers": {
-              "Lbb-Version": {
-                "description": "API contract version used for the response",
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "X-Request-Id": {
-                "description": "Request correlation id",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LbbErrorEnvelope"
-                }
-              }
-            },
-            "description": "Conflict",
-            "headers": {
-              "Lbb-Version": {
-                "description": "API contract version used for the response",
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "X-Request-Id": {
-                "description": "Request correlation id",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LbbErrorEnvelope"
-                }
-              }
-            },
-            "description": "Rate limit exceeded",
-            "headers": {
-              "Lbb-Version": {
-                "description": "API contract version used for the response",
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "X-Request-Id": {
-                "description": "Request correlation id",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LbbErrorEnvelope"
-                }
-              }
-            },
-            "description": "Internal server error",
-            "headers": {
-              "Lbb-Version": {
-                "description": "API contract version used for the response",
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "X-Request-Id": {
-                "description": "Request correlation id",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LbbErrorEnvelope"
-                }
-              }
-            },
-            "description": "Service unavailable",
-            "headers": {
-              "Lbb-Version": {
-                "description": "API contract version used for the response",
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "X-Request-Id": {
-                "description": "Request correlation id",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Fetch the bounded published suggestion-ranker training artifact",
         "tags": [
           "system"
         ]
