@@ -3613,8 +3613,11 @@ class GraphChangesPushRequest(BaseModel):
     adds it again and changes nothing. A statement of `removals` that the graph
     lacks is not an error either: it is already removed, and the push leaves it
     out. It is a conflict only when the push also adds a statement with the same
-    subject and predicate: the push replaces a value that has changed, nothing
-    is written, and the answer is `409 push_conflict`. A push that changes
+    subject and predicate, and the graph lacks at least one of the statements
+    that the push adds for that subject and predicate: the push replaces a value
+    that has changed, nothing is written, and the answer is `409 push_conflict`.
+    When the graph holds all of them, another device made the same change first:
+    that is no conflict, and the push leaves the pair out. A push that changes
     nothing makes no commit. A statement in both documents is a `400`. The
     documents hold IRIs and literals: a blank node is `400 push_blank_node`.
 
@@ -3646,7 +3649,7 @@ class GraphChangesPushRequest(BaseModel):
     removals: Annotated[
         str | None,
         Field(
-            description='The statements to remove, as N-Triples, one per line. One that the\ngraph lacks is left out, unless `additions` holds a statement with its\nsubject and predicate: that is a `409 push_conflict`.'
+            description='The statements to remove, as N-Triples, one per line. One that the\ngraph lacks is left out, unless `additions` holds a statement with its\nsubject and predicate that the graph lacks: that is a `409 push_conflict`.'
         ),
     ] = None
 
@@ -18252,7 +18255,7 @@ class PushConflictDetails(BaseModel):
     conflicts: Annotated[
         list[PushConflictEntry],
         Field(
-            description='The subject and predicate pairs that the push replaces and that\nchanged (a missing removal and an addition), at most\n[`PUSH_CONFLICT_MAX_PAIRS`], in the order of their N-Triples text.'
+            description='The subject and predicate pairs that the push replaces and that\nchanged (a missing removal, and an addition that the graph lacks), at most\n[`PUSH_CONFLICT_MAX_PAIRS`], in the order of their N-Triples text.'
         ),
     ]
     conflicts_truncated: Annotated[
