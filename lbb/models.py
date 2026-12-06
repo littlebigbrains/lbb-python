@@ -3610,9 +3610,12 @@ class GraphChangesPushRequest(BaseModel):
     made to its copy, sent as one atomic commit.
 
     A statement of `additions` that the graph holds is not an error: the push
-    adds it again and changes nothing. Every statement of `removals` must be in
-    the graph when the commit applies, or nothing is written and the answer is
-    `409 push_conflict`. A statement in both documents is a `400`. The
+    adds it again and changes nothing. A statement of `removals` that the graph
+    lacks is not an error either: it is already removed, and the push leaves it
+    out. It is a conflict only when the push also adds a statement with the same
+    subject and predicate: the push replaces a value that has changed, nothing
+    is written, and the answer is `409 push_conflict`. A push that changes
+    nothing makes no commit. A statement in both documents is a `400`. The
     documents hold IRIs and literals: a blank node is `400 push_blank_node`.
 
     The commit is checked against the head of the graph at the time it applies.
@@ -3643,7 +3646,7 @@ class GraphChangesPushRequest(BaseModel):
     removals: Annotated[
         str | None,
         Field(
-            description='The statements to remove, as N-Triples, one per line. Each must be in\nthe graph.'
+            description='The statements to remove, as N-Triples, one per line. One that the\ngraph lacks is left out, unless `additions` holds a statement with its\nsubject and predicate: that is a `409 push_conflict`.'
         ),
     ] = None
 
@@ -3665,7 +3668,13 @@ class GraphChangesPushResponse(BaseModel):
             ge=0,
         ),
     ]
-    deleted: Annotated[int, Field(description='The statements the push removed.', ge=0)]
+    deleted: Annotated[
+        int,
+        Field(
+            description='The statements the push removed: those of `removals` the graph held.',
+            ge=0,
+        ),
+    ]
     graph_epoch: Annotated[
         int, Field(description='The incarnation of the graph.', ge=0)
     ]
@@ -6878,7 +6887,8 @@ class PublishedReadFamilyView(BaseModel):
 class PushConflictEntry(BaseModel):
     """
     One subject and predicate of a `409 push_conflict`: the push removes
-    statements of them that the graph does not hold. Terms are N-Triples terms.
+    statements of them that the graph does not hold, and adds another statement
+    of them. Terms are N-Triples terms.
     """
 
     current: Annotated[
@@ -18242,7 +18252,7 @@ class PushConflictDetails(BaseModel):
     conflicts: Annotated[
         list[PushConflictEntry],
         Field(
-            description='The subject and predicate pairs with a missing removal, at most\n[`PUSH_CONFLICT_MAX_PAIRS`], in the order of their N-Triples text.'
+            description='The subject and predicate pairs that the push replaces and that\nchanged (a missing removal and an addition), at most\n[`PUSH_CONFLICT_MAX_PAIRS`], in the order of their N-Triples text.'
         ),
     ]
     conflicts_truncated: Annotated[

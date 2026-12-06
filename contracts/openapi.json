@@ -14740,7 +14740,7 @@
       },
       "GraphChangesPushRequest": {
         "additionalProperties": false,
-        "description": "The body of `POST /v1/graph/changes`: the triple-level changes a device\nmade to its copy, sent as one atomic commit.\n\nA statement of `additions` that the graph holds is not an error: the push\nadds it again and changes nothing. Every statement of `removals` must be in\nthe graph when the commit applies, or nothing is written and the answer is\n`409 push_conflict`. A statement in both documents is a `400`. The\ndocuments hold IRIs and literals: a blank node is `400 push_blank_node`.\n\nThe commit is checked against the head of the graph at the time it applies.\n`base` is not part of that check.",
+        "description": "The body of `POST /v1/graph/changes`: the triple-level changes a device\nmade to its copy, sent as one atomic commit.\n\nA statement of `additions` that the graph holds is not an error: the push\nadds it again and changes nothing. A statement of `removals` that the graph\nlacks is not an error either: it is already removed, and the push leaves it\nout. It is a conflict only when the push also adds a statement with the same\nsubject and predicate: the push replaces a value that has changed, nothing\nis written, and the answer is `409 push_conflict`. A push that changes\nnothing makes no commit. A statement in both documents is a `400`. The\ndocuments hold IRIs and literals: a blank node is `400 push_blank_node`.\n\nThe commit is checked against the head of the graph at the time it applies.\n`base` is not part of that check.",
         "properties": {
           "additions": {
             "description": "The statements to add, as N-Triples, one per line.",
@@ -14759,7 +14759,7 @@
             "type": "integer"
           },
           "removals": {
-            "description": "The statements to remove, as N-Triples, one per line. Each must be in\nthe graph.",
+            "description": "The statements to remove, as N-Triples, one per line. One that the\ngraph lacks is left out, unless `additions` holds a statement with its\nsubject and predicate: that is a `409 push_conflict`.",
             "type": "string"
           }
         },
@@ -14779,7 +14779,7 @@
             "type": "integer"
           },
           "deleted": {
-            "description": "The statements the push removed.",
+            "description": "The statements the push removed: those of `removals` the graph held.",
             "format": "int64",
             "minimum": 0,
             "type": "integer"
@@ -27804,7 +27804,7 @@
         "description": "`error.details` of `409 push_conflict`. The head it names is the one the\npush was checked against.",
         "properties": {
           "conflicts": {
-            "description": "The subject and predicate pairs with a missing removal, at most\n[`PUSH_CONFLICT_MAX_PAIRS`], in the order of their N-Triples text.",
+            "description": "The subject and predicate pairs that the push replaces and that\nchanged (a missing removal and an addition), at most\n[`PUSH_CONFLICT_MAX_PAIRS`], in the order of their N-Triples text.",
             "items": {
               "$ref": "#/components/schemas/PushConflictEntry"
             },
@@ -27835,7 +27835,7 @@
         "type": "object"
       },
       "PushConflictEntry": {
-        "description": "One subject and predicate of a `409 push_conflict`: the push removes\nstatements of them that the graph does not hold. Terms are N-Triples terms.",
+        "description": "One subject and predicate of a `409 push_conflict`: the push removes\nstatements of them that the graph does not hold, and adds another statement\nof them. Terms are N-Triples terms.",
         "properties": {
           "current": {
             "description": "The objects the graph holds now for this subject and predicate, at most\n[`PUSH_CONFLICT_MAX_OBJECTS`]. The device decides: keep its value, take\nthis one, or ask the person.",
@@ -79312,7 +79312,7 @@
             "bearer": []
           }
         ],
-        "summary": "Beta, may change without notice. The push of a device's changes: the statements it added and removed in its copy of a graph that stores RDF statements, as one atomic commit. `epoch` and `base` are the graph epoch and the commit of the copy. `Idempotency-Key` is required, and a repeat returns the first answer. Every removal must be in the graph, or nothing is written: 409 `push_conflict`, whose `error.details` lists, for each subject and predicate that missed, the objects the graph holds now. A statement to add that the graph holds is not an error. The check is against the head of the graph, not against `base`. 409 `graph_epoch_changed`: the graph was created again, discard the copy. 400 `push_blank_node`: name nodes with IRIs. 413 `push_too_large`: a push holds at most 1 MiB. 400 `changes_require_rdf_native`. A shape set in reject mode refuses a violation as it does for a commit. The commit shows in `GET /v1/graph/changes` like any other",
+        "summary": "Beta, may change without notice. The push of a device's changes: the statements it added and removed in its copy of a graph that stores RDF statements, as one atomic commit. `epoch` and `base` are the graph epoch and the commit of the copy. `Idempotency-Key` is required, and a repeat returns the first answer. A statement to add that the graph holds, and a statement to remove that the graph lacks, are not errors: the commit leaves them out, and a push that changes nothing makes no commit. A push that removes a statement the graph lacks and adds another statement with the same subject and predicate replaces a value that has changed. Nothing is written: 409 `push_conflict`, whose `error.details` lists, for each such subject and predicate, the missing objects and the objects the graph holds now. The check is against the head of the graph, not against `base`. 409 `graph_epoch_changed`: the graph was created again, discard the copy. 400 `push_blank_node`: name nodes with IRIs. 413 `push_too_large`: a push holds at most 1 MiB. 400 `changes_require_rdf_native`. A shape set in reject mode refuses a violation as it does for a commit. The commit shows in `GET /v1/graph/changes` like any other",
         "tags": [
           "graph"
         ]
