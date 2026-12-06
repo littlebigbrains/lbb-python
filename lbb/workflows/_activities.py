@@ -23,7 +23,13 @@ from typing import TYPE_CHECKING, Any, TypeVar, overload
 from pydantic import BaseModel
 
 from .. import models
-from .._client_base import LbbError, RequestOptions, SparqlResults, _coerce_body
+from .._client_base import (
+    LbbError,
+    RequestOptions,
+    SparqlResults,
+    _activity_images,
+    _coerce_body,
+)
 from ._results import review_input
 from ._triggered import (
     EdgeIdempotency,
@@ -245,6 +251,7 @@ class LbbActivities:
         instance: str | None = None,
         test: models.ActivityTest | Mapping[str, Any] | None = None,
         attempt: int | None = None,
+        images: Sequence[str | Mapping[str, Any] | models.ReasonImage] | None = None,
     ) -> models.ReasonActivityResponse:
         """The reasoning model answers ``prompt`` with JSON that follows
         ``schema`` (``POST /v1/workflows/activities/reason``).
@@ -274,7 +281,19 @@ class LbbActivities:
         answer sends ``2`` for its retry, under its own ``effect_id`` (such as
         ``f"{s.effect_id}.repair"``), and the call log names it. Leave it out
         for the first call, and for a call that is not one of several
-        attempts; an older server refuses the field.
+        attempts; an older server refuses the field. ``images`` are files of
+        the graph that the model sees before the prompt, in this order: 1 to
+        20 PNG, JPEG, WebP or GIF files, each given as its SHA-256
+        (``FileRecord.sha256``), a ``{"file_sha256": ...}`` mapping or a
+        ``models.ReasonImage``; at most 5 MiB each and 24 MiB together. The
+        model that runs the call (``model``, else the workflow's) must take
+        images (the Claude models of the Anthropic API do): ``400
+        model_no_image_input`` otherwise. A SHA-256 the graph does not hold is
+        ``404 file_not_found``; a file that is no image is ``400
+        image_unsupported``, a file past its size ``400 image_too_large``. The
+        images are part of the effect's request, so the same ``effect_id``
+        with other images fails with ``409 activity_effect_conflict``. An
+        empty list sends no images; an older server refuses the field.
         """
         fields, options, turn = self._call(
             effect_id, label, instance, {"timeout": REASON_TIMEOUT_SECONDS}
@@ -283,6 +302,9 @@ class LbbActivities:
             fields["model"] = model
         if attempt is not None:
             fields["attempt"] = attempt
+        image_bodies = _activity_images(images)
+        if image_bodies is not None:
+            fields["images"] = image_bodies
         body = models.ReasonActivityRequest.model_validate(
             {
                 "prompt": prompt,

@@ -1243,6 +1243,21 @@ def _activity_body(
     return body
 
 
+def _activity_images(
+    images: Sequence[str | Mapping[str, Any] | BaseModel] | None,
+) -> list[dict[str, Any]] | None:
+    """The ``images`` of a ``reason`` request as the server reads them: each a
+    file's SHA-256 as a string, a ``{"file_sha256": ...}`` mapping or a
+    ``models.ReasonImage``, in the order given. ``None`` for no images or an
+    empty list: the field is then left out (the server takes 1 to 20)."""
+    if not images:
+        return None
+    return [
+        {"file_sha256": image} if isinstance(image, str) else dict(_coerce_body(image))
+        for image in images
+    ]
+
+
 def _activity_options(
     effect_id: str | None, extra: RequestOptions | None = None
 ) -> RequestOptions:
@@ -1295,6 +1310,7 @@ class _WorkflowActivityMethods:
         model: str | None = None,
         effect_id: str | None = None,
         label: str | None = None,
+        images: Sequence[str | Mapping[str, Any] | BaseModel] | None = None,
     ) -> Any:
         """The reasoning model answers ``prompt`` with JSON that follows
         ``schema``, a JSON Schema object
@@ -1304,8 +1320,20 @@ class _WorkflowActivityMethods:
         most 200,000 characters together. ``max_tokens`` is 1 to 32,000
         (default 8,000). ``model`` runs this call on another model than the
         model choices give it: a model id of the ``extract`` use's
-        ``options`` (``GET /v1/models/choices?use=extract``); an older
-        server refuses the field. The answer has ``value``, ``model``,
+        ``options`` (``GET /v1/models/choices?use=extract``). ``images`` are
+        files of the graph that the model sees before the prompt, in this
+        order: 1 to 20 PNG, JPEG, WebP or GIF files, each given as its SHA-256
+        (``FileRecord.sha256``), a ``{"file_sha256": ...}`` mapping or a
+        ``models.ReasonImage``; at most 5 MiB each and 24 MiB together. The
+        model that runs the call (``model``, else the workflow's) must take
+        images (the Claude models of the Anthropic API do): ``400
+        model_no_image_input`` otherwise. A SHA-256 the graph does not hold is
+        ``404 file_not_found``; a file that is no image is ``400
+        image_unsupported``, a file past its size ``400 image_too_large``.
+        The images are part of the effect's request, so the same
+        ``effect_id`` with other images fails with ``409
+        activity_effect_conflict``. An empty list sends no images. An older
+        server refuses either field. The answer has ``value``, ``model``,
         ``tokens_in``, ``tokens_out``, ``cost_micro_usd`` and ``cached``.
         Validate it with ``models.ReasonActivityResponse``. One attempt
         waits up to 5 minutes.
@@ -1317,6 +1345,9 @@ class _WorkflowActivityMethods:
             body["max_tokens"] = max_tokens
         if model is not None:
             body["model"] = model
+        image_bodies = _activity_images(images)
+        if image_bodies is not None:
+            body["images"] = image_bodies
         return self._workflows_client()._request(
             "POST",
             "/v1/workflows/activities/reason",

@@ -20,6 +20,7 @@ from collections.abc import (
 from typing import TYPE_CHECKING, Any, Literal, cast
 
 import httpx
+from pydantic import BaseModel
 
 from . import models
 from . import models as _models  # for a function whose `models` names the models a test runs
@@ -714,6 +715,7 @@ class _AsyncStarterWorkflowMethods(_StarterWorkflowMethods):
         model: str | None = None,
         effect_id: str | None = None,
         label: str | None = None,
+        images: Sequence[str | Mapping[str, Any] | BaseModel] | None = None,
     ) -> Any:
         return await super().reason_activity(
             prompt,
@@ -723,6 +725,7 @@ class _AsyncStarterWorkflowMethods(_StarterWorkflowMethods):
             model=model,
             effect_id=effect_id,
             label=label,
+            images=images,
         )
 
     async def decide_activity(

@@ -29766,6 +29766,16 @@
               "null"
             ]
           },
+          "images": {
+            "description": "Images of the graph's files that the model sees with the prompt: 1 to\n20, each a file of the calling graph (`GET /v1/files`) of PNG, JPEG,\nWebP or GIF bytes, at most 5 MiB each and 24 MiB together. The model\ngets the images before the text, in this order. The model must take\nimages (`400 model_no_image_input`: the Claude models do); a file the\ngraph does not hold is `404 file_not_found`, a file of another kind or\nsize `400 image_unsupported` or `400 image_too_large`. The call is\npriced from the input tokens the provider reports, images included. The\ncall log names the files, never their bytes. Part of the effect's\nrequest hash. Added 2026-12-06; an older server refuses the field.",
+            "items": {
+              "$ref": "#/components/schemas/ReasonImage"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "label": {
             "description": "A short name for the call log, at most 64 characters.",
             "type": [
@@ -29877,6 +29887,20 @@
           "tokens_out",
           "cost_micro_usd",
           "cached"
+        ],
+        "type": "object"
+      },
+      "ReasonImage": {
+        "additionalProperties": false,
+        "description": "One image of a reason call: a file of the calling graph.",
+        "properties": {
+          "file_sha256": {
+            "description": "The SHA-256 of the file, 64 lowercase hexadecimal characters\n(`FileRecord.sha256`).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_sha256"
         ],
         "type": "object"
       },
@@ -133295,7 +133319,7 @@
             "bearer": []
           }
         ],
-        "summary": "The reasoning model answers `prompt` (with an optional `system`) as JSON that follows `schema`. Counts against the stack's workflow model budget and is written to the call log (job `reason`). With `model` (a model id of the `extract` use's `options`, `GET /v1/models/choices`), this call runs that model in place of the choice of its workflow, and its log entry names no `choice` (400 `model_choice_unsupported` for a model the use cannot run, 409 `model_choice_unavailable` when this server holds no key for its provider or cannot price it). With `effect_id` (a workflow step's `effectId`) the answer is kept, and the same request again returns it with `cached: true` at no cost (409 `activity_effect_conflict` for another request under the same `effect_id`; 422 `activity_request_refused` when the provider refuses the request or the model gives no usable answer; 429 `workflow_budget_exceeded`; 503 `activity_model_unavailable`) With `workflow` (the turn that makes the call: `identity`, `turn`, `run_id`, `instance`; the TypeScript SDK sets it), the call log names the run in `origin.run`; its shape only is checked (400 `invalid_request` with `param: workflow`)",
+        "summary": "The reasoning model answers `prompt` (with an optional `system`) as JSON that follows `schema`. Counts against the stack's workflow model budget and is written to the call log (job `reason`). With `model` (a model id of the `extract` use's `options`, `GET /v1/models/choices`), this call runs that model in place of the choice of its workflow, and its log entry names no `choice` (400 `model_choice_unsupported` for a model the use cannot run, 409 `model_choice_unavailable` when this server holds no key for its provider or cannot price it). With `effect_id` (a workflow step's `effectId`) the answer is kept, and the same request again returns it with `cached: true` at no cost (409 `activity_effect_conflict` for another request under the same `effect_id`; 422 `activity_request_refused` when the provider refuses the request or the model gives no usable answer; 429 `workflow_budget_exceeded`; 503 `activity_model_unavailable`) With `workflow` (the turn that makes the call: `identity`, `turn`, `run_id`, `instance`; the TypeScript SDK sets it), the call log names the run in `origin.run`; its shape only is checked (400 `invalid_request` with `param: workflow`) With `images` (files of the calling graph by SHA-256: PNG, JPEG, WebP or GIF), a model that takes images sees them before the prompt (400 `model_no_image_input`, 400 `image_unsupported`, 400 `image_too_large`, 404 `file_not_found`)",
         "tags": [
           "workflows"
         ]
