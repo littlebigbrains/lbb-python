@@ -4,6 +4,15 @@ All notable changes to the `littlebigbrain` Python SDK are documented here.
 
 ## Unreleased
 
+- `lbb_activities(client).reason` and `reason_activity` (sync and async) take `model=`:
+  that one call runs the model in place of the model choice of its workflow. It is a model
+  id of the `extract` use's options (`GET /v1/models/choices?use=extract`). The call is
+  metered, budgeted and logged as any other call. The model is part of the request an
+  `effect_id` keeps, so give a second call on another model its own `effect_id`. A model
+  the use cannot run raises `LbbError` 400 `model_choice_unsupported`; one the server has
+  no key or price for, 409 `model_choice_unavailable`. Needs a server with the field; an
+  older one answers 400. A call without `model` is sent as before.
+
 - A workflow delete asks about open review items. `workflows.named.delete` and
   `delete_triggered_workflow` take `open_review_items=`: `"withdraw"` (a background
   job withdraws them; the answer has `open_review_items.job_id`) or `"keep"`. A

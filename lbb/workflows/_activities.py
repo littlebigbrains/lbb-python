@@ -239,6 +239,7 @@ class LbbActivities:
         *,
         system: str | None = None,
         max_tokens: int | None = None,
+        model: str | None = None,
         effect_id: str | None = None,
         label: str | None = None,
         instance: str | None = None,
@@ -258,6 +259,15 @@ class LbbActivities:
         instance IRI or a document's name). A request the model cannot answer
         fails with ``422 activity_request_refused``: see
         :func:`is_activity_refused`. One attempt waits up to 5 minutes.
+        ``model`` runs this call on another model than the one the model
+        choices give the workflow: a model id of the ``extract`` use's
+        ``options`` (``GET /v1/models/choices?use=extract``), such as
+        ``claude-sonnet-5-5``. The call is metered, budgeted and logged as
+        any other. The model is part of the request an ``effect_id`` keeps:
+        send a second call on another model under its own ``effect_id``. A
+        model the use cannot run fails with ``400 model_choice_unsupported``,
+        one the server has no key for with ``409 model_choice_unavailable``.
+        An older server refuses the field.
         ``test`` (``{"workflow": name}``) marks the call as a workflow test's:
         :func:`capture_activities` sets it. ``attempt`` (1 to 10) says which
         attempt of one reading the call is: a workflow that retries a failed
@@ -269,6 +279,8 @@ class LbbActivities:
         fields, options, turn = self._call(
             effect_id, label, instance, {"timeout": REASON_TIMEOUT_SECONDS}
         )
+        if model is not None:
+            fields["model"] = model
         if attempt is not None:
             fields["attempt"] = attempt
         body = models.ReasonActivityRequest.model_validate(

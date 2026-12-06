@@ -217,6 +217,25 @@ def test_a_captures_reason_and_decide_calls_name_the_test() -> None:
     ]
 
 
+def test_a_reason_call_sends_its_model_only_when_it_names_one() -> None:
+    async def body(client: AsyncLbbClient) -> None:
+        activities = lbb_activities(client)
+        await activities.reason("p", {"type": "object"})
+        await activities.reason("p", {"type": "object"}, model="claude-sonnet-5-5")
+        capture = capture_activities(activities, workflow="quotes")
+        await capture.activities.reason("p", {"type": "object"}, model="claude-sonnet-5-5")
+
+    seen = run([(200, {"value": {}, **USAGE})] * 3, body)
+    # A call that names no model sends no field an older server would refuse.
+    assert [sent(request).get("model") for request in seen] == [
+        None,
+        "claude-sonnet-5-5",
+        "claude-sonnet-5-5",
+    ]
+    assert "model" not in sent(seen[0])
+    assert sent(seen[2])["test"] == {"workflow": "quotes"}
+
+
 def test_a_capture_keeps_review_items_of_every_kind_and_files_none() -> None:
     question = {
         "kind": "value",
