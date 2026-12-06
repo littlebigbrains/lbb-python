@@ -14,6 +14,7 @@ from lbb.models import (
     DecideActivityResponse,
     EmbedActivityResponse,
     ReasonActivityResponse,
+    ReasonImage,
 )
 
 SCHEMA = {
@@ -112,17 +113,98 @@ class WorkflowActivityTests(unittest.TestCase):
             },
         )
 
+    def test_reason_sends_images_of_the_graph_in_their_order(self) -> None:
+        first, second, third = "ab" * 32, "01" * 32, "ef" * 32
+        seen: list[httpx.Request] = []
+        with LbbClient(
+            "http://h",
+            graph="docs",
+            transport=capturing_transport(
+                seen, [(200, REASONED), (200, REASONED), (200, REASONED)]
+            ),
+        ) as client:
+            # A bare SHA-256, the wire mapping and the model mix.
+            client.reason_activity(
+                "What is shown?",
+                SCHEMA,
+                effect_id=EFFECT,
+                images=[first, {"file_sha256": second}, ReasonImage(file_sha256=third)],
+            )
+            # An empty list is no field: an older server, which refuses
+            # `images`, still takes the call.
+            client.reason_activity("What is shown?", SCHEMA, images=[])
+            client.reason_activity("What is shown?", SCHEMA)
+        self.assertEqual(
+            json.loads(seen[0].content),
+            {
+                "prompt": "What is shown?",
+                "schema": SCHEMA,
+                "effect_id": EFFECT,
+                "images": [
+                    {"file_sha256": first},
+                    {"file_sha256": second},
+                    {"file_sha256": third},
+                ],
+            },
+        )
+        for request in seen[1:]:
+            self.assertEqual(
+                json.loads(request.content), {"prompt": "What is shown?", "schema": SCHEMA}
+            )
+
+    def test_the_refusals_of_images_raise_with_their_code(self) -> None:
+        seen: list[httpx.Request] = []
+        responses = [
+            refusal("model_no_image_input", 400),
+            refusal("file_not_found", 404),
+            refusal("image_unsupported", 400),
+            refusal("image_too_large", 400),
+        ]
+        with LbbClient(
+            "http://h", graph="docs", transport=capturing_transport(seen, responses)
+        ) as client:
+            codes = []
+            for _ in responses:
+                with self.assertRaises(LbbError) as raised:
+                    client.reason_activity("p", SCHEMA, images=["ab" * 32])
+                codes.append((raised.exception.status_code, raised.exception.code))
+        self.assertEqual(
+            codes,
+            [
+                (400, "model_no_image_input"),
+                (404, "file_not_found"),
+                (400, "image_unsupported"),
+                (400, "image_too_large"),
+            ],
+        )
+        # A refusal is final: one request each.
+        self.assertEqual(len(seen), 4)
+
     def test_reason_sends_the_model_a_call_names(self) -> None:
         seen: list[httpx.Request] = []
         with LbbClient(
             "http://h",
             graph="docs",
-            transport=capturing_transport(seen, [(200, REASONED)]),
+            transport=capturing_transport(seen, [(200, REASONED), (200, REASONED)]),
         ) as client:
             client.reason_activity("p", SCHEMA, model="claude-sonnet-5-5")
+            # The model and the images of one call go together: the model that
+            # runs the call is the one that has to take the images.
+            client.reason_activity(
+                "p", SCHEMA, model="claude-sonnet-5-5", images=["ab" * 32]
+            )
         self.assertEqual(
             json.loads(seen[0].content),
             {"prompt": "p", "schema": SCHEMA, "model": "claude-sonnet-5-5"},
+        )
+        self.assertEqual(
+            json.loads(seen[1].content),
+            {
+                "prompt": "p",
+                "schema": SCHEMA,
+                "model": "claude-sonnet-5-5",
+                "images": [{"file_sha256": "ab" * 32}],
+            },
         )
 
     def test_a_call_without_an_effect_id_sends_neither_effect_id_nor_label(
@@ -244,6 +326,19 @@ class AsyncWorkflowActivityTests(unittest.IsolatedAsyncioTestCase):
             {"prompt": "p", "schema": SCHEMA, "effect_id": EFFECT},
         )
         self.assertEqual(json.loads(seen[1].content)["label"], "triage")
+
+    async def test_async_reason_sends_images(self) -> None:
+        seen: list[httpx.Request] = []
+        async with AsyncLbbClient(
+            "http://h",
+            graph="docs",
+            transport=capturing_transport(seen, [(200, REASONED)]),
+        ) as client:
+            await client.reason_activity("p", SCHEMA, images=["cd" * 32])
+        self.assertEqual(
+            json.loads(seen[0].content),
+            {"prompt": "p", "schema": SCHEMA, "images": [{"file_sha256": "cd" * 32}]},
+        )
 
 
 if __name__ == "__main__":

@@ -7560,63 +7560,6 @@ class RdfSchemaTermCount(BaseModel):
     term: str
 
 
-class ReasonActivityRequest(BaseModel):
-    """
-    `POST /v1/workflows/activities/reason`: the reasoning model answers
-    `prompt` with JSON that follows `schema`.
-    """
-
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    attempt: Annotated[
-        int | None,
-        Field(
-            description="Which attempt of one reading this call is, 1 to 10: the retry of a\nworkflow that repairs a failed answer sends `2`; the first call\nsends nothing. The call log names it (`attempt`). It is a label only:\nno part of the effect's request hash, so a step sends the retry under\nanother `effect_id`. Added 2026-10-27; an older server refuses the\nfield, so send it only for a retry.",
-            ge=0,
-        ),
-    ] = None
-    effect_id: Annotated[
-        str | None,
-        Field(
-            description="The effect id of the workflow step that makes the call (`ctx.step`'s\n`effectId`): with one, the first answer is kept, and a repeat of the\nsame request returns it with `cached: true`. `[A-Za-z0-9_.:/-]`, 1 to\n200 characters."
-        ),
-    ] = None
-    label: Annotated[
-        str | None,
-        Field(description='A short name for the call log, at most 64 characters.'),
-    ] = None
-    max_tokens: Annotated[
-        int | None,
-        Field(description='Output tokens at most: 1 to 32,000, default 8,000.', ge=0),
-    ] = None
-    model: Annotated[
-        str | None,
-        Field(
-            description="The model of this call, in place of the one the model choices give its\nworkflow: the `model` id of one of the `extract` use's `options`\n(`GET /v1/models/choices?use=extract`), such as `claude-sonnet-5-5`.\nThe call runs it at the effort a choice without one takes. It is\nmetered, budgeted and logged as any other call, and its call log entry\nnames no `choice`. Part of the effect's request hash. `400\nmodel_choice_unsupported` for a model the use cannot run, `409\nmodel_choice_unavailable` when this server holds no key for its\nprovider or cannot price it. Added 2026-12-05; an older server refuses\nthe field."
-        ),
-    ] = None
-    prompt: Annotated[
-        str,
-        Field(
-            description='What to answer. Not empty; with `system`, at most 200,000 characters.'
-        ),
-    ]
-    schema_: Annotated[
-        dict[str, Any],
-        Field(
-            alias='schema',
-            description="The JSON Schema of the answer, a JSON object (at most 64 KiB). The\nserver sets `additionalProperties: false` on each object schema that\ndoes not set it, as the model's structured output needs.",
-        ),
-    ]
-    system: Annotated[
-        str | None,
-        Field(description='The system prompt: who the model is and how it answers.'),
-    ] = None
-    test: ActivityTest | None = None
-    workflow: ActivityWorkflow | None = None
-
-
 class ReasonActivityResponse(BaseModel):
     """
     The answer of a reason call.
@@ -7652,6 +7595,22 @@ class ReasonActivityResponse(BaseModel):
         Any,
         Field(
             description="The model's answer: JSON that follows the request's `schema`."
+        ),
+    ]
+
+
+class ReasonImage(BaseModel):
+    """
+    One image of a reason call: a file of the calling graph.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    file_sha256: Annotated[
+        str,
+        Field(
+            description='The SHA-256 of the file, 64 lowercase hexadecimal characters\n(`FileRecord.sha256`).'
         ),
     ]
 
@@ -18654,6 +18613,69 @@ class RdfSchemaSummaryResponse(BaseModel):
     statements: list[RdfSchemaStatement]
     truncated: bool
     type_counts: list[RdfSchemaTermCount]
+
+
+class ReasonActivityRequest(BaseModel):
+    """
+    `POST /v1/workflows/activities/reason`: the reasoning model answers
+    `prompt` with JSON that follows `schema`.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    attempt: Annotated[
+        int | None,
+        Field(
+            description="Which attempt of one reading this call is, 1 to 10: the retry of a\nworkflow that repairs a failed answer sends `2`; the first call\nsends nothing. The call log names it (`attempt`). It is a label only:\nno part of the effect's request hash, so a step sends the retry under\nanother `effect_id`. Added 2026-10-27; an older server refuses the\nfield, so send it only for a retry.",
+            ge=0,
+        ),
+    ] = None
+    effect_id: Annotated[
+        str | None,
+        Field(
+            description="The effect id of the workflow step that makes the call (`ctx.step`'s\n`effectId`): with one, the first answer is kept, and a repeat of the\nsame request returns it with `cached: true`. `[A-Za-z0-9_.:/-]`, 1 to\n200 characters."
+        ),
+    ] = None
+    images: Annotated[
+        list[ReasonImage] | None,
+        Field(
+            description="Images of the graph's files that the model sees with the prompt: 1 to\n20, each a file of the calling graph (`GET /v1/files`) of PNG, JPEG,\nWebP or GIF bytes, at most 5 MiB each and 24 MiB together. The model\ngets the images before the text, in this order. The model must take\nimages (`400 model_no_image_input`: the Claude models do); a file the\ngraph does not hold is `404 file_not_found`, a file of another kind or\nsize `400 image_unsupported` or `400 image_too_large`. The call is\npriced from the input tokens the provider reports, images included. The\ncall log names the files, never their bytes. Part of the effect's\nrequest hash. Added 2026-12-06; an older server refuses the field."
+        ),
+    ] = None
+    label: Annotated[
+        str | None,
+        Field(description='A short name for the call log, at most 64 characters.'),
+    ] = None
+    max_tokens: Annotated[
+        int | None,
+        Field(description='Output tokens at most: 1 to 32,000, default 8,000.', ge=0),
+    ] = None
+    model: Annotated[
+        str | None,
+        Field(
+            description="The model of this call, in place of the one the model choices give its\nworkflow: the `model` id of one of the `extract` use's `options`\n(`GET /v1/models/choices?use=extract`), such as `claude-sonnet-5-5`.\nThe call runs it at the effort a choice without one takes. It is\nmetered, budgeted and logged as any other call, and its call log entry\nnames no `choice`. Part of the effect's request hash. `400\nmodel_choice_unsupported` for a model the use cannot run, `409\nmodel_choice_unavailable` when this server holds no key for its\nprovider or cannot price it. Added 2026-12-05; an older server refuses\nthe field."
+        ),
+    ] = None
+    prompt: Annotated[
+        str,
+        Field(
+            description='What to answer. Not empty; with `system`, at most 200,000 characters.'
+        ),
+    ]
+    schema_: Annotated[
+        dict[str, Any],
+        Field(
+            alias='schema',
+            description="The JSON Schema of the answer, a JSON object (at most 64 KiB). The\nserver sets `additionalProperties: false` on each object schema that\ndoes not set it, as the model's structured output needs.",
+        ),
+    ]
+    system: Annotated[
+        str | None,
+        Field(description='The system prompt: who the model is and how it answers.'),
+    ] = None
+    test: ActivityTest | None = None
+    workflow: ActivityWorkflow | None = None
 
 
 class RecordCommitReceipt(BaseModel):

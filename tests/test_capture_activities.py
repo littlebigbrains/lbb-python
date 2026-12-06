@@ -217,6 +217,21 @@ def test_a_captures_reason_and_decide_calls_name_the_test() -> None:
     ]
 
 
+def test_a_capture_passes_the_images_of_a_reason_call_on() -> None:
+    async def body(client: AsyncLbbClient) -> None:
+        capture = capture_activities(lbb_activities(client), workflow="photos")
+        await capture.activities.reason(
+            "What is shown?", {"type": "object"}, images=["cd" * 32, {"file_sha256": "01" * 32}]
+        )
+        await capture.activities.reason("What is shown?", {"type": "object"}, images=[])
+
+    seen = run([(200, {"value": {}, **USAGE}), (200, {"value": {}, **USAGE})], body)
+    first, second = (sent(request) for request in seen)
+    assert first["images"] == [{"file_sha256": "cd" * 32}, {"file_sha256": "01" * 32}]
+    assert first["test"] == {"workflow": "photos"}
+    assert "images" not in second
+
+
 def test_a_reason_call_sends_its_model_only_when_it_names_one() -> None:
     async def body(client: AsyncLbbClient) -> None:
         activities = lbb_activities(client)
