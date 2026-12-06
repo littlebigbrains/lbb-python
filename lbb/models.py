@@ -524,11 +524,9 @@ class AskTypedFilterV2(BaseModel):
 
 class CalibrationServingDefaults(BaseModel):
     """
-    Calibration serving default derived from a promoted `calibration` run:
-    the Platt scaler the retrieval-premise producer applies when a request
-    supplies no inline `calibration`. The scaler is fit on the BM25 entity
-    channel (the same channel query-driven premise requests use) from
-    execution-verified outcomes.
+    Calibration serving default derived from a promoted `calibration` run: a
+    Platt scaler fitted on retired BM25 entity scores. The trainer is retired;
+    the projection of a recorded run stays readable.
     """
 
     a: Annotated[
@@ -3516,34 +3514,6 @@ class FitTextSpend(BaseModel):
     ]
 
 
-class FullTextIndexInspectRequest(BaseModel):
-    include_terms: bool
-    targets: list[AnnTargetKind]
-
-
-class FullTextSearchResult(BaseModel):
-    label: str
-    matched_terms: list[str]
-    metadata: dict[str, str]
-    score: float
-    target: str
-    target_kind: AnnTargetKind
-    text: str
-
-
-class FullTextTermView(BaseModel):
-    document_frequency: Annotated[int, Field(ge=0)]
-    term: str
-
-
-class FullTextTokenizerConfig(BaseModel):
-    ascii_folding: bool | None = None
-    case_sensitive: bool | None = None
-    min_token_len: Annotated[int | None, Field(ge=0)] = None
-    stemming: bool | None = None
-    stopwords: list[str] | None = None
-
-
 class GoldenDeleteResponse(BaseModel):
     deleted: bool
     suite_version: Annotated[int, Field(ge=0)]
@@ -3587,9 +3557,9 @@ class GraphCard(BaseModel):
     WS3 — a per-graph, per-snapshot self-description an agent can inject as prompt
     context: the types, relations, properties, and top attribute values that
     actually exist, with counts and a freshness watermark. The database writes
-    its own guaranteed-true few-shot examples. Computed from the ontology,
-    resident overlay, and BM25 meta — no doc/postings reads — and bounded by
-    `limits` so it stays small enough to prompt with.
+    its own guaranteed-true few-shot examples. Computed from the ontology and the
+    resident overlay, and bounded by `limits` so it stays small enough to prompt
+    with.
     """
 
     attribute_fields: list[CardAttributeField]
@@ -4282,21 +4252,14 @@ class IndexLineage(BaseModel):
     ann_empty: Annotated[
         bool | None,
         Field(
-            description='True when the published ANN family is an empty root. Same meaning as\n`bm25_empty`.'
+            description='True when the published ANN family is an empty root — the deployment\nruns without the search stack\n(`LBB_PUBLISH_EMPTY_INDEX_FAMILIES`), or the corpus genuinely has no\nvectors at this watermark. Either way the family is current *and*\ncontains nothing, so a health check must not read `caught_up` alone as\n"search is serving results".'
         ),
     ] = None
     ann_indexed_commit_seq: CommitSeq | None = None
-    bm25_empty: Annotated[
-        bool | None,
-        Field(
-            description='True when the published BM25 family is an empty root — the deployment\nruns without the search stack\n(`LBB_PUBLISH_EMPTY_INDEX_FAMILIES`), or the corpus genuinely has no\nindexable documents at this watermark. Either way the family is current\n*and* contains nothing, so a health check must not read `caught_up`\nalone as "search is serving results".'
-        ),
-    ] = None
-    bm25_indexed_commit_seq: CommitSeq | None = None
     caught_up: Annotated[
         bool,
         Field(
-            description='Both families are published at the head commit. This is a *publication\nlag* signal — it says the derived families have caught up with graph\ntruth, not that they hold data. An empty family is caught up.'
+            description='The ANN family is published at the head commit. This is a *publication\nlag* signal — it says the derived family has caught up with graph\ntruth, not that it holds data. An empty family is caught up.'
         ),
     ]
     head_commit_seq: Annotated[int, Field(ge=0)]
@@ -4344,7 +4307,6 @@ class IndexVisibilityFamily(Enum):
 
     base = 'base'
     rdf = 'rdf'
-    bm25 = 'bm25'
     ann = 'ann'
 
 
@@ -7497,14 +7459,14 @@ class RangedReadStats(BaseModel):
     blocks_fetched: Annotated[
         int,
         Field(
-            description='Data blocks fetched with range reads (ANN cluster blocks; BM25\npostings plus doc blocks).',
+            description='Data blocks fetched with range reads (ANN cluster blocks).',
             ge=0,
         ),
     ]
     blocks_skipped_by_attributes: Annotated[
         int,
         Field(
-            description='Blocks skipped thanks to attribute pruning (ANN clusters dropped from\nthe probe set; BM25 doc blocks never fetched).',
+            description='Blocks skipped thanks to attribute pruning (ANN clusters dropped from\nthe probe set).',
             ge=0,
         ),
     ]
@@ -8234,8 +8196,8 @@ class RetractEdgeInput(BaseModel):
 
 class RetrievalProfileId(Enum):
     """
-    Named retrieval profile selecting the fusion knobs (BM25 normalization,
-    channel weights, score floor, degree-boost mode, ontology class-intent +
+    Named retrieval profile selecting the fusion knobs (channel weights, score
+    floor, degree-boost mode, ontology class-intent +
     expansion de-noise). A closed enum — the only profile identifier that may
     reach a metric label — so the cardinality stays bounded.
 
@@ -8249,9 +8211,8 @@ class RetrievalProfileId(Enum):
       (retrieval-quality-ledger R21/R23).
     - `baseline` is the historical hardcoded blend — kept selectable as the
       comparison anchor and the instant rollback path.
-    - `scored_atom_v1` flips BM25 to the candidate-set-independent theoretical-max
-      normalizer (`S_max`): quality-neutral on a single lexical channel, better
-      cross-channel fusion calibration (retrieval-quality-ledger R15/R16).
+    - `scored_atom_v1` differed from `baseline` only in the retired BM25
+      normalizer. Stored settings still name it; it now ranks like `baseline`.
     """
 
     baseline = 'baseline'
@@ -9548,9 +9509,6 @@ class SearchHit(BaseModel):
 
 
 class SearchHitContributions(BaseModel):
-    bm25: SearchChannelContribution
-    bm25_indexed_commit_seq: CommitSeq | None = None
-    bm25_manifest_key: str | None = None
     filter_pruned: bool
     final_score: float
     graph: SearchChannelContribution
@@ -9567,44 +9525,6 @@ class SearchHitContributions(BaseModel):
     vector: SearchChannelContribution
     vector_indexed_commit_seq: CommitSeq | None = None
     vector_manifest_key: str | None = None
-
-
-class SearchOrder(Enum):
-    """
-    Sort direction for a query's `order_by` key. `Desc` is the default for the
-    implicit relevance ordering (highest score first); `Asc` is most useful when
-    ordering by a metadata field.
-    """
-
-    asc = 'asc'
-    desc = 'desc'
-
-
-class By(Enum):
-    score = 'score'
-
-
-class SearchOrderBy1(BaseModel):
-    """
-    Order by relevance score (the default ranking).
-    """
-
-    by: By
-
-
-class By1(Enum):
-    metadata = 'metadata'
-
-
-class SearchOrderBy2(BaseModel):
-    """
-    Order by a string-valued metadata field. Results missing the field sort
-    last regardless of direction, then fall back to the document-id
-    tiebreaker, so the page boundary stays deterministic.
-    """
-
-    by: By1
-    field: str
 
 
 class SearchRerankModel(BaseModel):
@@ -9738,7 +9658,6 @@ class SearchShown(BaseModel):
 
 
 class SearchSignalWeights(BaseModel):
-    bm25: float | None = None
     graph: float | None = None
     lexical: float | None = None
     ontology: float | None = None
@@ -9781,8 +9700,6 @@ class SearchTemporalCoverage(BaseModel):
     disabled.
     """
 
-    bm25_covered_through: CommitSeq | None = None
-    bm25_run_snapshot_commit_seq: CommitSeq | None = None
     ceiling_commit_seq: Annotated[
         int,
         Field(
@@ -9957,12 +9874,6 @@ class SemanticPathResult(BaseModel):
 
 
 class SemanticSearchExplain(BaseModel):
-    bm25_candidates: Annotated[int, Field(ge=0)]
-    bm25_documents: Annotated[int, Field(ge=0)]
-    bm25_indexed_commit_seq: CommitSeq | None = None
-    bm25_manifest_key: str | None = None
-    bm25_ms: Annotated[int | None, Field(ge=0)] = None
-    bm25_ranged: RangedReadStats | None = None
     engine_remainder_ms: Annotated[
         int | None,
         Field(
@@ -9997,7 +9908,7 @@ class SemanticSearchExplain(BaseModel):
     target_prep_ms: Annotated[
         int | None,
         Field(
-            description='Time spent preparing the concrete search target set, optional filtered\ntarget allow-list, and snapshot-visible target join set before BM25/vector\ncandidate generation.',
+            description='Time spent preparing the concrete search target set, optional filtered\ntarget allow-list, and snapshot-visible target join set before vector\ncandidate generation.',
             ge=0,
         ),
     ] = None
@@ -10982,44 +10893,6 @@ class SubjectPropertiesInput(BaseModel):
     ]
 
 
-class SuggestContext(BaseModel):
-    """
-    Endpoint types for [`SearchSuggestRequest::context`]. Both optional; supplying
-    only one narrows on that side alone (a known source type, unknown target).
-    """
-
-    dst_type: str | None = None
-    src_type: str | None = None
-
-
-class SuggestDatasetResponse(BaseModel):
-    """
-    `GET /v1/models/suggest-dataset` — the suggest-ranker trainer's probe
-    feed: `suggestion_adopted` signals (each carries the typed prefix and the
-    adopted suggestion text) at or below the split pin, topped up with
-    execution-verified synthetic pairs from the graph's own vocabulary so a
-    cold graph can still train.
-    """
-
-    adopted_count: Annotated[int, Field(ge=0)]
-    probes: Annotated[
-        list[ShadowQuery],
-        Field(
-            description='`query` = the typed prefix, `expected` = the adopted (or synthetic\ngold) suggestion text.'
-        ),
-    ]
-    snapshot: SnapshotView
-    split_seq: Annotated[
-        int,
-        Field(
-            description="Signals with flush seq ≤ this were consumed (record it as the run's\n`trained_at_commit_seq` so the split audit can verify).",
-            ge=0,
-        ),
-    ]
-    synthetic_count: Annotated[int, Field(ge=0)]
-    truncated: bool
-
-
 class SuggestKind(Enum):
     term = 'term'
     attribute_value = 'attribute_value'
@@ -11031,10 +10904,9 @@ class SuggestKind(Enum):
 
 class SuggestRankerWeights(BaseModel):
     """
-    Per-kind multipliers for the suggest ranking (`score = kind_weight ×
-    df_factor`): the trainable artifact of the `suggest_ranker` model kind.
-    `None` leaves that kind on the shipped default weight, so a trained vector
-    only moves the kinds it learned about.
+    Per-kind multipliers that a recorded `suggest_ranker` model run holds. The
+    suggest surface and its trainer are retired; the weights stay readable for
+    run history and serving defaults.
     """
 
     attribute_field: float | None = None
@@ -11045,17 +10917,10 @@ class SuggestRankerWeights(BaseModel):
     term: float | None = None
 
 
-class SuggestReason(Enum):
-    term = 'term'
-    schema = 'schema'
-    fuzzy = 'fuzzy'
-
-
 class SuggestServingDefaults(BaseModel):
     """
     Suggest-ranker serving default derived from a promoted `suggest_ranker`
-    run: the per-kind weights the suggest path applies when a request does not
-    override `ranker`.
+    run. The suggest path is retired; the projection stays readable.
     """
 
     run: Annotated[
@@ -11086,16 +10951,6 @@ class SuggestedIdentity(BaseModel):
             description='Why they match, for example `email ada@acme.test`. At most 200\ncharacters.'
         ),
     ]
-
-
-class SuggestedQuery(BaseModel):
-    """
-    One zero-result-rescue alternative: a query the caller might have meant,
-    with the source that produced it.
-    """
-
-    query: str
-    reason: SuggestReason
 
 
 class SuggestionAdoptedV1(BaseModel):
@@ -11631,7 +11486,10 @@ class TrainModelResponse(BaseModel):
     gate: TrainGateReport | None = None
     kind: str
     outcome: Annotated[
-        str, Field(description='`promoted` | `held` | `not_due` | `insufficient_data`.')
+        str,
+        Field(
+            description='`promoted` | `held` | `not_due` | `insufficient_data`; a queued job of\na retired kind completes with `retired`.'
+        ),
     ]
     run: Annotated[
         int | None,
@@ -11848,46 +11706,6 @@ class VersionResponse(BaseModel):
     ]
     version: Annotated[
         str, Field(description='Backward-compatibility date sent in `Lbb-Version`.')
-    ]
-
-
-class VocabExportResponse(BaseModel):
-    """
-    `GET /v1/search/vocab` — the graph's grounding vocabulary as sorted,
-    deduped string sections: the canonical input for a decoder-side automaton
-    (an FST/trie builder consumes byte-sorted streams directly), and the
-    vocabulary half of an "intelligence to go" export bundle. Derived per
-    snapshot from the same sources the suggest surface reads — no doc/postings
-    block reads.
-    """
-
-    attribute_values: Annotated[
-        list[str] | None,
-        Field(
-            description='Attribute directory entries as `field=value`, byte-sorted. Present only\nwhen a persisted index run carries the attribute directory.'
-        ),
-    ] = None
-    entities: Annotated[
-        list[str] | None,
-        Field(description='Live entity display names, byte-sorted and deduped.'),
-    ] = None
-    schema_: Annotated[
-        list[str] | None,
-        Field(
-            alias='schema',
-            description='Ontology schema names (entity types, relations, property fields),\nbyte-sorted and deduped.',
-        ),
-    ] = None
-    snapshot: SnapshotView
-    terms: Annotated[
-        list[str] | None,
-        Field(description='BM25 dictionary terms (tokenizer-normalized), byte-sorted.'),
-    ] = None
-    truncated: Annotated[
-        bool,
-        Field(
-            description='True when any section hit its cap (silent truncation is never OK).'
-        ),
     ]
 
 
@@ -14731,7 +14549,6 @@ class EntityFilterResponse(BaseModel):
 
 class EntityMetadataResponse(BaseModel):
     ann_indexed_commit_seq: CommitSeq | None = None
-    bm25_indexed_commit_seq: CommitSeq | None = None
     entity: EntityView
     index_lineage: IndexLineage | None = None
     last_commit: CommitSeq | None = None
@@ -15791,43 +15608,6 @@ class FitSourceStep(BaseModel):
     weak_support: Annotated[int, Field(ge=0)]
 
 
-class FullTextIndexInspectResponse(BaseModel):
-    average_document_len: float
-    document_count: Annotated[int, Field(ge=0)]
-    manifest_key: str | None = None
-    snapshot: SnapshotView
-    term_count: Annotated[int, Field(ge=0)]
-    terms: list[FullTextTermView]
-    tokenizer: FullTextTokenizerConfig
-
-
-class FullTextSearchExplain(BaseModel):
-    candidates: Annotated[int, Field(ge=0)]
-    document_count: Annotated[int, Field(ge=0)]
-    filter_prefiltered_candidates: Annotated[int, Field(ge=0)]
-    filter_skipped_candidates: Annotated[int, Field(ge=0)]
-    filtered_candidates: Annotated[int, Field(ge=0)]
-    indexed_commit_seq: CommitSeq | None = None
-    manifest_key: str | None = None
-    published_lag_commits: Annotated[
-        int,
-        Field(
-            description='Commit distance from the graph head to the pinned published generation.',
-            ge=0,
-        ),
-    ]
-    ranged: RangedReadStats | None = None
-    temporal_coverage: SearchTemporalCoverage | None = None
-    term_count: Annotated[int, Field(ge=0)]
-
-
-class FullTextSearchResponse(BaseModel):
-    explain: FullTextSearchExplain | None = None
-    facets: list[FacetResult]
-    results: list[FullTextSearchResult]
-    snapshot: SnapshotView
-
-
 class FusionServingDefaults(BaseModel):
     """
     Fusion serving default derived from a promoted `fusion` run: the weights
@@ -16271,7 +16051,7 @@ class GraphMetadataRequest(BaseModel):
     include_indexes: Annotated[
         bool | None,
         Field(
-            description='Opt in to deprecated BM25/ANN family lineage inspection. RDF publication\nstatus is always reported independently; this does not inspect current\nclass-declared embeddings. HTTP and CLI defaults are false.'
+            description='Opt in to deprecated ANN family lineage inspection. RDF publication\nstatus is always reported independently; this does not inspect current\nclass-declared embeddings. HTTP and CLI defaults are false.'
         ),
     ] = None
     max_clusters: Annotated[int | None, Field(ge=0)] = None
@@ -16286,12 +16066,11 @@ class GraphMetadataRequest(BaseModel):
 
 class GraphMetadataResponse(BaseModel):
     ann_indexed_commit_seq: CommitSeq | None = None
-    bm25_indexed_commit_seq: CommitSeq | None = None
     graph: GraphKey
     index_caught_up: Annotated[
         bool | None,
         Field(
-            description='One-shot "has the published RDF base caught up to head?" signal, so a\nbulk-import caller does not hand-assemble the predicate.\n`Some(true)` iff the validated RDF generation is served at the head commit;\n`Some(false)` when publication is still pending or absent. This is\nreported even when legacy index inspection is disabled. The optional\nrepresentation remains for wire compatibility with earlier servers.\n\nThis is a **publication lag** signal, not a statement about index\ncontent, class embedding readiness, or model/configuration coverage.\n`include_indexes=true` separately reports legacy BM25/ANN lineage when\npresent; its watermarks never determine this RDF signal.'
+            description='One-shot "has the published RDF base caught up to head?" signal, so a\nbulk-import caller does not hand-assemble the predicate.\n`Some(true)` iff the validated RDF generation is served at the head commit;\n`Some(false)` when publication is still pending or absent. This is\nreported even when legacy index inspection is disabled. The optional\nrepresentation remains for wire compatibility with earlier servers.\n\nThis is a **publication lag** signal, not a statement about index\ncontent, class embedding readiness, or model/configuration coverage.\n`include_indexes=true` separately reports legacy ANN lineage when\npresent; its watermark never determines this RDF signal.'
         ),
     ] = None
     index_lineage: IndexLineage | None = None
@@ -16394,7 +16173,6 @@ class GraphSummaryResponse(BaseModel):
 class GraphWarmCacheRequest(BaseModel):
     dim: Annotated[int | None, Field(ge=0)] = None
     embeddings: bool | None = None
-    full_text: bool | None = None
     max_clusters: Annotated[int | None, Field(ge=0)] = None
     provider: (
         EmbeddingProviderConfig1
@@ -16407,7 +16185,6 @@ class GraphWarmCacheRequest(BaseModel):
 
 class GraphWarmCacheResponse(BaseModel):
     embedding_spaces_loaded: Annotated[int, Field(ge=0)]
-    full_text_loaded: bool
     object_gets: Annotated[int, Field(ge=0)]
     snapshot: SnapshotView
 
@@ -20641,29 +20418,6 @@ class SearchResponse(BaseModel):
     usage: EmbeddingUsage
 
 
-class SearchSuggestion(BaseModel):
-    document_frequency: Annotated[
-        int | None,
-        Field(
-            description='Document frequency, when the source carries it (`term`).', ge=0
-        ),
-    ] = None
-    field: Annotated[
-        str | None,
-        Field(description='The attribute field, for `attribute_value` suggestions.'),
-    ] = None
-    kind: SuggestKind
-    provenance: VocabularyProvenance | None = None
-    score: float
-    signature_forced: Annotated[
-        bool | None,
-        Field(
-            description="True when this is a `relation` suggestion and the request's type-signature\ncontext (`src_type`/`dst_type`) admits exactly one relation — i.e. the type\npair *forces* this predicate. Only ever set under\n[`SearchSuggestRequest::context`]; absent (via `skip_serializing_if`)\notherwise, so context-free responses are byte-identical to before WS10."
-        ),
-    ] = None
-    text: str
-
-
 class SearchTuningProposal(BaseModel):
     """
     The settings a session proposes.
@@ -20717,12 +20471,6 @@ class SemanticGraphSearchResponse(BaseModel):
     resolved_query: ResolvedQuery
     search_id: str | None = None
     snapshot: SnapshotView
-    suggested_queries: Annotated[
-        list[SuggestedQuery] | None,
-        Field(
-            description='Populated only when the result set is empty: index-grounded\nalternatives (vocabulary terms, schema labels) the caller might have\nmeant. Absent (not `[]`) when there are results or rescue is disabled.'
-        ),
-    ] = None
 
 
 class ShadowEvalResponse(BaseModel):
@@ -24544,61 +24292,6 @@ class SearchFeedbackExportResponse(BaseModel):
     rows: list[SearchFeedbackExportRow]
 
 
-class SearchSuggestRequest(BaseModel):
-    """
-    Turn-level grounding: complete a prefix from the index's own vocabulary
-    (BM25 term dictionary, attribute directory) and the graph ontology
-    (classes, relations, properties). Never reads doc/postings blocks; the
-    completions are strings that provably exist in the graph at this snapshot.
-    """
-
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    context: SuggestContext | None = None
-    field: Annotated[
-        str | None,
-        Field(
-            description='Restrict `attribute_value` suggestions to one attribute field.'
-        ),
-    ] = None
-    kinds: Annotated[
-        list[SuggestKind] | None,
-        Field(description='Which suggestion sources to draw from; empty means all.'),
-    ] = None
-    limit: Annotated[
-        int | None,
-        Field(
-            description='Max suggestions to return (default 8, clamped to 50).', ge=0
-        ),
-    ] = None
-    prefix: str
-    ranker: SuggestRankerWeights | None = None
-    vocabulary_filter: VocabularyFilter | None = None
-
-
-class SearchSuggestResponse(BaseModel):
-    snapshot: SnapshotView
-    snapshot_token: Annotated[
-        str,
-        Field(
-            description='Opaque vocabulary token binding graph epoch, commit, and ontology\nversion. Feed it to a subsequent suggest/resolve request to fail closed\non vocabulary drift.'
-        ),
-    ]
-    suggestions: list[SearchSuggestion]
-    trained_ranker_run: Annotated[
-        int | None,
-        Field(
-            description='The promoted `suggest_ranker` run whose trained weights ranked this\nresponse; absent when the shipped defaults (or a request override)\napplied.',
-            ge=0,
-        ),
-    ] = None
-    truncated: Annotated[
-        bool,
-        Field(description='True when more candidates matched than `limit` returned.'),
-    ]
-
-
 class SearchTuningListResponse(BaseModel):
     """
     `GET /v1/search/tuning?graph`: the sessions, newest first.
@@ -27475,64 +27168,6 @@ class EntityFilterRequest(BaseModel):
     ] = None
 
 
-class FullTextSearchRequest(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    consistency: SearchConsistency | None = None
-    explain: bool
-    facets: list[FacetRequest] | None = None
-    filters: (
-        SearchFilterExpr1
-        | SearchFilterExpr2
-        | SearchFilterExpr3
-        | SearchFilterExpr4
-        | SearchFilterExpr5
-        | SearchFilterExpr6
-        | SearchFilterExpr7
-        | SearchFilterExpr8
-        | SearchFilterExpr9
-        | SearchFilterExpr10
-        | SearchFilterExpr11
-        | SearchFilterExpr12
-        | SearchFilterExpr13
-        | SearchFilterExpr14
-        | SearchFilterExpr15
-        | SearchFilterExpr16
-        | SearchFilterExpr17
-        | SearchFilterExpr18
-        | SearchFilterExpr19
-        | SearchFilterExpr20
-        | SearchFilterExpr21
-        | SearchFilterExpr22
-        | None
-    ) = None
-    min_indexed_seq: CommitSeq | None = None
-    offset: Annotated[
-        int | None,
-        Field(
-            description='Number of leading results to skip after ordering, for stateless paging:\n`offset = page * top_k` walks pages deterministically. Defaults to 0.\nPaging operates over a bounded candidate pool (~16 × `top_k`), not the\nfull match set, so paging is lossy past that pool: an `offset` beyond the\npool returns an empty page and documents outside the pool are omitted.\nKeep `top_k` large enough that the pages you need fall inside the pool.',
-            ge=0,
-        ),
-    ] = None
-    order: Annotated[
-        SearchOrder | None,
-        Field(
-            description='Sort direction for `order_by`. Defaults to descending (highest score /\nmetadata value first).'
-        ),
-    ] = None
-    order_by: Annotated[
-        SearchOrderBy1 | SearchOrderBy2 | None,
-        Field(
-            description='Ordering key for the result page. Defaults to relevance score. Ties\nalways break on the stable document id so paging is deterministic.\nOrdering is applied over the bounded candidate pool (~16 × `top_k`), so\n`order_by: metadata` reorders the top-scoring slice rather than the full\nmatch set — matches outside the pool are not considered.'
-        ),
-    ] = None
-    query: str
-    targets: list[AnnTargetKind]
-    tokenizer: FullTextTokenizerConfig | None = None
-    top_k: Annotated[int, Field(ge=0)]
-
-
 class GraphRecallRequest(BaseModel):
     dim: Annotated[int | None, Field(ge=0)] = None
     filters: (
@@ -27850,7 +27485,6 @@ class RecordTriple(BaseModel):
 
 
 class SearchEngineOptions(BaseModel):
-    bm25: bool | None = None
     consistency: SearchConsistency | None = None
     dim: Annotated[int | None, Field(ge=0)] = None
     facets: list[FacetRequest] | None = None
@@ -27910,7 +27544,6 @@ class SearchEngineOptions(BaseModel):
             ge=0,
         ),
     ] = None
-    tokenizer: FullTextTokenizerConfig | None = None
     vector: bool | None = None
     weights: SearchSignalWeights | None = None
 
@@ -28227,7 +27860,6 @@ class EntityReadResponse(RootModel[EntityDetailResponse | RecordReadResponse]):
 SchemaAuditResult.model_rebuild()
 EmbeddingSearchRequest.model_rebuild()
 EntityFilterRequest.model_rebuild()
-FullTextSearchRequest.model_rebuild()
 GraphRecallRequest.model_rebuild()
 HybridMultiSearchRequest.model_rebuild()
 HybridSubquery.model_rebuild()

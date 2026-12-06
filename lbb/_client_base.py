@@ -2783,15 +2783,6 @@ class _BaseLbbClient(_StarterWorkflowMethods):
             idempotency_key=idempotency_key,
         )
 
-    def suggest_dataset(
-        self, *, limit: int | None = None, split_seq: int | None = None
-    ) -> Any:
-        return self._request(
-            "GET",
-            "/v1/models/suggest-dataset",
-            params={"limit": limit, "split_seq": split_seq},
-        )
-
     def extractor_dataset(
         self, *, limit: int | None = None, split_seq: int | None = None
     ) -> Any:

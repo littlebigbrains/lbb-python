@@ -859,18 +859,16 @@ class SyncClientTests(unittest.TestCase):
             graph="g",
             transport=capturing_transport(
                 seen,
-                [{"json": {}} for _ in range(3)],
+                [{"json": {}} for _ in range(2)],
             ),
         ) as client:
             client.shadow_eval({"queries": [], "challenger": {}})
-            client.suggest_dataset(limit=12, split_seq=9)
             client.extractor_dataset(limit=13, split_seq=10)
 
         self.assertEqual(
             [str(request.url).split("?")[0] for request in seen],
             [
                 "http://h/v1/models/shadow-eval",
-                "http://h/v1/models/suggest-dataset",
                 "http://h/v1/models/extractor-dataset",
             ],
         )

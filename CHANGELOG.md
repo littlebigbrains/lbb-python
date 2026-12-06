@@ -4,6 +4,17 @@ All notable changes to the `littlebigbrain` Python SDK are documented here.
 
 ## Unreleased
 
+- The legacy BM25 engine is removed. `suggest_dataset` and its route
+  `GET /v1/models/suggest-dataset` are gone. The models `FullText*`,
+  `SearchSuggest*`, `SearchSuggestion`, `SuggestContext`, `SuggestedQuery`,
+  `SuggestReason`, `SuggestDatasetResponse`, `VocabExportResponse`, `SearchOrder`
+  and `SearchOrderBy` are removed, with the `bm25` fields of legacy search
+  options, weights, explain, coverage and index lineage, `tokenizer`,
+  `suggested_queries`, `GraphWarmCache*.full_text*` and the `bm25` read family.
+  The trainer kinds `suggest_ranker` and `calibration` are retired: a new tick,
+  job or configuration that names them answers 400. Recorded runs and serving
+  defaults stay readable.
+
 - `lbb_activities(client).reason` and `reason_activity` (sync and async) take `model=`:
   that one call runs the model in place of the model choice of its workflow. It is a model
   id of the `extract` use's options (`GET /v1/models/choices?use=extract`). The call is
