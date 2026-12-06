@@ -71,6 +71,13 @@ DEFAULT_MAX_RETRIES = 6
 # actually honored rather than truncated by the count cap. 60s matches the
 # `Retry-After` safety cap.
 DEFAULT_RETRY_BUDGET_MS = 60_000.0
+# How long (ms) a request waits for a commit that the server answered with
+# `429 commit_in_progress`. That answer means the commit runs on; the same
+# request with the same `Idempotency-Key` finds it. These waits count against
+# neither `max_retries` nor `retry_budget_ms`. 10 minutes.
+DEFAULT_COMMIT_WAIT_MS = 600_000.0
+# The wait before the same commit goes again when the answer names none.
+_COMMIT_IN_PROGRESS_DEFAULT_SECONDS = 2.0
 # Upper bound on any single computed backoff, matching the server's Retry-After cap.
 _RETRY_DELAY_CAP_SECONDS = 60.0
 
@@ -106,6 +113,7 @@ class RequestOptions(TypedDict, total=False):
     max_retries: int
     retry: bool | Literal["rate_limited"]
     retry_budget_ms: float
+    commit_wait_ms: float
     timeout: float
     headers: Mapping[str, str]
 
@@ -1108,6 +1116,37 @@ def _retry_delay_seconds(
     return _jittered_backoff(base_delay, attempt)
 
 
+def _is_commit_in_progress(response: httpx.Response) -> bool:
+    """``429 commit_in_progress``: the commit runs on, and the same request with
+    the same ``Idempotency-Key`` finds it."""
+    return (
+        response.status_code == 429
+        and _error_body_field(response, "code") == "commit_in_progress"
+    )
+
+
+def _commit_in_progress_delay_seconds(
+    response: httpx.Response, *, now: datetime | None = None
+) -> float:
+    """The wait before the same commit goes again, in seconds: the ``Retry-After``
+    header, else the body's ``retry_after_seconds``, else 2 s, plus up to a
+    quarter of it as jitter. The server's hint is the floor: the commit runs on,
+    and a shorter wait only asks again before it can have ended."""
+    floor = _COMMIT_IN_PROGRESS_DEFAULT_SECONDS
+    value = response.headers.get("retry-after")
+    seconds = _parse_retry_after_header(value, now) if value else None
+    body_hint = _error_body_field(response, "retry_after_seconds")
+    if seconds is not None and seconds >= 0:
+        floor = min(seconds, _RETRY_DELAY_CAP_SECONDS)
+    elif (
+        isinstance(body_hint, (int, float))
+        and not isinstance(body_hint, bool)
+        and body_hint >= 0
+    ):
+        floor = min(float(body_hint), _RETRY_DELAY_CAP_SECONDS)
+    return floor + random.uniform(0.0, floor * 0.25)
+
+
 def _raw_response(
     response: httpx.Response,
     *,
@@ -1879,6 +1918,7 @@ class _BaseLbbClient(_StarterWorkflowMethods):
         max_retries: int = DEFAULT_MAX_RETRIES,
         retry_delay: float = 0.1,
         retry_budget_ms: float = DEFAULT_RETRY_BUDGET_MS,
+        commit_wait_ms: float = DEFAULT_COMMIT_WAIT_MS,
         on_retry: Callable[[RetryEvent], None] | None = None,
         default_consistency: str | None = None,
         integrations_url: str = DEFAULT_INTEGRATIONS_URL,
@@ -1894,6 +1934,9 @@ class _BaseLbbClient(_StarterWorkflowMethods):
         self._max_retries = max_retries
         self._retry_delay = retry_delay
         self._retry_budget_ms = retry_budget_ms
+        if commit_wait_ms < 0:
+            raise ValueError("commit_wait_ms must be non-negative")
+        self._commit_wait_ms = commit_wait_ms
         self._on_retry = on_retry
         # A5: read consistency applied when a read omits its own value. Since A5
         # the server default is ``eventual``; set ``"strong"`` to keep reads

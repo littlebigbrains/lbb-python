@@ -4,6 +4,16 @@ All notable changes to the `littlebigbrain` Python SDK are documented here.
 
 ## Unreleased
 
+- A commit that the server still runs after about 25 seconds answers `429
+  commit_in_progress`, and the client waits for it. It sends the same request with the
+  same `Idempotency-Key` after `Retry-After` plus a little jitter, until the commit
+  answers (a replay, with `replayed: true`). These waits spend neither `max_retries`
+  nor `retry_budget_ms`. The new option `commit_wait_ms` (client argument and
+  `options=` of one call, default 600000) bounds them: at the bound the call raises the
+  `LbbError` with `code` `commit_in_progress` and `retryable` true. `on_retry` reports
+  each wait with `error_code="commit_in_progress"`. `RawLbbResponse.attempts` now
+  counts every request the client sent. No code needs a change.
+
 - **Removed: PostgreSQL CDC** (breaking). Little Big Brain no longer offers change data
   capture. Gone are the `cdc_*` methods of `client.integrations` (`cdc_overview`,
   `cdc_discovery`, `cdc_discover`, `cdc_review_discovery`, `cdc_approve_discovery`,

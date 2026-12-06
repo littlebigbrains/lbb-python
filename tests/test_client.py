@@ -53,6 +53,21 @@ GRAPH = {"tenant_id": "tenant", "graph_id": "main", "branch_id": "main"}
 
 ResponseSpec = dict[str, Any]
 
+# `429 commit_in_progress`: the commit runs on; the same request finds it.
+COMMIT_IN_PROGRESS: ResponseSpec = {
+    "status": 429,
+    "headers": {"retry-after": "0"},
+    "json": {
+        "error": {
+            "type": "api_error",
+            "code": "commit_in_progress",
+            "message": "Your commit is still running. Send the same request with the same Idempotency-Key.",
+            "retryable": True,
+            "retry_after_seconds": 2,
+        }
+    },
+}
+
 
 def summary_payload() -> dict[str, Any]:
     return {
@@ -1062,6 +1077,159 @@ class SyncClientTests(unittest.TestCase):
         self.assertEqual(events[0].error_code, "ingest_busy")
         self.assertEqual(events[0].attempt, 1)
         self.assertGreaterEqual(events[0].delay_seconds, 0.0)
+
+    def test_commit_in_progress_is_waited_for_with_the_same_key_and_body(self) -> None:
+        # No retry and no retry budget: only the commit's own wait is left.
+        seen: list[httpx.Request] = []
+        events: list = []
+        with LbbClient(
+            "http://h",
+            graph="g",
+            max_retries=0,
+            retry_budget_ms=0,
+            retry_delay=0,
+            on_retry=events.append,
+            transport=capturing_transport(
+                seen,
+                [
+                    COMMIT_IN_PROGRESS,
+                    COMMIT_IN_PROGRESS,
+                    {"json": {"replayed": True, "commit_seq": 7}},
+                ],
+            ),
+        ) as client:
+            result = client.raw_request(
+                "POST",
+                "/v1/graph/commit",
+                body={"triplets": []},
+                idempotency_key="commit-1",
+            )
+        self.assertEqual(result.data["replayed"], True)
+        self.assertEqual(len(seen), 3)
+        self.assertEqual({r.headers["idempotency-key"] for r in seen}, {"commit-1"})
+        self.assertEqual(len({r.content for r in seen}), 1)
+        self.assertEqual(
+            [(e.status_code, e.error_code) for e in events],
+            [(429, "commit_in_progress")] * 2,
+        )
+
+    def test_commit_waits_for_commit_in_progress_and_returns_the_replay(self) -> None:
+        seen: list[httpx.Request] = []
+        with LbbClient(
+            "http://h",
+            graph="g",
+            max_retries=0,
+            retry_budget_ms=0,
+            retry_delay=0,
+            transport=capturing_transport(
+                seen,
+                [COMMIT_IN_PROGRESS, {"json": {"replayed": True, "commit_seq": 9}}],
+            ),
+        ) as client:
+            result = client.commit(
+                {"triplets": [], "replace_owned": {"subjects": [], "relations": [], "properties": []}},
+                idempotency_key="commit-2",
+            )
+        self.assertEqual(result["replayed"], True)
+        self.assertEqual(len(seen), 2)
+
+    def test_commit_in_progress_past_commit_wait_raises_the_retryable_error(
+        self,
+    ) -> None:
+        seen: list[httpx.Request] = []
+        with LbbClient(
+            "http://h",
+            graph="g",
+            max_retries=6,
+            retry_delay=0,
+            # The 1 s wait does not fit the bound: the answer is raised at once.
+            commit_wait_ms=500,
+            transport=capturing_transport(
+                seen,
+                [
+                    {
+                        **COMMIT_IN_PROGRESS,
+                        "headers": {"retry-after": "1"},
+                    }
+                ],
+            ),
+        ) as client:
+            with self.assertRaises(LbbError) as ctx:
+                client.raw_request(
+                    "POST",
+                    "/v1/graph/commit",
+                    body={"triplets": []},
+                    idempotency_key="commit-3",
+                )
+        self.assertEqual(ctx.exception.status_code, 429)
+        self.assertEqual(ctx.exception.code, "commit_in_progress")
+        self.assertIs(ctx.exception.retryable, True)
+        self.assertEqual(ctx.exception.retry_after_seconds, 2)
+        # The six retries of the client were not spent either.
+        self.assertEqual(len(seen), 1)
+
+    def test_commit_wait_ms_can_be_set_for_one_request(self) -> None:
+        seen: list[httpx.Request] = []
+        with LbbClient(
+            "http://h",
+            graph="g",
+            retry_delay=0,
+            transport=capturing_transport(
+                seen,
+                [{**COMMIT_IN_PROGRESS, "headers": {"retry-after": "1"}}],
+            ),
+        ) as client:
+            with self.assertRaises(LbbError) as ctx:
+                client.raw_request(
+                    "POST",
+                    "/v1/graph/commit",
+                    body={"triplets": []},
+                    idempotency_key="commit-4",
+                    options={"commit_wait_ms": 0},
+                )
+        self.assertEqual(ctx.exception.code, "commit_in_progress")
+        self.assertEqual(len(seen), 1)
+
+    def test_commit_in_progress_is_not_waited_for_when_the_request_takes_no_retry(
+        self,
+    ) -> None:
+        seen: list[httpx.Request] = []
+        with LbbClient(
+            "http://h",
+            graph="g",
+            retry_delay=0,
+            transport=capturing_transport(seen, [COMMIT_IN_PROGRESS]),
+        ) as client:
+            with self.assertRaises(LbbError) as ctx:
+                client.raw_request(
+                    "POST",
+                    "/v1/graph/commit",
+                    body={"triplets": []},
+                    idempotency_key="commit-5",
+                    options={"retry": False},
+                )
+        self.assertEqual(ctx.exception.code, "commit_in_progress")
+        self.assertEqual(len(seen), 1)
+
+    def test_commit_in_progress_delay_is_the_hint_plus_bounded_jitter(self) -> None:
+        from lbb._client_base import _commit_in_progress_delay_seconds
+
+        header = httpx.Response(429, headers={"retry-after": "2"})
+        delays = {_commit_in_progress_delay_seconds(header) for _ in range(200)}
+        self.assertTrue(all(2.0 <= d <= 2.5 for d in delays))
+        self.assertGreater(len(delays), 100)
+        body = httpx.Response(
+            429, json={"error": {"code": "commit_in_progress", "retry_after_seconds": 4}}
+        )
+        self.assertTrue(
+            all(4.0 <= _commit_in_progress_delay_seconds(body) <= 5.0 for _ in range(50))
+        )
+        naked = httpx.Response(429, text="busy")
+        self.assertTrue(
+            all(2.0 <= _commit_in_progress_delay_seconds(naked) <= 2.5 for _ in range(50))
+        )
+        zero = httpx.Response(429, headers={"retry-after": "0"})
+        self.assertEqual(_commit_in_progress_delay_seconds(zero), 0.0)
 
     def test_commit_dry_run_sets_dry_run_and_no_idempotency_key(self) -> None:
         seen: list[httpx.Request] = []
@@ -5162,6 +5330,59 @@ class AsyncClientTests(unittest.IsolatedAsyncioTestCase):
         ) as client:
             with self.assertRaises(LbbError):
                 await client.raw_request("GET", "/v1/status")
+        self.assertEqual(len(seen), 1)
+
+    async def test_async_commit_in_progress_is_waited_for(self) -> None:
+        # Async parity: the same key and body again, no retry spent.
+        seen: list[httpx.Request] = []
+        async with AsyncLbbClient(
+            "http://h",
+            graph="g",
+            max_retries=0,
+            retry_budget_ms=0,
+            retry_delay=0,
+            transport=capturing_transport(
+                seen,
+                [
+                    COMMIT_IN_PROGRESS,
+                    COMMIT_IN_PROGRESS,
+                    {"json": {"replayed": True, "commit_seq": 7}},
+                ],
+            ),
+        ) as client:
+            result = await client.raw_request(
+                "POST",
+                "/v1/graph/commit",
+                body={"triplets": []},
+                idempotency_key="commit-6",
+            )
+        self.assertEqual(result.data["replayed"], True)
+        self.assertEqual(len(seen), 3)
+        self.assertEqual({r.headers["idempotency-key"] for r in seen}, {"commit-6"})
+        self.assertEqual(len({r.content for r in seen}), 1)
+
+    async def test_async_commit_in_progress_past_commit_wait_raises(self) -> None:
+        seen: list[httpx.Request] = []
+        async with AsyncLbbClient(
+            "http://h",
+            graph="g",
+            max_retries=6,
+            retry_delay=0,
+            commit_wait_ms=500,
+            transport=capturing_transport(
+                seen,
+                [{**COMMIT_IN_PROGRESS, "headers": {"retry-after": "1"}}],
+            ),
+        ) as client:
+            with self.assertRaises(LbbError) as ctx:
+                await client.raw_request(
+                    "POST",
+                    "/v1/graph/commit",
+                    body={"triplets": []},
+                    idempotency_key="commit-7",
+                )
+        self.assertEqual(ctx.exception.code, "commit_in_progress")
+        self.assertIs(ctx.exception.retryable, True)
         self.assertEqual(len(seen), 1)
 
     async def test_async_roundtrip_and_scope(self) -> None:

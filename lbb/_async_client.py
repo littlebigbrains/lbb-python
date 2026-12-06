@@ -30,6 +30,7 @@ from ._client_base import (
     _UPLOAD_CHUNK_BYTES,
     _WORKFLOW_TEST_WAIT_TIMEOUT,
     DEFAULT_BASE_URL,
+    DEFAULT_COMMIT_WAIT_MS,
     DEFAULT_INTEGRATIONS_URL,
     DEFAULT_MAX_RETRIES,
     DEFAULT_RETRY_BUDGET_MS,
@@ -54,6 +55,7 @@ from ._client_base import (
     _body_marks_terminal,
     _ChecksNamespace,
     _coco_download_plan,
+    _commit_in_progress_delay_seconds,
     _ComputeNamespace,
     _discard_download,
     _earlier_params,
@@ -73,6 +75,7 @@ from ._client_base import (
     _FilesNamespace,
     _GraphNamespace,
     _InstructionsNamespace,
+    _is_commit_in_progress,
     _is_earlier_list,
     _jittered_backoff,
     _list_envelope,
@@ -2347,6 +2350,7 @@ class AsyncLbbClient(_AsyncStarterWorkflowMethods, _BaseLbbClient):
         max_retries: int = DEFAULT_MAX_RETRIES,
         retry_delay: float = 0.1,
         retry_budget_ms: float = DEFAULT_RETRY_BUDGET_MS,
+        commit_wait_ms: float = DEFAULT_COMMIT_WAIT_MS,
         on_retry: Callable[[RetryEvent], None] | None = None,
         timeout: float = DEFAULT_TIMEOUT,
         transport: httpx.AsyncBaseTransport | None = None,
@@ -2363,6 +2367,7 @@ class AsyncLbbClient(_AsyncStarterWorkflowMethods, _BaseLbbClient):
             max_retries=max_retries,
             retry_delay=retry_delay,
             retry_budget_ms=retry_budget_ms,
+            commit_wait_ms=commit_wait_ms,
             on_retry=on_retry,
             default_consistency=default_consistency,
             integrations_url=integrations_url,
@@ -2883,11 +2888,37 @@ class AsyncLbbClient(_AsyncStarterWorkflowMethods, _BaseLbbClient):
         started_at = loop.time()
         # Deadline is the binding limit; `max_retries` is a secondary safety cap.
         deadline = started_at + max(0.0, retry_budget_ms) / 1000.0
+        # The wait for a commit that runs on (`429 commit_in_progress`) has its
+        # own bound and spends no retry.
+        commit_wait_ms = request_options.get("commit_wait_ms", self._commit_wait_ms)
+        commit_deadline = started_at + max(0.0, commit_wait_ms) / 1000.0
+        commit_wait_over = False
         attempts = 0
         for attempt in range(max_retries + 1):
-            attempts = attempt + 1
+            attempts += 1
             try:
                 response = await self._http.request(method, url, **kwargs)
+                # The same request goes again, with the same key and body, until
+                # the commit answers or the wait is over.
+                while _is_commit_in_progress(response) and _retries_status(
+                    retry, response.status_code
+                ):
+                    wait = _commit_in_progress_delay_seconds(response)
+                    if loop.time() + wait > commit_deadline:
+                        commit_wait_over = True
+                        break
+                    self._emit_retry(
+                        method,
+                        path,
+                        attempt=attempts,
+                        status_code=response.status_code,
+                        error_code="commit_in_progress",
+                        delay_seconds=wait,
+                        elapsed_ms=(loop.time() - started_at) * 1000,
+                    )
+                    await asyncio.sleep(wait)
+                    attempts += 1
+                    response = await self._http.request(method, url, **kwargs)
             except httpx.RequestError as transport_error:
                 _mark_transport_failure(transport_error)
                 if not (_retries_transport_error(retry) and attempt < max_retries):
@@ -2907,6 +2938,10 @@ class AsyncLbbClient(_AsyncStarterWorkflowMethods, _BaseLbbClient):
                 await asyncio.sleep(delay)
                 continue
             if response.status_code // 100 == 2 or not _retryable(response.status_code):
+                break
+            # The commit wait is over: the `429 commit_in_progress` is raised as
+            # it is, and the client's other retries are not spent on it.
+            if commit_wait_over:
                 break
             if (
                 not _retries_status(retry, response.status_code)
