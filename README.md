@@ -251,6 +251,10 @@ answer = lbb.reason_activity(
 print(answer["value"]["code"], answer["cost_micro_usd"])
 ```
 
+`reason_activity` runs the model your model choices give. Pass `model=` to
+run one call on another model, a model id of
+`GET /v1/models/choices?use=extract`. Give that call its own `effect_id`.
+
 A request too large for the model raises `LbbError` with the code
 `activity_request_refused` (422): split it and send each half.
 

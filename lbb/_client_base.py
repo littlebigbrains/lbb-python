@@ -1292,6 +1292,7 @@ class _WorkflowActivityMethods:
         *,
         system: str | None = None,
         max_tokens: int | None = None,
+        model: str | None = None,
         effect_id: str | None = None,
         label: str | None = None,
     ) -> Any:
@@ -1301,7 +1302,10 @@ class _WorkflowActivityMethods:
 
         ``system`` is the system prompt; ``prompt`` and ``system`` hold at
         most 200,000 characters together. ``max_tokens`` is 1 to 32,000
-        (default 8,000). The answer has ``value``, ``model``,
+        (default 8,000). ``model`` runs this call on another model than the
+        model choices give it: a model id of the ``extract`` use's
+        ``options`` (``GET /v1/models/choices?use=extract``); an older
+        server refuses the field. The answer has ``value``, ``model``,
         ``tokens_in``, ``tokens_out``, ``cost_micro_usd`` and ``cached``.
         Validate it with ``models.ReasonActivityResponse``. One attempt
         waits up to 5 minutes.
@@ -1311,6 +1315,8 @@ class _WorkflowActivityMethods:
             body["system"] = system
         if max_tokens is not None:
             body["max_tokens"] = max_tokens
+        if model is not None:
+            body["model"] = model
         return self._workflows_client()._request(
             "POST",
             "/v1/workflows/activities/reason",

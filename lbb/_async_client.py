@@ -711,6 +711,7 @@ class _AsyncStarterWorkflowMethods(_StarterWorkflowMethods):
         *,
         system: str | None = None,
         max_tokens: int | None = None,
+        model: str | None = None,
         effect_id: str | None = None,
         label: str | None = None,
     ) -> Any:
@@ -719,6 +720,7 @@ class _AsyncStarterWorkflowMethods(_StarterWorkflowMethods):
             schema,
             system=system,
             max_tokens=max_tokens,
+            model=model,
             effect_id=effect_id,
             label=label,
         )

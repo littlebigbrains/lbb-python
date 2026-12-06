@@ -112,6 +112,19 @@ class WorkflowActivityTests(unittest.TestCase):
             },
         )
 
+    def test_reason_sends_the_model_a_call_names(self) -> None:
+        seen: list[httpx.Request] = []
+        with LbbClient(
+            "http://h",
+            graph="docs",
+            transport=capturing_transport(seen, [(200, REASONED)]),
+        ) as client:
+            client.reason_activity("p", SCHEMA, model="claude-sonnet-5-5")
+        self.assertEqual(
+            json.loads(seen[0].content),
+            {"prompt": "p", "schema": SCHEMA, "model": "claude-sonnet-5-5"},
+        )
+
     def test_a_call_without_an_effect_id_sends_neither_effect_id_nor_label(
         self,
     ) -> None:

@@ -7615,6 +7615,12 @@ class ReasonActivityRequest(BaseModel):
         int | None,
         Field(description='Output tokens at most: 1 to 32,000, default 8,000.', ge=0),
     ] = None
+    model: Annotated[
+        str | None,
+        Field(
+            description="The model of this call, in place of the one the model choices give its\nworkflow: the `model` id of one of the `extract` use's `options`\n(`GET /v1/models/choices?use=extract`), such as `claude-sonnet-5-5`.\nThe call runs it at the effort a choice without one takes. It is\nmetered, budgeted and logged as any other call, and its call log entry\nnames no `choice`. Part of the effect's request hash. `400\nmodel_choice_unsupported` for a model the use cannot run, `409\nmodel_choice_unavailable` when this server holds no key for its\nprovider or cannot price it. Added 2026-12-05; an older server refuses\nthe field."
+        ),
+    ] = None
     prompt: Annotated[
         str,
         Field(
