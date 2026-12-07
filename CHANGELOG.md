@@ -4,6 +4,8 @@ All notable changes to the `littlebigbrain` Python SDK are documented here.
 
 ## Unreleased
 
+## 0.39.0 (2026-12-07)
+
 - The legacy BM25 engine is removed. `suggest_dataset` and its route
   `GET /v1/models/suggest-dataset` are gone. The models `FullText*`,
   `SearchSuggest*`, `SearchSuggestion`, `SuggestContext`, `SuggestedQuery`,
