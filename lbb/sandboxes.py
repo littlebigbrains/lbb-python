@@ -673,7 +673,8 @@ class _SandboxTemplates:
     ) -> Any:
         """Save a new version of a template (``POST /v1/sandboxes/templates``).
         ``name`` is 1 to 64 of ``a-z``, ``0-9``, ``.``, ``_`` and ``-``;
-        ``base`` is ``lbb/python`` (the default), ``lbb/node`` or ``lbb/shell``;
+        ``base`` is ``lbb/python`` (the default), ``lbb/node``, ``lbb/shell`` or
+        ``lbb/ocr``;
         ``limits`` has ``vcpus``, ``memory_mib`` and ``disk_mib``; ``timeout_ms``
         is the default command timeout and ``config`` the default config of a
         ``run``.

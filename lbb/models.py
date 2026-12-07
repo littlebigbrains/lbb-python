@@ -19702,7 +19702,7 @@ class SandboxTemplate(BaseModel):
     A saved template: a base image, the `run` code, files, limits, a timeout
     and a default config. Each create of a name is a new immutable version
     with its own id; a name resolves to its newest version. The base
-    templates LBB publishes (`lbb/python`, `lbb/node`, `lbb/shell`) are
+    templates LBB publishes (`lbb/python`, `lbb/node`, `lbb/shell`, `lbb/ocr`) are
     templates with `builtin: true`.
     """
 
@@ -19765,7 +19765,7 @@ class SandboxTemplateCreateRequest(BaseModel):
     base: Annotated[
         str | None,
         Field(
-            description='A base template: `lbb/python` (the default), `lbb/node` or\n`lbb/shell`.'
+            description='A base template: `lbb/python` (the default), `lbb/node`,\n`lbb/shell` or `lbb/ocr`.'
         ),
     ] = None
     code: Annotated[
