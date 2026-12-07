@@ -4150,7 +4150,7 @@ class GroundItem(BaseModel):
     locator: Annotated[
         str,
         Field(
-            description='The place in the file: `page=N` for a parsed PDF (from 1), `line=a,b`\nfor text and Markdown (RFC 5147: `line=39,44` is lines 40 to 44),\n`row=a-b` or `row=n` for CSV and TSV (RFC 7111: from 1, the header is\nrow 1).'
+            description='The place in the file: `page=N` for a parsed PDF, or for any other\nfile whose record holds a parsed result, such as an image read by an\nOCR worker (from 1, in the pages of the parser the record names),\n`line=a,b` for text and Markdown (RFC 5147: `line=39,44` is lines 40\nto 44), `row=a-b` or `row=n` for CSV and TSV (RFC 7111: from 1, the\nheader is row 1).'
         ),
     ]
     property: Annotated[
@@ -16178,6 +16178,12 @@ class GroundEvidence(BaseModel):
     What a verified quote shows of its file.
     """
 
+    parser: Annotated[
+        str | None,
+        Field(
+            description="For a page, the parser whose stored pages the quote was verified in\n(`poppler-26.03.0`, `ti-tesseract-5.5-psm11`): the parser the file's\nrecord names. Absent for a line or a row."
+        ),
+    ] = None
     quote: Annotated[
         str,
         Field(
