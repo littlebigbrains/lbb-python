@@ -34705,7 +34705,7 @@
         "type": "object"
       },
       "SandboxTemplate": {
-        "description": "A saved template: a base image, the `run` code, files, limits, a timeout\nand a default config. Each create of a name is a new immutable version\nwith its own id; a name resolves to its newest version. The base\ntemplates LBB publishes (`lbb/python`, `lbb/node`, `lbb/shell`) are\ntemplates with `builtin: true`.",
+        "description": "A saved template: a base image, the `run` code, files, limits, a timeout\nand a default config. Each create of a name is a new immutable version\nwith its own id; a name resolves to its newest version. The base\ntemplates LBB publishes (`lbb/python`, `lbb/node`, `lbb/shell`, `lbb/ocr`) are\ntemplates with `builtin: true`.",
         "properties": {
           "base": {
             "description": "The base template the VM boots from.",
@@ -34796,7 +34796,7 @@
         "description": "`POST /v1/sandboxes/templates`: save a new version of a template.",
         "properties": {
           "base": {
-            "description": "A base template: `lbb/python` (the default), `lbb/node` or\n`lbb/shell`.",
+            "description": "A base template: `lbb/python` (the default), `lbb/node`,\n`lbb/shell` or `lbb/ocr`.",
             "type": [
               "string",
               "null"
@@ -126141,7 +126141,7 @@
             "bearer": []
           }
         ],
-        "summary": "The saved templates of the environment, newest version first. A name resolves to its newest version; each save of a name is a version with its own id. The base templates LBB publishes are read by id (`sbt_lbb_python`, `sbt_lbb_node`, `sbt_lbb_shell`). 409 `sandbox_not_enabled`",
+        "summary": "The saved templates of the environment, newest version first. A name resolves to its newest version; each save of a name is a version with its own id. The base templates LBB publishes are read by id (`sbt_lbb_python`, `sbt_lbb_node`, `sbt_lbb_shell`, `sbt_lbb_ocr`). 409 `sandbox_not_enabled`",
         "tags": [
           "sandboxes"
         ]
@@ -126691,7 +126691,7 @@
             "bearer": []
           }
         ],
-        "summary": "One template version by its id (`sbt_`), or a base template by its id (`sbt_lbb_python`, `sbt_lbb_node`, `sbt_lbb_shell`). 404 `sandbox_template_not_found`",
+        "summary": "One template version by its id (`sbt_`), or a base template by its id (`sbt_lbb_python`, `sbt_lbb_node`, `sbt_lbb_shell`, `sbt_lbb_ocr`). 404 `sandbox_template_not_found`",
         "tags": [
           "sandboxes"
         ]
