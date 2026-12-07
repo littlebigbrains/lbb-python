@@ -5620,7 +5620,12 @@ class ModelTrialModel(BaseModel):
             description="The provider's model id (`claude-haiku-5-5`, `jev-latest`)."
         ),
     ]
-    provider: Annotated[str, Field(description='`anthropic`, `typesafe` or `mock`.')]
+    provider: Annotated[
+        str,
+        Field(
+            description='`anthropic`, `google`, `google-ai-studio`, `typesafe` or `mock`.'
+        ),
+    ]
 
 
 class ModelTrialOutcome(Enum):
