@@ -22543,7 +22543,7 @@
             "type": "string"
           },
           "provider": {
-            "description": "`anthropic`, `typesafe` or `mock`.",
+            "description": "`anthropic`, `google`, `google-ai-studio`, `typesafe` or `mock`.",
             "type": "string"
           }
         },
