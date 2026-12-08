@@ -3082,9 +3082,10 @@ class FilePagesPutResponse(BaseModel):
     """
     The answer of `PUT /v1/files/pages`. `status`, `parser` and `page_count`
     are the parse the file's record holds for the upload after the call. They
-    are the request's own, except for a `failed` or `unsupported` request
-    against a record that holds a `parsed` result of the same upload: that
-    result is kept, and the fields name it.
+    are the request's own, except for an upload the record keeps its parse
+    against: a `failed` or `unsupported` upload against a `parsed` result of the
+    same upload, or a `parsed` upload with more pages that need OCR than a
+    `parsed` result of another parser. The fields then name the kept parse.
     """
 
     page_count: Annotated[int | None, Field(ge=0)] = None
@@ -3094,7 +3095,7 @@ class FilePagesPutResponse(BaseModel):
     stored: Annotated[
         bool,
         Field(
-            description='False when no pages were written: the same pages were stored before\nunder this parser id, or the request holds none (`failed`,\n`unsupported`).'
+            description='True when this call stored the pages and the record names them. False\nwhen the same pages were stored before under this parser id, the request\nholds none (`failed`, `unsupported`), or the record kept another parse.'
         ),
     ]
 
