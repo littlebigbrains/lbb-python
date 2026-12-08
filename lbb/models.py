@@ -3080,7 +3080,11 @@ class FileOrigin(BaseModel):
 
 class FilePagesPutResponse(BaseModel):
     """
-    The answer of `PUT /v1/files/pages`.
+    The answer of `PUT /v1/files/pages`. `status`, `parser` and `page_count`
+    are the parse the file's record holds for the upload after the call. They
+    are the request's own, except for a `failed` or `unsupported` request
+    against a record that holds a `parsed` result of the same upload: that
+    result is kept, and the fields name it.
     """
 
     page_count: Annotated[int | None, Field(ge=0)] = None
@@ -3090,7 +3094,7 @@ class FilePagesPutResponse(BaseModel):
     stored: Annotated[
         bool,
         Field(
-            description='False when the same pages were stored before under this parser id:\nnothing was written.'
+            description='False when no pages were written: the same pages were stored before\nunder this parser id, or the request holds none (`failed`,\n`unsupported`).'
         ),
     ]
 
@@ -9105,6 +9109,24 @@ class SchemaWriteEnforcementTiming(Enum):
     write_time = 'write_time'
     write_time_full_scan = 'write_time_full_scan'
     after_publication = 'after_publication'
+
+
+class ScopedEnvironmentGrantKind(Enum):
+    environment = 'environment'
+
+
+class ScopedGrantRequest3(BaseModel):
+    """
+    Every graph of the issuer's environment, or only `graph_id`. It needs
+    no catalog binding. It is the only grant of its token and carries only
+    `read`. Only an environment grant without `graph_id` lists graphs.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    graph_id: str | None = None
+    kind: ScopedEnvironmentGrantKind
 
 
 class ScopedGraphGrantKind(Enum):
@@ -20031,7 +20053,7 @@ class ScopedTokenRequest(BaseModel):
             description="The person behind the token, as the developer's application names them,\n1 to 200 characters without control characters. Required with any\noperation beyond `read`. LBB records it in the audit trail and on the\nanswers the token gives, and does not verify it. Use a stable id of\nyour own, not a name or an email address."
         ),
     ] = None
-    grants: list[ScopedGrantRequest1 | ScopedGrantRequest2]
+    grants: list[ScopedGrantRequest1 | ScopedGrantRequest2 | ScopedGrantRequest3]
     operations: Annotated[
         list[ScopedOperation] | None,
         Field(description='What the token may do. Absent or empty: `["read"]`.'),

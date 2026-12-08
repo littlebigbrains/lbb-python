@@ -12451,7 +12451,7 @@
         "type": "object"
       },
       "FilePagesPutResponse": {
-        "description": "The answer of `PUT /v1/files/pages`.",
+        "description": "The answer of `PUT /v1/files/pages`. `status`, `parser` and `page_count`\nare the parse the file's record holds for the upload after the call. They\nare the request's own, except for a `failed` or `unsupported` request\nagainst a record that holds a `parsed` result of the same upload: that\nresult is kept, and the fields name it.",
         "properties": {
           "page_count": {
             "format": "int32",
@@ -12471,7 +12471,7 @@
             "type": "string"
           },
           "stored": {
-            "description": "False when the same pages were stored before under this parser id:\nnothing was written.",
+            "description": "False when no pages were written: the same pages were stored before\nunder this parser id, or the request holds none (`failed`,\n`unsupported`).",
             "type": "boolean"
           }
         },
@@ -35786,6 +35786,12 @@
         ],
         "type": "string"
       },
+      "ScopedEnvironmentGrantKind": {
+        "enum": [
+          "environment"
+        ],
+        "type": "string"
+      },
       "ScopedGrantRequest": {
         "description": "An environment administrator selects resources; the server resolves their\ncurrent incarnations and authority revisions before signing the credential.",
         "oneOf": [
@@ -35817,6 +35823,25 @@
             },
             "required": [
               "namespace_id",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Every graph of the issuer's environment, or only `graph_id`. It needs\nno catalog binding. It is the only grant of its token and carries only\n`read`. Only an environment grant without `graph_id` lists graphs.",
+            "properties": {
+              "graph_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "$ref": "#/components/schemas/ScopedEnvironmentGrantKind"
+              }
+            },
+            "required": [
               "kind"
             ],
             "type": "object"
@@ -77018,7 +77043,7 @@
             "bearer": []
           }
         ],
-        "summary": "Store what a parser outside the server made of a file (LBB's hosted `documents.parse`): `status` `parsed` with every page (at most 2,000, the shape `GET /v1/files/pages` serves), or `failed` or `unsupported` with its `error`. The pages are stored once under the parser id; the same pages again store nothing (`stored: false`), other pages under the same id are 409 `file_pages_conflict`. The file's record gets the parse, so `GET /v1/files/pages` serves the pages. 400 `file_pages_invalid`, 404 `file_not_found`",
+        "summary": "Store what a parser outside the server made of a file (LBB's hosted `documents.parse`): `status` `parsed` with every page (at most 2,000, the shape `GET /v1/files/pages` serves; a page with no lines may leave out its size), or `failed` or `unsupported` with its `error`. The pages are stored once under the parser id; the same pages again store nothing (`stored: false`), other pages under the same id are 409 `file_pages_conflict`. The file's record holds one parse of its live upload, and `GET /v1/files/pages` serves its pages: a `parsed` upload replaces any parse (the latest wins); a `failed` or `unsupported` upload never replaces a `parsed` one, from any parser, and answers 200 with the kept parse (`stored: false`). 400 `file_pages_invalid`, 404 `file_not_found`",
         "tags": [
           "files"
         ]
