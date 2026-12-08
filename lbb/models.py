@@ -5467,6 +5467,8 @@ class ModelKeyProvider(Enum):
     anthropic = 'anthropic'
     typesafe = 'typesafe'
     openrouter = 'openrouter'
+    openai = 'openai'
+    google = 'google'
 
 
 class ModelKeyPutRequest(BaseModel):
@@ -5480,8 +5482,22 @@ class ModelKeyPutRequest(BaseModel):
     )
     key: Annotated[
         str,
-        Field(description="The provider's API key: 8 to 512 visible ASCII characters."),
+        Field(
+            description="The provider's API key: 8 to 512 visible ASCII characters. For\n`google`, the text of a service-account JSON file whose `token_uri`\nis Google's token endpoint."
+        ),
     ]
+    project: Annotated[
+        str | None,
+        Field(
+            description='The Google Cloud project that runs the calls. `google` only.'
+        ),
+    ] = None
+    region: Annotated[
+        str | None,
+        Field(
+            description='The Vertex AI location: `global`, `eu`, `us` or a region such as\n`europe-west1`. `google` only.'
+        ),
+    ] = None
 
 
 class ModelSignature(BaseModel):
