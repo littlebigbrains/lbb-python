@@ -5436,6 +5436,54 @@ class ModelJudgeQuality(BaseModel):
     reviewed: Annotated[int, Field(ge=0)]
 
 
+class ModelKeyAction(Enum):
+    set = 'set'
+    remove = 'remove'
+
+
+class ModelKeyActor(BaseModel):
+    """
+    Who set or removed a key: an account of the hosted console, or the holder
+    of an own-cloud `model_keys` grant.
+    """
+
+    credential_id: Annotated[
+        str | None, Field(description='The grant that was used.')
+    ] = None
+    id: Annotated[
+        str,
+        Field(
+            description='The account id, or the person the grant names. LBB does not verify the\nlatter.'
+        ),
+    ]
+    kind: Annotated[str, Field(description='`account` or `console_grant`.')]
+
+
+class ModelKeyProvider(Enum):
+    """
+    A provider an environment can bring its own key for.
+    """
+
+    anthropic = 'anthropic'
+    typesafe = 'typesafe'
+    openrouter = 'openrouter'
+
+
+class ModelKeyPutRequest(BaseModel):
+    """
+    The body of `PUT /v1/model-keys/{provider}`. It is not `Serialize`, and its
+    `Debug` hides the key.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    key: Annotated[
+        str,
+        Field(description="The provider's API key: 8 to 512 visible ASCII characters."),
+    ]
+
+
 class ModelSignature(BaseModel):
     alg: str
     key_id: str
@@ -9148,6 +9196,7 @@ class ScopedOperation(Enum):
     read = 'read'
     review = 'review'
     files = 'files'
+    model_keys = 'model_keys'
 
 
 class ScopedTokenResponse(BaseModel):
@@ -17338,6 +17387,42 @@ class ModelChoicePutRequest(BaseModel):
         str | None,
         Field(description='A named workflow of the graph; absent for the environment.'),
     ] = None
+
+
+class ModelKeyChange(BaseModel):
+    """
+    One set or removal. Never the key.
+    """
+
+    action: ModelKeyAction
+    at_ms: int
+    by: ModelKeyActor
+    key_hint: Annotated[str, Field(description='The last 4 characters of the key.')]
+    provider: ModelKeyProvider
+
+
+class ModelKeyEntry(BaseModel):
+    """
+    A stored key, without the key.
+    """
+
+    key_hint: Annotated[str, Field(description='The last 4 characters of the key.')]
+    provider: ModelKeyProvider
+    set_at_ms: int
+    set_by: ModelKeyActor
+
+
+class ModelKeysResponse(BaseModel):
+    changes: Annotated[
+        list[ModelKeyChange], Field(description='The last 50 changes, oldest first.')
+    ]
+    enabled: Annotated[
+        bool,
+        Field(
+            description="Whether this server takes and uses environment keys now. Stored keys of\na server that does not are refused, never replaced by LBB's."
+        ),
+    ]
+    providers: list[ModelKeyEntry]
 
 
 class ModelRunManifest(BaseModel):
