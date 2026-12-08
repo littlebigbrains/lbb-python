@@ -35983,7 +35983,7 @@
           },
           {
             "additionalProperties": false,
-            "description": "Every graph of the issuer's environment, or only `graph_id`. It needs\nno catalog binding. It is the only grant of its token and carries only\n`read`. Only an environment grant without `graph_id` lists graphs.",
+            "description": "Every graph of the issuer's environment, or only `graph_id`. It needs\nno catalog binding. It is the only grant of its token and carries only\n`read` and `workflows_read` (or only `model_keys`). Only an environment\ngrant without `graph_id` lists graphs.",
             "properties": {
               "graph_id": {
                 "type": [
@@ -36020,7 +36020,8 @@
           "read",
           "review",
           "files",
-          "model_keys"
+          "model_keys",
+          "workflows_read"
         ],
         "type": "string"
       },

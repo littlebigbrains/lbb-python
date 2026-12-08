@@ -9184,7 +9184,8 @@ class ScopedGrantRequest3(BaseModel):
     """
     Every graph of the issuer's environment, or only `graph_id`. It needs
     no catalog binding. It is the only grant of its token and carries only
-    `read`. Only an environment grant without `graph_id` lists graphs.
+    `read` and `workflows_read` (or only `model_keys`). Only an environment
+    grant without `graph_id` lists graphs.
     """
 
     model_config = ConfigDict(
@@ -9213,6 +9214,7 @@ class ScopedOperation(Enum):
     review = 'review'
     files = 'files'
     model_keys = 'model_keys'
+    workflows_read = 'workflows_read'
 
 
 class ScopedTokenResponse(BaseModel):
