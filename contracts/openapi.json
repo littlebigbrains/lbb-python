@@ -21773,7 +21773,9 @@
         "enum": [
           "anthropic",
           "typesafe",
-          "openrouter"
+          "openrouter",
+          "openai",
+          "google"
         ],
         "type": "string"
       },
@@ -21782,8 +21784,22 @@
         "description": "The body of `PUT /v1/model-keys/{provider}`. It is not `Serialize`, and its\n`Debug` hides the key.",
         "properties": {
           "key": {
-            "description": "The provider's API key: 8 to 512 visible ASCII characters.",
+            "description": "The provider's API key: 8 to 512 visible ASCII characters. For\n`google`, the text of a service-account JSON file whose `token_uri`\nis Google's token endpoint.",
             "type": "string"
+          },
+          "project": {
+            "description": "The Google Cloud project that runs the calls. `google` only.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "region": {
+            "description": "The Vertex AI location: `global`, `eu`, `us` or a region such as\n`europe-west1`. `google` only.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -89802,7 +89818,7 @@
             }
           },
           {
-            "description": "anthropic, typesafe or openrouter",
+            "description": "anthropic, typesafe, openrouter, openai or google",
             "in": "query",
             "name": "provider",
             "required": false,
@@ -90349,7 +90365,7 @@
             }
           },
           {
-            "description": "anthropic, typesafe or openrouter",
+            "description": "anthropic, typesafe, openrouter, openai or google",
             "in": "query",
             "name": "provider",
             "required": false,
@@ -90591,7 +90607,7 @@
             "bearer": []
           }
         ],
-        "summary": "Own-cloud only, with a `model_keys` application token: set the environment's key of one provider in the deployment's AWS Secrets Manager secret; it replaces LBB's key for that environment and provider",
+        "summary": "Own-cloud only, with a `model_keys` application token: set the environment's key of one provider in the deployment's AWS Secrets Manager secret; it replaces LBB's key for that environment and provider. A `google` key is a service-account file with a project and a region",
         "tags": [
           "system"
         ]
