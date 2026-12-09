@@ -6243,6 +6243,115 @@ class _EvalsNamespace:
             params={"id": model_id},
         )
 
+    def estimate_model(
+        self,
+        *,
+        recipe: str,
+        datasets: list[dict[str, Any]],
+        gpu: str,
+        region: str,
+        params: dict[str, str] | None = None,
+    ) -> models.EvalModelEstimate:
+        """What a training run would take and cost
+        (``POST /v1/evals/models/estimate``): the seconds the GPU is held, a
+        quote that holds its price for 5 minutes and ``max_eur``. It writes
+        nothing and reserves nothing. ``datasets`` is a list of
+        ``{"id": ..., "role": "train" | "val", "weight": ...}``."""
+        return self._client._model_request(
+            models.EvalModelEstimate,
+            "POST",
+            "/v1/evals/models/estimate",
+            body={
+                "recipe": recipe,
+                "datasets": datasets,
+                "params": params or {},
+                "gpu": gpu,
+                "region": region,
+            },
+        )
+
+    def train_model(
+        self,
+        name: str,
+        *,
+        recipe: str,
+        datasets: list[dict[str, Any]],
+        gpu: str,
+        region: str,
+        params: dict[str, str] | None = None,
+        base: str | None = None,
+        max_eur: float | None = None,
+        max_minutes: int | None = None,
+    ) -> models.EvalModel:
+        """Train a model (``POST /v1/evals/models``): a recipe of
+        :meth:`run_models` on public ``boxes`` datasets, on a rented GPU. The run
+        holds its most from the prepaid balance for all its pods. The same
+        request again answers the model as it stands."""
+        run: dict[str, Any] = {"gpu": gpu, "region": region}
+        if max_eur is not None:
+            run["max_eur"] = max_eur
+        if max_minutes is not None:
+            run["max_minutes"] = max_minutes
+        body: dict[str, Any] = {
+            "name": name,
+            "recipe": recipe,
+            "datasets": datasets,
+            "params": params or {},
+            "run": run,
+        }
+        if base is not None:
+            body["base"] = base
+        return self._client._model_request(
+            models.EvalModel,
+            "POST",
+            "/v1/evals/models",
+            body=body,
+            idempotency_key=self._client.idempotency_key("evals.train-model"),
+        )
+
+    def model_logs(
+        self, model_id: str, *, cursor: str | None = None
+    ) -> models.EvalModelLogs:
+        """The log of a training run, oldest first
+        (``GET /v1/evals/models/logs``). Pass ``next_cursor`` as ``cursor`` to
+        read what came after."""
+        return self._client._model_request(
+            models.EvalModelLogs,
+            "GET",
+            "/v1/evals/models/logs",
+            params={"id": model_id, "cursor": cursor},
+        )
+
+    def cancel_model(self, model_id: str) -> models.EvalModel:
+        """Stop a training run (``POST /v1/evals/models/cancel``): the pods are
+        terminated, what they used is charged and the rest of the hold is
+        released. A repeat changes nothing."""
+        return self._client._model_request(
+            models.EvalModel,
+            "POST",
+            "/v1/evals/models/cancel",
+            params={"id": model_id},
+            idempotency_key=self._client.idempotency_key("evals.cancel-model"),
+        )
+
+    def continue_model(
+        self, model_id: str, name: str, *, run: dict[str, Any] | None = None
+    ) -> models.EvalModel:
+        """A new model that starts from the last resume checkpoint of a model
+        whose run ended without weights
+        (``POST /v1/evals/models/continue``)."""
+        body: dict[str, Any] = {"name": name}
+        if run is not None:
+            body["run"] = run
+        return self._client._model_request(
+            models.EvalModel,
+            "POST",
+            "/v1/evals/models/continue",
+            params={"id": model_id},
+            body=body,
+            idempotency_key=self._client.idempotency_key("evals.continue-model"),
+        )
+
     def summary(self) -> Any:
         """Settings, golden counts, unlabeled traces, the latest run, and the score by commit."""
         return self._client._request("GET", "/v1/evals")

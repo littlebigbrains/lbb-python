@@ -2325,6 +2325,23 @@ class _AsyncEvalsNamespace(_EvalsNamespace):
     async def get_model(self, model_id: str) -> models.EvalModel:
         return cast(models.EvalModel, await super().get_model(model_id))
 
+    async def estimate_model(self, **kwargs: Any) -> models.EvalModelEstimate:
+        return cast(models.EvalModelEstimate, await super().estimate_model(**kwargs))
+
+    async def train_model(self, name: str, **kwargs: Any) -> models.EvalModel:
+        return cast(models.EvalModel, await super().train_model(name, **kwargs))
+
+    async def model_logs(
+        self, model_id: str, *, cursor: str | None = None
+    ) -> models.EvalModelLogs:
+        return cast(models.EvalModelLogs, await super().model_logs(model_id, cursor=cursor))
+
+    async def cancel_model(self, model_id: str) -> models.EvalModel:
+        return cast(models.EvalModel, await super().cancel_model(model_id))
+
+    async def continue_model(self, model_id: str, name: str, **kwargs: Any) -> models.EvalModel:
+        return cast(models.EvalModel, await super().continue_model(model_id, name, **kwargs))
+
 
 class _AsyncComputeNamespace(_ComputeNamespace):
     __doc__ = _ComputeNamespace.__doc__

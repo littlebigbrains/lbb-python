@@ -572,6 +572,72 @@ class TrainedModelTests(unittest.TestCase):
         self.assertEqual(seen[0].url.path, "/v1/evals/models/get")
         self.assertEqual(seen[0].url.params["id"], "mdl_0123456789abcdef01234567")
 
+class TrainingRunTests(unittest.TestCase):
+    def test_each_operation_maps_to_its_route(self) -> None:
+        seen: list[httpx.Request] = []
+        model = {
+            "id": "mdl_0123456789abcdef01234567",
+            "object": "eval_model",
+            "name": "d4c-s1",
+            "source": "trained",
+            "task": "detect",
+            "status": "starting",
+            "run": {
+                "gpu": "fake-gpu-24",
+                "region": "EU-RO-1",
+                "quote": {"eur_per_hour": 0.7134, "locked_until": "2026-12-09T10:05:00Z"},
+                "max_eur": 10,
+                "max_minutes": 120,
+                "reserved_eur": 1.43,
+                "attempts": 1,
+            },
+            "recipe": "train-a",
+            "base": {"kind": "recipe"},
+            "datasets": [{"id": "ds_1", "role": "train", "items": 4}],
+            "params": {},
+            "figures": {},
+            "outputs": {},
+            "created": "2026-12-09T09:00:00Z",
+        }
+        responses: list[dict[str, Any]] = [
+            {"json": {"seconds": 192, "quote": {"eur_per_hour": 0.7134, "locked_until": "2026-12-09T10:05:00Z"}, "max_eur": 1.43}},
+            {"json": model},
+            {"json": {"object": "list", "data": [], "has_more": False, "next_cursor": "c0.0", "status": "starting"}},
+            {"json": {**model, "status": "cancelled"}},
+            {"json": model},
+        ]
+        datasets = [{"id": "ds_1", "role": "train"}]
+        with LbbClient(
+            "http://h", graph="drawings", transport=capturing_transport(seen, responses)
+        ) as client:
+            estimate = client.evals.estimate_model(
+                recipe="train-a", datasets=datasets, gpu="fake-gpu-24", region="EU-RO-1"
+            )
+            trained = client.evals.train_model(
+                "d4c-s1", recipe="train-a", datasets=datasets, gpu="fake-gpu-24", region="EU-RO-1"
+            )
+            logs = client.evals.model_logs(model["id"], cursor="c0.0")
+            cancelled = client.evals.cancel_model(model["id"])
+            continued = client.evals.continue_model(model["id"], "d4c-s2")
+        self.assertIsInstance(estimate, models.EvalModelEstimate)
+        self.assertEqual(estimate.max_eur, 1.43)
+        self.assertIsInstance(trained, models.EvalModel)
+        self.assertIsInstance(logs, models.EvalModelLogs)
+        self.assertEqual(cancelled.status, models.EvalModelStatus.cancelled)
+        self.assertIsInstance(continued, models.EvalModel)
+        self.assertEqual(
+            [(request.method, request.url.path) for request in seen],
+            [
+                ("POST", "/v1/evals/models/estimate"),
+                ("POST", "/v1/evals/models"),
+                ("GET", "/v1/evals/models/logs"),
+                ("POST", "/v1/evals/models/cancel"),
+                ("POST", "/v1/evals/models/continue"),
+            ],
+        )
+        self.assertTrue(seen[1].headers["idempotency-key"].startswith("evals.train-model:"))
+        self.assertEqual(seen[2].url.params["cursor"], "c0.0")
+
 
 if __name__ == "__main__":
     unittest.main()
