@@ -2557,6 +2557,47 @@ class EvalModelDataset(BaseModel):
     ] = None
 
 
+class EvalModelDatasetRequest(BaseModel):
+    """
+    A dataset of a training run, and what it is for.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    id: Annotated[
+        str, Field(description='A dataset of kind `boxes` that was created `public`.')
+    ]
+    role: Annotated[
+        str,
+        Field(
+            description='`train` (the run trains on its items) or `val` (the recipe validates on\nthem).'
+        ),
+    ]
+    weight: Annotated[
+        float | None,
+        Field(
+            description="The dataset's share of the training mix, more than 0. Only a `train`\ndataset has one; the shares are relative to each other. Default 1."
+        ),
+    ] = None
+
+
+class EvalModelEstimateRequest(BaseModel):
+    """
+    `POST /v1/evals/models/estimate`: what a training run would take and cost. It
+    writes no run and reserves nothing.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    datasets: list[EvalModelDatasetRequest]
+    gpu: Annotated[str, Field(description='A GPU of `GET /v1/compute/gpus`.')]
+    params: dict[str, str] | None = None
+    recipe: str
+    region: Annotated[str, Field(description='A region of that GPU.')]
+
+
 class EvalModelOutputs(BaseModel):
     """
     The files a run made, by SHA-256. They are Files of the graph.
@@ -2583,6 +2624,31 @@ class EvalModelProgress(BaseModel):
 
     step: Annotated[int, Field(ge=0)]
     total_steps: Annotated[int, Field(ge=0)]
+
+
+class EvalModelRunRequest(BaseModel):
+    """
+    The GPU, region and limits of a training run.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    gpu: Annotated[str, Field(description='A GPU of `GET /v1/compute/gpus`.')]
+    max_eur: Annotated[
+        float | None,
+        Field(
+            description='The most the run can charge for all its pods, in EUR with VAT, more\nthan 0 and at most 1,000, two decimals. The same amount is reserved from\nthe prepaid balance. Default 10.'
+        ),
+    ] = None
+    max_minutes: Annotated[
+        int | None,
+        Field(
+            description='The most pod time the run bills in all, 1 to 720 minutes (12 hours).\nDefault 120.',
+            ge=0,
+        ),
+    ] = None
+    region: Annotated[str, Field(description='A region of that GPU.')]
 
 
 class EvalModelStatus(Enum):
@@ -2936,6 +3002,272 @@ class EvalSurface(Enum):
     sparql = 'sparql'
     search = 'search'
     ask = 'ask'
+
+
+class EvalTrainArtifactReceipt(BaseModel):
+    """
+    The answer to an upload of `POST /v1/evals/runs/artifact`.
+    """
+
+    bytes: Annotated[int, Field(ge=0)]
+    kind: Annotated[
+        str,
+        Field(description='`resume`, `weights`, `config`, `metrics` or `predictions`.'),
+    ]
+    sha256: str
+    status: EvalModelStatus
+
+
+class Type5(Enum):
+    log = 'log'
+
+
+class EvalTrainEvent1(BaseModel):
+    """
+    A line of the recipe's log (at most 4,096 characters).
+    """
+
+    level: str | None = None
+    text: str
+    type: Type5
+
+
+class Type6(Enum):
+    heartbeat = 'heartbeat'
+
+
+class EvalTrainEvent2(BaseModel):
+    """
+    The container is alive.
+    """
+
+    type: Type6
+
+
+class Type7(Enum):
+    progress = 'progress'
+
+
+class EvalTrainEvent3(BaseModel):
+    """
+    `step` of `total_steps` optimiser steps, or `done` of `total` images while
+    the container stages them (the form of contract 1).
+    """
+
+    done: Annotated[int | None, Field(ge=0)] = None
+    step: Annotated[int | None, Field(ge=0)] = None
+    total: Annotated[int | None, Field(ge=0)] = None
+    total_steps: Annotated[int | None, Field(ge=0)] = None
+    type: Type7
+
+
+class Type8(Enum):
+    state = 'state'
+
+
+class EvalTrainEvent4(BaseModel):
+    """
+    The container's state: `running` (the images are staged, training starts)
+    or `uploading` (training ended and the artifacts follow).
+    """
+
+    state: EvalModelStatus
+    type: Type8
+
+
+class Type9(Enum):
+    metric = 'metric'
+
+
+class EvalTrainEvent5(BaseModel):
+    """
+    A value of the training curve: the last value of each name goes into the
+    model's record.
+    """
+
+    name: str
+    step: Annotated[int, Field(ge=0)]
+    type: Type9
+    value: float
+
+
+class Type10(Enum):
+    checkpoint = 'checkpoint'
+
+
+class EvalTrainEvent6(BaseModel):
+    """
+    A resume checkpoint was uploaded whole (`kind=resume`): name it.
+    """
+
+    bytes: Annotated[int, Field(ge=0)]
+    sha256: str
+    step: Annotated[int, Field(ge=0)]
+    type: Type10
+
+
+class Type11(Enum):
+    error = 'error'
+
+
+class EvalTrainEvent7(BaseModel):
+    """
+    The run cannot go on: `reason` is `oom`, `bad_output` or `request`.
+    """
+
+    message: str | None = None
+    reason: EvalBoxArmReason
+    type: Type11
+
+
+class EvalTrainEventsReceipt(BaseModel):
+    """
+    The answer to events: where the run is.
+    """
+
+    status: EvalModelStatus
+    stop: Annotated[
+        bool,
+        Field(
+            description='The run must stop (it was cancelled, or its limits were reached): the\ncontainer exits.'
+        ),
+    ]
+
+
+class EvalTrainEventsRequest(BaseModel):
+    """
+    `POST /v1/evals/runs/events` with a token of kind `train`: up to 200 events.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    events: list[
+        EvalTrainEvent1
+        | EvalTrainEvent2
+        | EvalTrainEvent3
+        | EvalTrainEvent4
+        | EvalTrainEvent5
+        | EvalTrainEvent6
+        | EvalTrainEvent7
+    ]
+
+
+class EvalTrainInputBase(BaseModel):
+    """
+    Where a training run starts: the recipe's base weights, which the image
+    holds, or the weights of a trained model, which the container reads from
+    `url` with the run token.
+    """
+
+    kind: Annotated[str, Field(description='`recipe` or `model`.')]
+    sha256: str
+    url: str | None = None
+
+
+class EvalTrainInputDataset(BaseModel):
+    """
+    A dataset of the input, with the items the manifest holds of it.
+    """
+
+    id: str
+    items: Annotated[int, Field(ge=0)]
+    role: str
+    weight: float | None = None
+
+
+class EvalTrainInputLimits(BaseModel):
+    """
+    The most bytes an upload holds, by kind.
+    """
+
+    resume: Annotated[int, Field(ge=0)]
+    weights: Annotated[int, Field(ge=0)]
+
+
+class EvalTrainInputManifest(BaseModel):
+    """
+    The manifest of the run: one immutable file. The container reads its rows
+    from `pages`.
+    """
+
+    items: Annotated[int, Field(ge=0)]
+    pages: Annotated[
+        str, Field(description='The route that serves the rows in pages of 500.')
+    ]
+    sha256: str
+
+
+class EvalTrainInputResume(BaseModel):
+    """
+    The checkpoint a resumed pod starts from.
+    """
+
+    sha256: str
+    step: Annotated[int, Field(ge=0)]
+    url: Annotated[
+        str,
+        Field(description="Read the checkpoint's bytes from here with the run token."),
+    ]
+
+
+class EvalTrainInputUpload(BaseModel):
+    """
+    Where the container sends its artifacts.
+    """
+
+    limits: EvalTrainInputLimits
+    url: str
+
+
+class EvalTrainItem(BaseModel):
+    """
+    A row of the manifest with the URL of its image.
+    """
+
+    boxes: list[EvalBox]
+    dataset: str
+    file: str
+    height: Annotated[int | None, Field(ge=0)] = None
+    ignore: list[EvalBox]
+    item: str
+    labels: list[str]
+    url: Annotated[
+        str, Field(description="Read the image's bytes from here with the run token.")
+    ]
+    width: Annotated[int | None, Field(ge=0)] = None
+
+
+class EvalTrainItemsPage(BaseModel):
+    """
+    `GET /v1/evals/runs/items?cursor=`: a page of the manifest, at most 500 rows.
+    """
+
+    items: list[EvalTrainItem]
+    next_cursor: Annotated[
+        str | None,
+        Field(
+            description='Pass as `cursor` to read the next page. Absent on the last page.'
+        ),
+    ] = None
+    object: Annotated[str, Field(description='`list`.')]
+
+
+class EvalTrainManifestRow(BaseModel):
+    """
+    One row of the manifest: an item of a dataset, as the run saw it.
+    """
+
+    boxes: list[EvalBox]
+    dataset: str
+    file: Annotated[str, Field(description="The SHA-256 of the image's file.")]
+    height: Annotated[int | None, Field(ge=0)] = None
+    ignore: Annotated[list[EvalBox], Field(description='Ignore regions.')]
+    item: Annotated[str, Field(description="The item's name.")]
+    labels: Annotated[
+        list[str], Field(description='The labels the item is labelled for.')
+    ]
+    width: Annotated[int | None, Field(ge=0)] = None
 
 
 class EvalVerdict(Enum):
@@ -15410,6 +15742,80 @@ class EvalLabelRequest(BaseModel):
     valid: bool | None = None
 
 
+class EvalModelContinueRequest(BaseModel):
+    """
+    `POST /v1/evals/models/continue?id=`: a new model that starts from the last
+    resume checkpoint of a model whose run ended without weights (`failed` or
+    `cancelled`). It trains on the same manifest, with the same recipe, base and
+    params.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: Annotated[str, Field(description="The new model's name, as for a create.")]
+    run: EvalModelRunRequest | None = None
+
+
+class EvalModelCreateRequest(BaseModel):
+    """
+    `POST /v1/evals/models`: train a model.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    base: Annotated[
+        str | None,
+        Field(
+            description="`null`: the recipe's base weights. A trained model as the base is not\nsupported yet (400); `continue` goes on from the last checkpoint of a\nstopped run."
+        ),
+    ] = None
+    datasets: Annotated[
+        list[EvalModelDatasetRequest],
+        Field(
+            description='The datasets the run reads: at least one with role `train`.'
+        ),
+    ]
+    name: Annotated[
+        str,
+        Field(
+            description="The model's name: letters, digits and `. _ : @ -`. A name is one model in\na graph, so the same request again answers the model as it stands."
+        ),
+    ]
+    params: Annotated[
+        dict[str, str] | None,
+        Field(
+            description="The recipe's params, as strings. An unknown key is 400\n`train_recipe_param`."
+        ),
+    ] = None
+    recipe: Annotated[
+        str, Field(description='A recipe of `GET /v1/evals/models` (task `train`).')
+    ]
+    run: EvalModelRunRequest
+
+
+class EvalModelEstimate(BaseModel):
+    """
+    The estimate of a training run.
+    """
+
+    max_eur: Annotated[
+        float,
+        Field(
+            description='The most a run with the default limits charges: what it reserves from the\nprepaid balance.'
+        ),
+    ]
+    quote: EvalRunQuote
+    seconds: Annotated[
+        int,
+        Field(
+            description='About how long the GPU is held, in seconds: the start-up, the staging of\nthe images, the steps and the upload. Start-up seconds are billed.',
+            ge=0,
+        ),
+    ]
+
+
 class EvalModelFigures(BaseModel):
     """
     The figures of a model's training. A figure the run has not reached is
@@ -15423,6 +15829,23 @@ class EvalModelFigures(BaseModel):
     steps_planned: Annotated[int | None, Field(ge=0)] = None
     stopped_early: EvalModelStopped | None = None
     train_seconds: Annotated[int | None, Field(ge=0)] = None
+
+
+class EvalModelLogs(BaseModel):
+    """
+    `GET /v1/evals/models/logs`: the log of a training run, oldest first.
+    """
+
+    data: list[EvalBoxArmLogLine]
+    has_more: bool
+    next_cursor: Annotated[
+        str | None,
+        Field(
+            description='Pass as `cursor` to read the lines after these. It is also set on the\nlast page: a client that follows a run asks again with it.'
+        ),
+    ] = None
+    object: Annotated[str, Field(description='`list`.')]
+    status: EvalModelStatus
 
 
 class EvalModelRun(BaseModel):
@@ -15515,6 +15938,50 @@ class EvalShown(BaseModel):
 
     count: Annotated[int, Field(description='The hits that passed it.', ge=0)]
     cut: Annotated[SearchShown, Field(description="The app's cut.")]
+
+
+class EvalTrainInput(BaseModel):
+    """
+    `GET /v1/evals/runs/input` for a run with a token of kind `train`: what a
+    training container reads as `/run/input.json`.
+    """
+
+    attempt: Annotated[
+        int,
+        Field(
+            description="The pod's number: 1 for the first, 2 and 3 for a resume.", ge=0
+        ),
+    ]
+    base: EvalTrainInputBase
+    checkpoint_every_seconds: Annotated[int, Field(ge=0)]
+    classes: Annotated[
+        list[EvalRunInputLabel],
+        Field(
+            description='The training classes in order; a dataset label maps to a class by name.'
+        ),
+    ]
+    contract: Annotated[int, Field(description='2.', ge=0)]
+    datasets: list[EvalTrainInputDataset]
+    deadline: Annotated[
+        str, Field(description='RFC 3339: the run is stopped at this time.')
+    ]
+    events: EvalRunInputEvents
+    manifest: EvalTrainInputManifest
+    params: Annotated[
+        dict[str, str] | None,
+        Field(description="The params after the recipe's defaults."),
+    ] = None
+    recipe: str
+    resume: EvalTrainInputResume | None = None
+    run_id: str
+    save_by: Annotated[
+        str,
+        Field(
+            description='RFC 3339: the recipe stops training at this time, saves its weights and\nuploads them.'
+        ),
+    ]
+    task: Annotated[str, Field(description='`train`.')]
+    upload: EvalTrainInputUpload
 
 
 class EvidenceInput1(BaseModel):
