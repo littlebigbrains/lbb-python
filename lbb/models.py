@@ -2209,6 +2209,7 @@ class EvalDatasetKind(Enum):
 
     values = 'values'
     boxes = 'boxes'
+    examples = 'examples'
 
 
 EvalDatasetKindOrStr = Annotated[
@@ -2239,6 +2240,26 @@ class EvalDatasetLabelsRequest(BaseModel):
     ] = None
 
 
+class EvalDatasetProfileRequest(BaseModel):
+    """
+    `POST /v1/evals/datasets/profile`: replace the profile of an examples
+    dataset. A revision is written once and read only after the dataset's record
+    points at it. `expected_rev` is the `profile_rev` the caller read.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    expected_rev: Annotated[int, Field(ge=0)]
+    id: str
+    profile: Annotated[
+        Any,
+        Field(
+            description='The task profile, JSON `{"v": 1, "slots": […], "labels": […], …}`\n(design 4.9). A label keeps its code by name; a new label takes the next\ncode; a code is never reused.'
+        ),
+    ]
+
+
 class EvalDatasetRecord(BaseModel):
     """
     One input of an export (`records.json` of a template): its name, its
@@ -2267,6 +2288,412 @@ class EvalDatasetStorage(Enum):
 
     object = 'object'
     graph = 'graph'
+
+
+class EvalExampleAdjudicateRequest(BaseModel):
+    """
+    `POST /v1/evals/examples/adjudicate`: adjudicate the judgments of one
+    example now. With `pick`, the owner settles the items it names: each id is
+    the id of one judgment, whose copy becomes gold (`adjudication: owner`).
+    Without `pick`, the dataset's rule runs (`majority`), and a `none` or
+    `owner` dataset answers where the adjudication stands.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    dataset: str
+    example: Annotated[str, Field(description="The example's key or its id.")]
+    pick: list[str] | None = None
+
+
+class EvalExampleCommit(BaseModel):
+    """
+    One commit that changed an example.
+    """
+
+    added: Annotated[int, Field(description='Statements the commit added.', ge=0)]
+    at: Annotated[
+        str | None, Field(description='RFC 3339, when the commit was written.')
+    ] = None
+    removed: Annotated[int, Field(description='Statements the commit removed.', ge=0)]
+    seq: Annotated[int, Field(description='The graph commit.', ge=0)]
+
+
+class EvalExampleDeleted(BaseModel):
+    """
+    `DELETE /v1/evals/examples`: the example was deleted (a save to the empty
+    state). A delete repeated answers the same.
+    """
+
+    commit_seq: Annotated[int | None, Field(ge=0)] = None
+    deleted: Annotated[bool, Field(description='Always `true`.')]
+    id: str
+    object: Annotated[str, Field(description='`example`.')]
+
+
+class EvalExampleFile(BaseModel):
+    """
+    A File an example's slot names.
+    """
+
+    bytes: Annotated[int | None, Field(ge=0)] = None
+    name: str | None = None
+    sha256: str
+
+
+class EvalExampleHistory(BaseModel):
+    """
+    `GET /v1/evals/examples/history`: the commits that changed the example,
+    newest first.
+    """
+
+    commits: list[EvalExampleCommit]
+    dataset: str
+    has_more: bool
+    id: str
+    next_cursor: str | None = None
+    object: Annotated[str, Field(description='`example_history`.')]
+
+
+class EvalExampleItemResult(Enum):
+    """
+    The result of the adjudication of one judged item.
+    """
+
+    decisive = 'decisive'
+    tie = 'tie'
+    undecided = 'undecided'
+    all_abstained = 'all_abstained'
+
+
+class EvalExampleJudgedItem(BaseModel):
+    """
+    One judged item: a pair, or a run.
+    """
+
+    gold: Annotated[
+        str | None,
+        Field(
+            description='The id of the gold written for the item, when there is one.'
+        ),
+    ] = None
+    judgments: Annotated[
+        list[str],
+        Field(
+            description='The judgments that agreed, or, for an undecided item, the candidates to\npick from.'
+        ),
+    ]
+    label: Annotated[
+        str | None, Field(description='The label of a run, absent for a preference.')
+    ] = None
+    result: EvalExampleItemResult
+
+
+class EvalExampleLink(BaseModel):
+    """
+    A link to another annotation of the same example (a profile `links` name).
+    """
+
+    name: str
+    to: str
+
+
+class EvalExampleOriginKind(Enum):
+    """
+    Where the data of a dataset came from: the rights preset of its roots.
+    """
+
+    synthetic = 'synthetic'
+    public_permissive = 'public_permissive'
+    public_non_commercial = 'public_non_commercial'
+    public_unknown = 'public_unknown'
+    upload = 'upload'
+    restricted = 'restricted'
+
+
+class EvalExampleOutcome(Enum):
+    """
+    The outcome of a preference.
+    """
+
+    a = 'a'
+    b = 'b'
+    tie = 'tie'
+    abstain = 'abstain'
+
+
+class EvalExampleSaveOutcome(Enum):
+    """
+    What a save did to one example.
+    """
+
+    created = 'created'
+    updated = 'updated'
+    unchanged = 'unchanged'
+
+
+class EvalExampleSaved(BaseModel):
+    """
+    The answer for one example of a save.
+    """
+
+    annotation_ids: Annotated[
+        list[str],
+        Field(
+            description="The annotation ids in the order of the request's `annotations`: the\nclient's own, or the ones the server minted."
+        ),
+    ]
+    id: Annotated[
+        str, Field(description='`ex_` and 24 hex of the dataset and the key.')
+    ]
+    key: str
+    outcome: EvalExampleSaveOutcome
+    rev: Annotated[
+        str,
+        Field(
+            description="The example's revision now: pass it as `expected_rev` of the next save."
+        ),
+    ]
+
+
+class EvalExampleSaving(BaseModel):
+    """
+    A save of an example in parts that is open.
+    """
+
+    done: Annotated[int, Field(description='Commits done.', ge=0)]
+    parts: Annotated[int, Field(description='Commits planned.', ge=0)]
+    save: Annotated[str, Field(description='`sv_…`.')]
+
+
+class EvalExampleSlot(BaseModel):
+    """
+    A named input of an example. Exactly one of `file`, `text` or `entity` is
+    set. A text of more than 4,096 bytes is stored as a File and read back as
+    that File.
+    """
+
+    as_of: Annotated[int | None, Field(ge=0)] = None
+    candidate_id: Annotated[
+        str | None, Field(description="A candidate's id, for example `a7`.")
+    ] = None
+    entity: Annotated[
+        str | None, Field(description='The IRI of a graph entity, read as of `as_of`.')
+    ] = None
+    file: Annotated[
+        str | None, Field(description='The SHA-256 of a File of the graph.')
+    ] = None
+    height: Annotated[int | None, Field(ge=0)] = None
+    index: Annotated[
+        int | None, Field(description='The element of a list slot.', ge=0)
+    ] = None
+    media: str | None = None
+    name: str
+    role: Annotated[
+        str | None,
+        Field(description='`system`, `user`, `assistant` or `tool` for a chat turn.'),
+    ] = None
+    text: str | None = None
+    width: Annotated[
+        int | None, Field(description='Pixels, for an image slot.', ge=0)
+    ] = None
+
+
+class EvalExampleSplit(Enum):
+    """
+    The split of an example. An example without a split is unassigned.
+    """
+
+    train = 'train'
+    val = 'val'
+    test = 'test'
+    holdout = 'holdout'
+
+
+class EvalExampleStance(Enum):
+    """
+    What an annotation is for. `gold` is what a model must reproduce, `exclude`
+    masks a region out, `context` informs the model or the measuring code (a
+    calibration, an exemplar), `judgment` is one rater's answer, kept in that rater's scope.
+    """
+
+    gold = 'gold'
+    exclude = 'exclude'
+    context = 'context'
+    judgment = 'judgment'
+
+
+class EvalExampleStatus(Enum):
+    """
+    Where a person is with an example.
+    """
+
+    todo = 'todo'
+    in_progress = 'in_progress'
+    done = 'done'
+    skipped = 'skipped'
+
+
+class EvalExampleSummary(BaseModel):
+    """
+    One example in a list.
+    """
+
+    annotations: Annotated[
+        int, Field(description='Annotations in the example scope.', ge=0)
+    ]
+    group: str | None = None
+    id: str
+    judgments: Annotated[int, Field(description='Judgments of every rater.', ge=0)]
+    key: str
+    name: str | None = None
+    position: Annotated[int, Field(ge=0)]
+    resolved: Annotated[
+        bool | None,
+        Field(
+            description='The example has judgments that disagree and no owner gold settles every\nitem (queue `disagree`); `true` when settled (`resolved`).'
+        ),
+    ] = None
+    split: EvalExampleSplit | None = None
+    status: EvalExampleStatus
+    uncertain: bool
+
+
+class EvalExampleTarget(BaseModel):
+    """
+    What an annotation points at: a slot (and an element of a list slot),
+    another annotation of the example, or, with nothing set, the example.
+    """
+
+    annotation: str | None = None
+    index: Annotated[int | None, Field(ge=0)] = None
+    slot: str | None = None
+
+
+class EvalExamplesAgreement(BaseModel):
+    """
+    Agreement of the raters, per judged item.
+    """
+
+    abstain: Annotated[int, Field(ge=0)]
+    examples_all_items_with_majority: Annotated[
+        int, Field(description='Examples where every item has a majority.', ge=0)
+    ]
+    examples_judged: Annotated[
+        int, Field(description='Examples with at least one judgment.', ge=0)
+    ]
+    items: Annotated[int, Field(description='Judged items (a pair, a run).', ge=0)]
+    judgments: Annotated[int, Field(description='Judgments in all.', ge=0)]
+    kappa: Annotated[
+        float | None,
+        Field(
+            description="Cohen's kappa for two raters on categorical items (preferences); absent\nfor geometry and for other numbers of raters."
+        ),
+    ] = None
+    share_with_majority: Annotated[
+        float | None,
+        Field(
+            description='`with_majority` over `items`; absent when no item was judged.'
+        ),
+    ] = None
+    tie: Annotated[int, Field(ge=0)]
+    with_majority: Annotated[
+        int, Field(description='Items with a majority (decisive or tie).', ge=0)
+    ]
+
+
+class EvalExamplesCounts(BaseModel):
+    """
+    Examples by status and split, of one examples dataset.
+    """
+
+    by_split: Annotated[
+        dict[str, int],
+        Field(
+            description='`train`, `val`, `test`, `holdout` and `unassigned`: a key for each.'
+        ),
+    ]
+    by_status: Annotated[
+        dict[str, int],
+        Field(description='`todo`, `in_progress`, `done`, `skipped`: a key for each.'),
+    ]
+    examples: Annotated[int, Field(ge=0)]
+
+
+class EvalExamplesLabel(BaseModel):
+    """
+    One label of the profile with its code and its use.
+    """
+
+    code: Annotated[int, Field(ge=0)]
+    name: str
+    selectors: list[str]
+
+
+class EvalExamplesQueues(BaseModel):
+    """
+    Counts of the label-page queues.
+    """
+
+    audit: Annotated[
+        int,
+        Field(
+            description='A random audit sample: examples of status `done`, ordered by a hash of\nthe id.',
+            ge=0,
+        ),
+    ]
+    disagree: Annotated[
+        int,
+        Field(
+            description='Examples with judgments that have no majority, and no owner gold yet.',
+            ge=0,
+        ),
+    ]
+    proposals: Annotated[
+        int, Field(description='Always 0 until the experiments leg.', ge=0)
+    ]
+    todo: Annotated[
+        int, Field(description='Examples not `done` and not `skipped`.', ge=0)
+    ]
+    uncertain: Annotated[
+        int, Field(description='Examples with an annotation marked `uncertain`.', ge=0)
+    ]
+
+
+class EvalExamplesReport(BaseModel):
+    """
+    `GET /v1/evals/datasets/report`: the state of an examples dataset: counts,
+    queues, agreement per judged item and the label list. It reads every example
+    (at most 5,000), so it is for the dataset page, not for a loop.
+    """
+
+    agreement: EvalExamplesAgreement
+    counts: EvalExamplesCounts
+    dataset: str
+    labels: Annotated[
+        list[EvalExamplesLabel], Field(description='The whole label list, never cut.')
+    ]
+    object: Annotated[str, Field(description='`examples_report`.')]
+    profile_rev: Annotated[int, Field(ge=0)]
+    queues: EvalExamplesQueues
+
+
+class EvalExamplesSaved(BaseModel):
+    """
+    `POST /v1/evals/examples`: the examples saved.
+    """
+
+    commit_seq: Annotated[
+        int | None,
+        Field(
+            description='The graph commit of the save; absent when nothing changed.',
+            ge=0,
+        ),
+    ] = None
+    dataset: str
+    object: Annotated[str, Field(description='`example_save`.')]
+    results: list[EvalExampleSaved]
 
 
 class EvalExperimentApplied(BaseModel):
@@ -15577,6 +16004,18 @@ class EvalCocoImage(BaseModel):
     width: Annotated[int, Field(ge=0)]
 
 
+class EvalDatasetOrigin(BaseModel):
+    """
+    The origin of an examples dataset: `{kind}`. Set when the dataset is
+    created.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    kind: EvalExampleOriginKind
+
+
 class EvalDatasetSource(BaseModel):
     """
     The origin of an item: its kind and the id of the test, review item or
@@ -15585,6 +16024,233 @@ class EvalDatasetSource(BaseModel):
 
     id: str | None = None
     kind: EvalDatasetSourceKind
+
+
+class EvalExampleAdjudication(BaseModel):
+    """
+    Where the adjudication of an example stands.
+    """
+
+    items: list[EvalExampleJudgedItem]
+    mode: Annotated[
+        str, Field(description='`none`, `majority` or `owner`, from the profile.')
+    ]
+    raters: Annotated[
+        int, Field(description='Raters who judged, abstainers included.', ge=0)
+    ]
+    resolved: Annotated[
+        bool,
+        Field(
+            description='Every item that had no majority is settled by an owner gold.'
+        ),
+    ]
+
+
+class EvalExampleAnnotation(BaseModel):
+    """
+    An annotation as the server answers it: the mirror of the crate's
+    `Annotation`. `selector` is a typed selector (`{"t":"polyline","v":[…]}`; the
+    types are `box`, `point`, `polyline`, `polygon`, `keypoints`, `mask`, `span`,
+    `turn`, `time`, `cell`).
+    """
+
+    adjudication: Annotated[
+        str | None, Field(description='`majority` or `owner` on an adjudicated gold.')
+    ] = None
+    agent: Annotated[
+        str,
+        Field(
+            description='Who made it: `account:<id>`, `key:<id>`, `model:…`, `judge:…`, `import:…`.'
+        ),
+    ]
+    body: Annotated[
+        dict[str, Any],
+        Field(
+            description="What the annotation says, by `kind` (see [`EvalExampleBody`]): `label`,\n`calibration` (`per_px`, `unit`), `exemplar` (`label`), `value`\n(`property`, `value`, `unit?`, `accept?`), `preference` (`a`, `b`,\n`outcome`, `margin?`) or `abstain`. A free object in the OpenAPI document:\na tagged union would number the generated SDK's anonymous enums anew."
+        ),
+    ]
+    confidence: float | None = None
+    derived_from: Annotated[
+        list[str] | None,
+        Field(description='The judgments a gold was adjudicated from.'),
+    ] = None
+    id: Annotated[
+        str,
+        Field(
+            description='Stable: it survives a reorder and the delete of other annotations.'
+        ),
+    ]
+    links: list[EvalExampleLink] | None = None
+    properties: Annotated[
+        dict[str, Any] | None,
+        Field(description='Typed properties the profile allows, at most 16.'),
+    ] = None
+    proposed_by: str | None = None
+    selector: Any | None = None
+    stance: EvalExampleStance
+    target: EvalExampleTarget | None = None
+    uncertain: bool | None = None
+    via: Annotated[
+        str | None,
+        Field(description='`mcp` when an agent wrote it through the MCP tools.'),
+    ] = None
+
+
+class EvalExampleAnnotationWrite(BaseModel):
+    """
+    An annotation in a write: no `agent`, `via`, `proposed_by`, `derived_from`
+    or `adjudication` (the server sets them). A missing `id` is minted (`an_`
+    and 16 hex); a client id is `[A-Za-z0-9_-]{1,40}`, unique in the example.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    body: Annotated[
+        dict[str, Any],
+        Field(
+            description="What the annotation says, by `kind` (see [`EvalExampleBody`]): `label`,\n`calibration` (`per_px`, `unit`), `exemplar` (`label`), `value`\n(`property`, `value`, `unit?`, `accept?`), `preference` (`a`, `b`,\n`outcome`, `margin?`) or `abstain`. A free object in the OpenAPI document:\na tagged union would number the generated SDK's anonymous enums anew."
+        ),
+    ]
+    confidence: float | None = None
+    id: str | None = None
+    links: list[EvalExampleLink] | None = None
+    properties: dict[str, Any] | None = None
+    selector: Any | None = None
+    stance: EvalExampleStance | None = None
+    target: EvalExampleTarget | None = None
+    uncertain: bool | None = None
+
+
+class EvalExampleJudged(BaseModel):
+    """
+    `POST /v1/evals/examples/judgments` and `…/adjudicate`: what was saved and
+    where the adjudication stands.
+    """
+
+    adjudication: EvalExampleAdjudication
+    annotation_ids: Annotated[
+        list[str] | None,
+        Field(description='The annotation ids in the order of the request.'),
+    ] = None
+    commit_seq: Annotated[
+        int | None,
+        Field(
+            description='The graph commit of the last write; absent when nothing changed.',
+            ge=0,
+        ),
+    ] = None
+    dataset: str
+    id: str
+    object: Annotated[str, Field(description='`example`.')]
+    rater: Annotated[
+        str | None,
+        Field(description='The rater whose judgments were saved (`account:42`).'),
+    ] = None
+
+
+class EvalExampleJudgmentRequest(BaseModel):
+    """
+    `POST /v1/evals/examples/judgments`: a rater's judgments of one example,
+    saved in the rater's own scope. A rater judges an example once.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    annotations: Annotated[
+        list[EvalExampleAnnotationWrite],
+        Field(
+            description="The rater's annotations; each is a `judgment`. An abstention is one\nannotation with the body `abstain`."
+        ),
+    ]
+    dataset: str
+    example: Annotated[str, Field(description="The example's key or its id (`ex_…`).")]
+    rater: Annotated[
+        str | None,
+        Field(
+            description='A name for the rater, 1 to 40 characters of `A-Za-z0-9_-`: one key or\nsession may judge as several raters. Absent: the caller is the rater.'
+        ),
+    ] = None
+    via: Annotated[
+        str | None, Field(description='`mcp` when the MCP tools save for an agent.')
+    ] = None
+
+
+class EvalExampleList(BaseModel):
+    """
+    `GET /v1/evals/examples`: a page of examples, ordered by position and key.
+    """
+
+    data: list[EvalExampleSummary]
+    dataset: str
+    has_more: bool
+    next_cursor: str | None = None
+    object: Annotated[str, Field(description='`example_list`.')]
+
+
+class EvalExampleWrite(BaseModel):
+    """
+    An example in a save: its facts in full. The save replaces the example's
+    scope: an annotation it leaves out is removed, one it keeps by `id` keeps its
+    facts. It carries no judgments (a rater saves them with
+    `POST /v1/evals/examples/judgments`).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    annotations: list[EvalExampleAnnotationWrite] | None = None
+    expected_rev: Annotated[
+        str | None,
+        Field(
+            description='The revision the caller read (`rev` of the example). The save is refused\nwith 409 `example_rev_mismatch` when the example changed since. Absent:\nno check. An example that does not exist has no revision: send none.'
+        ),
+    ] = None
+    group: str | None = None
+    independence: str | None = None
+    key: Annotated[
+        str,
+        Field(
+            description="The example's key, 1 to 200 characters, no control character. The id\n(`ex_…`) comes from it, so the same key is the same example."
+        ),
+    ]
+    labelled_for: list[str] | None = None
+    name: str | None = None
+    position: Annotated[
+        int | None,
+        Field(
+            description="The place in the queue; absent keeps the example's place, or 0.",
+            ge=0,
+        ),
+    ] = None
+    properties: Annotated[
+        dict[str, Any] | None,
+        Field(
+            description='Properties of the example itself (`"on": "example"` in the profile).'
+        ),
+    ] = None
+    slots: list[EvalExampleSlot] | None = None
+    split: EvalExampleSplit | None = None
+    status: EvalExampleStatus
+
+
+class EvalExamplesSaveRequest(BaseModel):
+    """
+    `POST /v1/evals/examples`: save up to 50 examples in one commit.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    dataset: Annotated[str, Field(description="The dataset's id (`ds_…`).")]
+    examples: list[EvalExampleWrite]
+    via: Annotated[
+        str | None,
+        Field(
+            description="`mcp` when the MCP tools save for an agent: the server records `via: mcp`\non every annotation of the save, and refuses the agent's gold on a `test`\nor `holdout` example."
+        ),
+    ] = None
 
 
 class EvalExperimentArm(BaseModel):
@@ -23422,6 +24088,90 @@ class EvalCocoExport(BaseModel):
     info: EvalCocoInfo
 
 
+class EvalExample(BaseModel):
+    """
+    An example as the server answers it: the mirror of the crate's `Example`.
+    """
+
+    annotations: Annotated[
+        list[EvalExampleAnnotation] | None,
+        Field(description='Gold, context and exclude annotations: the example scope.'),
+    ] = None
+    group: Annotated[
+        str | None, Field(description='A report group: a floor, a system.')
+    ] = None
+    independence: Annotated[
+        str | None,
+        Field(
+            description='Examples of one independence group never split across train and test.'
+        ),
+    ] = None
+    judgments: Annotated[
+        list[EvalExampleAnnotation] | None,
+        Field(description="Each rater's own annotations (stance `judgment`)."),
+    ] = None
+    key: Annotated[
+        str,
+        Field(
+            description="The caller's key, at most 200 characters; the id comes from it."
+        ),
+    ]
+    labelled_for: Annotated[
+        list[str] | None,
+        Field(description='The labels a person checked on this example.'),
+    ] = None
+    name: str | None = None
+    position: Annotated[int | None, Field(ge=0)] = None
+    properties: Annotated[
+        dict[str, Any] | None,
+        Field(
+            description='Properties of the example itself, the ones the profile declares with\n`"on": "example"` (a store, a well, a floor): typed values, as an\nannotation\'s `properties`, at most 16.'
+        ),
+    ] = None
+    slots: list[EvalExampleSlot] | None = None
+    split: EvalExampleSplit | None = None
+    status: EvalExampleStatus
+
+
+class EvalExampleRead(BaseModel):
+    """
+    `GET /v1/evals/examples/get`: one example.
+    """
+
+    adjudication: EvalExampleAdjudication | None = None
+    commit_seq: Annotated[
+        int | None, Field(description='The graph commit the example was read at.', ge=0)
+    ] = None
+    dataset: str
+    example: Annotated[
+        EvalExample,
+        Field(
+            description="The example. A dataset with `raters.blind` answers only the caller's own\njudgments."
+        ),
+    ]
+    files: Annotated[
+        list[EvalExampleFile] | None,
+        Field(
+            description='The File each slot names, with the name and size the graph knows.'
+        ),
+    ] = None
+    id: Annotated[str, Field(description='`ex_…`.')]
+    me: Annotated[
+        str,
+        Field(
+            description="The caller's agent key (`account:<id>`, `key:<id>`, `token`): the agent\nof the caller's own annotations. A rater named with `rater` judges as\n`<me>:<rater>`."
+        ),
+    ]
+    object: Annotated[str, Field(description='`example`.')]
+    rev: Annotated[
+        str,
+        Field(
+            description="The revision of the example's own facts (not its judgments): an opaque\nhash, the same for the same state."
+        ),
+    ]
+    saving: EvalExampleSaving | None = None
+
+
 class EvalExpectedValue(BaseModel):
     """
     One value of an item: a value a correct run writes, or, in `leave_out`,
@@ -27348,6 +28098,7 @@ class EvalDataset(BaseModel):
             ge=0,
         ),
     ] = None
+    counts: EvalExamplesCounts | None = None
     created: Annotated[str, Field(description='RFC 3339, UTC.')]
     id: Annotated[str, Field(description='`ds_` and an opaque suffix.')]
     install: EvalDatasetInstall | None = None
@@ -27367,6 +28118,20 @@ class EvalDataset(BaseModel):
         ),
     ] = None
     object: Annotated[str, Field(description='`eval_dataset`.')]
+    origin: EvalDatasetOrigin | None = None
+    profile: Annotated[
+        Any | None,
+        Field(
+            description='`examples`: the task profile of the current revision (design 4.9): JSON\n`{"v": 1, "slots": […], "labels": […], "properties": […], "links": […],\n"contexts": […], "calculators": […], "raters": {…}, "independence": "…",\n"tasks": […]}`. Absent for the other kinds.'
+        ),
+    ] = None
+    profile_rev: Annotated[
+        int | None,
+        Field(
+            description='`examples`: the revision of `profile`, from 1. A change of the profile\n(`POST /v1/evals/datasets/profile`) passes it as `expected_rev`.',
+            ge=0,
+        ),
+    ] = None
     public: Annotated[
         bool | None,
         Field(
@@ -27393,6 +28158,13 @@ class EvalDatasetCreateRequest(BaseModel):
     items: list[EvalDatasetItem] | None = None
     kind: EvalDatasetKind
     name: str
+    origin: EvalDatasetOrigin | None = None
+    profile: Annotated[
+        Any | None,
+        Field(
+            description='`examples` only: the task profile (design 4.9), at most 64 labels.'
+        ),
+    ] = None
     public: Annotated[
         bool | None,
         Field(
@@ -27400,6 +28172,12 @@ class EvalDatasetCreateRequest(BaseModel):
         ),
     ] = None
     source: EvalDatasetSource | None = None
+    template: Annotated[
+        str | None,
+        Field(
+            description='`examples` only: the name of a template, a profile the dataset starts\nfrom (`drawing.takeoff`, `pref.pairs`). Give `template` or `profile`.'
+        ),
+    ] = None
 
 
 class EvalDatasetExpected(BaseModel):

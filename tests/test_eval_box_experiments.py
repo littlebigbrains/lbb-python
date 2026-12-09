@@ -172,7 +172,7 @@ class EvalBoxExperimentsTests(unittest.TestCase):
     def test_an_experiment_with_a_kind_or_format_a_newer_server_adds_still_parses(self) -> None:
         seen: list[httpx.Request] = []
         newer = experiment()
-        newer["kind"] = "examples"
+        newer["kind"] = "future_kind"
         newer["arms"] = [{**ARM, "added": "2026-11-28T10:00:00.000000Z", "format": "yolo_txt"}]
         responses: list[dict[str, Any]] = [
             {"json": {"object": "list", "data": [experiment(), newer], "has_more": False}},
@@ -184,7 +184,7 @@ class EvalBoxExperimentsTests(unittest.TestCase):
         known, unknown = page.data
         self.assertIs(known.kind, models.EvalDatasetKind.boxes)
         self.assertIs(known.arms[0].format, models.EvalBoxPredictionsFormat.jsonl)
-        self.assertEqual(unknown.kind, "examples")
+        self.assertEqual(unknown.kind, "future_kind")
         self.assertEqual(unknown.arms[0].format, "yolo_txt")
         self.assertEqual(read.arms[0].name, "D4")
 
