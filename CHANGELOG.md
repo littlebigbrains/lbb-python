@@ -4,6 +4,11 @@ All notable changes to the `littlebigbrain` Python SDK are documented here.
 
 ## Unreleased
 
+- Any `boxes` dataset can run a model on a GPU and train one. A dataset no longer needs
+  `public=True`, and `estimate()` and `add_run()` no longer answer 403
+  `run_data_not_allowed` for a dataset that was not created `public`. The `public` field
+  stays on a dataset as a note and changes no rule. No code needs a change.
+
 ## 0.39.0 (2026-12-07)
 
 - The legacy BM25 engine is removed. `suggest_dataset` and its route

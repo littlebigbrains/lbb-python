@@ -6092,9 +6092,9 @@ class _EvalBoxExperimentsNamespace:
         is billed), a ``quote`` that locks the price for 5 minutes (a run created
         in that time with the same GPU and region is billed at it), and
         ``max_eur``, the most a run with the default limits charges. It writes no
-        run and holds nothing. 403 ``run_data_not_allowed`` when the dataset was
-        not created ``public``, 403 ``run_plan_unavailable`` without the Pro plan,
-        409 ``run_gpu_unavailable`` when the region has no stock."""
+        run and holds nothing. 403 ``run_plan_unavailable`` without the Pro plan,
+        409 ``run_gpu_unavailable`` when the region has no stock. Any ``boxes``
+        dataset can run."""
         return self._client._model_request(
             models.EvalBoxRunEstimate,
             "POST",
@@ -6125,9 +6125,9 @@ class _EvalBoxExperimentsNamespace:
         at most 720) limit it: the run holds what it can charge from the prepaid
         balance and stops at either. The name of the arm uses letters, digits and
         ``. _ : @ -``. One run at a time per environment. 402
-        ``balance_insufficient``, 403 ``run_plan_unavailable``, 403
-        ``run_data_not_allowed``, 409 ``run_in_progress``, 409
-        ``run_gpu_unavailable``. A call sent again answers the same arm."""
+        ``balance_insufficient``, 403 ``run_plan_unavailable``, 409
+        ``run_in_progress``, 409 ``run_gpu_unavailable``. A call sent again
+        answers the same arm."""
         run: dict[str, Any] = {"model": model, "gpu": gpu, "region": region}
         if max_eur is not None:
             run["max_eur"] = max_eur
