@@ -1781,6 +1781,13 @@ class EvalBoxArmInput(BaseModel):
     rows: Annotated[
         int, Field(description='Rows of the file that name an item (an image).', ge=0)
     ]
+    trained_on_overlap: Annotated[
+        int | None,
+        Field(
+            description="Present when the arm names a model this graph trained (`model` is a model\nid): how many of the scored images were in the model's training data (its\nmanifest, `train` and `val` datasets). A test on images the model saw is no\ntest, so any figure above 0 says so.",
+            ge=0,
+        ),
+    ] = None
     unknown_labels: Annotated[
         list[str] | None,
         Field(
@@ -2598,6 +2605,28 @@ class EvalModelEstimateRequest(BaseModel):
     region: Annotated[str, Field(description='A region of that GPU.')]
 
 
+class EvalModelEvaluateRequest(BaseModel):
+    """
+    A dataset to evaluate the model on in the same pod, and where the result goes.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    dataset: Annotated[
+        str,
+        Field(
+            description='A dataset of kind `boxes`, created `public`, that shares no image with the\ntraining datasets (400 `train_eval_overlap`).'
+        ),
+    ]
+    experiment: Annotated[
+        str | None,
+        Field(
+            description="A box experiment on that dataset that gets an arm of the model's\npredictions. Default: a new experiment."
+        ),
+    ] = None
+
+
 class EvalModelOutputs(BaseModel):
     """
     The files a run made, by SHA-256. They are Files of the graph.
@@ -2857,6 +2886,25 @@ class EvalRunInputUpload(BaseModel):
     ]
     method: Annotated[str, Field(description='`POST`.')]
     url: str
+
+
+class EvalRunInputWeights(BaseModel):
+    """
+    The weights of a trained model that the model to run loads instead of its
+    own: safetensors, with the config the training wrote.
+    """
+
+    config: Annotated[
+        Any,
+        Field(
+            description='The content of the `<model>.config.json` the training wrote:\n`{v: 1, architecture, classes: [{id, name}], resolution, preprocess,\nrecipe, base}`.'
+        ),
+    ]
+    format: Annotated[str, Field(description='`safetensors`.')]
+    sha256: str
+    url: Annotated[
+        str, Field(description="Read the weights' bytes from here with the run token.")
+    ]
 
 
 class EvalRunModel(BaseModel):
@@ -3167,11 +3215,20 @@ class EvalTrainInputBase(BaseModel):
 
 class EvalTrainInputDataset(BaseModel):
     """
-    A dataset of the input, with the items the manifest holds of it.
+    A dataset of the input, with the items the manifest holds of it. `role` is
+    `train`, `val` or `evaluate`: the container predicts the images of an
+    `evaluate` dataset with its final weights, and uploads the predictions as
+    `kind=predictions&dataset=<id>` before the weights.
     """
 
     id: str
     items: Annotated[int, Field(ge=0)]
+    labels: Annotated[
+        list[EvalRunInputLabel] | None,
+        Field(
+            description="The labels of an `evaluate` dataset with their ids: a prediction's\n`category_id` is the id of its label (a COCO result)."
+        ),
+    ] = None
     role: str
     weight: float | None = None
 
@@ -3220,37 +3277,14 @@ class EvalTrainInputUpload(BaseModel):
     url: str
 
 
-class EvalTrainItem(BaseModel):
-    """
-    A row of the manifest with the URL of its image.
-    """
-
-    boxes: list[EvalBox]
-    dataset: str
-    file: str
-    height: Annotated[int | None, Field(ge=0)] = None
-    ignore: list[EvalBox]
-    item: str
-    labels: list[str]
-    url: Annotated[
-        str, Field(description="Read the image's bytes from here with the run token.")
-    ]
-    width: Annotated[int | None, Field(ge=0)] = None
-
-
-class EvalTrainItemsPage(BaseModel):
-    """
-    `GET /v1/evals/runs/items?cursor=`: a page of the manifest, at most 500 rows.
-    """
-
-    items: list[EvalTrainItem]
-    next_cursor: Annotated[
-        str | None,
+class EvalTrainItemRef1(RootModel[int]):
+    root: Annotated[
+        int,
         Field(
-            description='Pass as `cursor` to read the next page. Absent on the last page.'
+            description="The `item` of a manifest row: the item's name for a `train` or `val` row, and\nfor a row of an `evaluate` dataset the image's `image_id` in the predictions (a\nwhole number from 1).",
+            ge=0,
         ),
-    ] = None
-    object: Annotated[str, Field(description='`list`.')]
+    ]
 
 
 class EvalTrainManifestRow(BaseModel):
@@ -3263,7 +3297,12 @@ class EvalTrainManifestRow(BaseModel):
     file: Annotated[str, Field(description="The SHA-256 of the image's file.")]
     height: Annotated[int | None, Field(ge=0)] = None
     ignore: Annotated[list[EvalBox], Field(description='Ignore regions.')]
-    item: Annotated[str, Field(description="The item's name.")]
+    item: Annotated[
+        EvalTrainItemRef1 | str,
+        Field(
+            description="The `item` of a manifest row: the item's name for a `train` or `val` row, and\nfor a row of an `evaluate` dataset the image's `image_id` in the predictions (a\nwhole number from 1)."
+        ),
+    ]
     labels: Annotated[
         list[str], Field(description='The labels the item is labelled for.')
     ]
@@ -15777,6 +15816,12 @@ class EvalModelCreateRequest(BaseModel):
             description='The datasets the run reads: at least one with role `train`.'
         ),
     ]
+    evaluate: Annotated[
+        list[EvalModelEvaluateRequest] | None,
+        Field(
+            description="Datasets the recipe predicts with the final weights, in the same pod. Each\nbecomes an arm of a box experiment, with the model's id as its `model`."
+        ),
+    ] = None
     name: Annotated[
         str,
         Field(
@@ -15929,6 +15974,7 @@ class EvalRunInput(BaseModel):
     run_id: str
     task: Annotated[str, Field(description='`detect`.')]
     upload: EvalRunInputUpload
+    weights: EvalRunInputWeights | None = None
 
 
 class EvalShown(BaseModel):
@@ -15982,6 +16028,44 @@ class EvalTrainInput(BaseModel):
     ]
     task: Annotated[str, Field(description='`train`.')]
     upload: EvalTrainInputUpload
+
+
+class EvalTrainItem(BaseModel):
+    """
+    A row of the manifest with the URL of its image.
+    """
+
+    boxes: list[EvalBox]
+    dataset: str
+    file: str
+    height: Annotated[int | None, Field(ge=0)] = None
+    ignore: list[EvalBox]
+    item: Annotated[
+        EvalTrainItemRef1 | str,
+        Field(
+            description="The `item` of a manifest row: the item's name for a `train` or `val` row, and\nfor a row of an `evaluate` dataset the image's `image_id` in the predictions (a\nwhole number from 1)."
+        ),
+    ]
+    labels: list[str]
+    url: Annotated[
+        str, Field(description="Read the image's bytes from here with the run token.")
+    ]
+    width: Annotated[int | None, Field(ge=0)] = None
+
+
+class EvalTrainItemsPage(BaseModel):
+    """
+    `GET /v1/evals/runs/items?cursor=`: a page of the manifest, at most 500 rows.
+    """
+
+    items: list[EvalTrainItem]
+    next_cursor: Annotated[
+        str | None,
+        Field(
+            description='Pass as `cursor` to read the next page. Absent on the last page.'
+        ),
+    ] = None
+    object: Annotated[str, Field(description='`list`.')]
 
 
 class EvidenceInput1(BaseModel):
