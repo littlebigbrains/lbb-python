@@ -7082,6 +7082,15 @@
             "minimum": 0,
             "type": "integer"
           },
+          "trained_on_overlap": {
+            "description": "Present when the arm names a model this graph trained (`model` is a model\nid): how many of the scored images were in the model's training data (its\nmanifest, `train` and `val` datasets). A test on images the model saw is no\ntest, so any figure above 0 says so.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "unknown_labels": {
             "description": "Predicted labels the dataset does not have, at most 20, sorted.",
             "items": {
@@ -10329,6 +10338,13 @@
             },
             "type": "array"
           },
+          "evaluate": {
+            "description": "Datasets the recipe predicts with the final weights, in the same pod. Each\nbecomes an arm of a box experiment, with the model's id as its `model`.",
+            "items": {
+              "$ref": "#/components/schemas/EvalModelEvaluateRequest"
+            },
+            "type": "array"
+          },
           "name": {
             "description": "The model's name: letters, digits and `. _ : @ -`. A name is one model in\na graph, so the same request again answers the model as it stands.",
             "type": "string"
@@ -10486,6 +10502,27 @@
           "datasets",
           "gpu",
           "region"
+        ],
+        "type": "object"
+      },
+      "EvalModelEvaluateRequest": {
+        "additionalProperties": false,
+        "description": "A dataset to evaluate the model on in the same pod, and where the result goes.",
+        "properties": {
+          "dataset": {
+            "description": "A dataset of kind `boxes`, created `public`, that shares no image with the\ntraining datasets (400 `train_eval_overlap`).",
+            "type": "string"
+          },
+          "experiment": {
+            "description": "A box experiment on that dataset that gets an arm of the model's\npredictions. Default: a new experiment.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "dataset"
         ],
         "type": "object"
       },
@@ -11323,6 +11360,17 @@
           },
           "upload": {
             "$ref": "#/components/schemas/EvalRunInputUpload"
+          },
+          "weights": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalRunInputWeights",
+                "description": "The weights of the trained model the arm runs (`run.model` is a model\nid, `mdl_…`). Absent for a model of the operator's catalog."
+              }
+            ]
           }
         },
         "required": [
@@ -11448,6 +11496,32 @@
           "format",
           "content_type",
           "max_bytes"
+        ],
+        "type": "object"
+      },
+      "EvalRunInputWeights": {
+        "description": "The weights of a trained model that the model to run loads instead of its\nown: safetensors, with the config the training wrote.",
+        "properties": {
+          "config": {
+            "description": "The content of the `<model>.config.json` the training wrote:\n`{v: 1, architecture, classes: [{id, name}], resolution, preprocess,\nrecipe, base}`."
+          },
+          "format": {
+            "description": "`safetensors`.",
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "url": {
+            "description": "Read the weights' bytes from here with the run token.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "sha256",
+          "format",
+          "config"
         ],
         "type": "object"
       },
@@ -12372,7 +12446,7 @@
         "type": "object"
       },
       "EvalTrainInputDataset": {
-        "description": "A dataset of the input, with the items the manifest holds of it.",
+        "description": "A dataset of the input, with the items the manifest holds of it. `role` is\n`train`, `val` or `evaluate`: the container predicts the images of an\n`evaluate` dataset with its final weights, and uploads the predictions as\n`kind=predictions&dataset=<id>` before the weights.",
         "properties": {
           "id": {
             "type": "string"
@@ -12381,6 +12455,13 @@
             "format": "int32",
             "minimum": 0,
             "type": "integer"
+          },
+          "labels": {
+            "description": "The labels of an `evaluate` dataset with their ids: a prediction's\n`category_id` is the id of its label (a COCO result).",
+            "items": {
+              "$ref": "#/components/schemas/EvalRunInputLabel"
+            },
+            "type": "array"
           },
           "role": {
             "type": "string"
@@ -12512,7 +12593,7 @@
             "type": "array"
           },
           "item": {
-            "type": "string"
+            "$ref": "#/components/schemas/EvalTrainItemRef"
           },
           "labels": {
             "items": {
@@ -12543,6 +12624,19 @@
           "ignore"
         ],
         "type": "object"
+      },
+      "EvalTrainItemRef": {
+        "description": "The `item` of a manifest row: the item's name for a `train` or `val` row, and\nfor a row of an `evaluate` dataset the image's `image_id` in the predictions (a\nwhole number from 1).",
+        "oneOf": [
+          {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "string"
+          }
+        ]
       },
       "EvalTrainItemsPage": {
         "description": "`GET /v1/evals/runs/items?cursor=`: a page of the manifest, at most 500 rows.",
@@ -12603,8 +12697,7 @@
             "type": "array"
           },
           "item": {
-            "description": "The item's name.",
-            "type": "string"
+            "$ref": "#/components/schemas/EvalTrainItemRef"
           },
           "labels": {
             "description": "The labels the item is labelled for.",
