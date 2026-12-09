@@ -8537,6 +8537,17 @@
               "null"
             ]
           },
+          "counts": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalExamplesCounts",
+                "description": "`examples`, in a get: examples by status and split. `item_count` is 0\nfor an examples dataset: read `counts`."
+              }
+            ]
+          },
           "created": {
             "description": "RFC 3339, UTC.",
             "type": "string"
@@ -8575,6 +8586,29 @@
           "object": {
             "description": "`eval_dataset`.",
             "type": "string"
+          },
+          "origin": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalDatasetOrigin",
+                "description": "`examples`: where the data came from."
+              }
+            ]
+          },
+          "profile": {
+            "description": "`examples`: the task profile of the current revision (design 4.9): JSON\n`{\"v\": 1, \"slots\": […], \"labels\": […], \"properties\": […], \"links\": […],\n\"contexts\": […], \"calculators\": […], \"raters\": {…}, \"independence\": \"…\",\n\"tasks\": […]}`. Absent for the other kinds."
+          },
+          "profile_rev": {
+            "description": "`examples`: the revision of `profile`, from 1. A change of the profile\n(`POST /v1/evals/datasets/profile`) passes it as `expected_rev`.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "public": {
             "description": "`boxes`: the images are public or test data. A note only: it changes\nno rule, and any `boxes` dataset may run a model on a rented GPU. Set\nwhen the dataset is created (`public: true`) and never changes. Absent\nreads as `false`.",
@@ -8627,6 +8661,20 @@
           "name": {
             "type": "string"
           },
+          "origin": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalDatasetOrigin",
+                "description": "`examples` only: where the data came from. Default `upload`."
+              }
+            ]
+          },
+          "profile": {
+            "description": "`examples` only: the task profile (design 4.9), at most 64 labels."
+          },
           "public": {
             "description": "`boxes` only: the images are public or test data. A note only: it\nchanges no rule, and any `boxes` dataset may run a model on a rented\nGPU (`run` arms). It cannot be changed later. Default `false`.",
             "type": "boolean"
@@ -8640,6 +8688,13 @@
                 "$ref": "#/components/schemas/EvalDatasetSource",
                 "description": "Where the items come from, instead of `items`, `about` and\n`install`. Only a test (`kind: \"test\"`) is a source here."
               }
+            ]
+          },
+          "template": {
+            "description": "`examples` only: the name of a template, a profile the dataset starts\nfrom (`drawing.takeoff`, `pref.pairs`). Give `template` or `profile`.",
+            "type": [
+              "string",
+              "null"
             ]
           }
         },
@@ -8927,7 +8982,8 @@
         "description": "What the items of a dataset hold.",
         "enum": [
           "values",
-          "boxes"
+          "boxes",
+          "examples"
         ],
         "type": "string"
       },
@@ -8988,6 +9044,42 @@
         ],
         "type": "object"
       },
+      "EvalDatasetOrigin": {
+        "additionalProperties": false,
+        "description": "The origin of an examples dataset: `{kind}`. Set when the dataset is\ncreated.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/EvalExampleOriginKind"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "EvalDatasetProfileRequest": {
+        "additionalProperties": false,
+        "description": "`POST /v1/evals/datasets/profile`: replace the profile of an examples\ndataset. A revision is written once and read only after the dataset's record\npoints at it. `expected_rev` is the `profile_rev` the caller read.",
+        "properties": {
+          "expected_rev": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "profile": {
+            "description": "The task profile, JSON `{\"v\": 1, \"slots\": […], \"labels\": […], …}`\n(design 4.9). A label keeps its code by name; a new label takes the next\ncode; a code is never reused."
+          }
+        },
+        "required": [
+          "id",
+          "profile",
+          "expected_rev"
+        ],
+        "type": "object"
+      },
       "EvalDatasetRecord": {
         "description": "One input of an export (`records.json` of a template): its name, its\ntext and the instance it was read from.",
         "properties": {
@@ -9044,6 +9136,1354 @@
           "graph"
         ],
         "type": "string"
+      },
+      "EvalExample": {
+        "description": "An example as the server answers it: the mirror of the crate's `Example`.",
+        "properties": {
+          "annotations": {
+            "description": "Gold, context and exclude annotations: the example scope.",
+            "items": {
+              "$ref": "#/components/schemas/EvalExampleAnnotation"
+            },
+            "type": "array"
+          },
+          "group": {
+            "description": "A report group: a floor, a system.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "independence": {
+            "description": "Examples of one independence group never split across train and test.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "judgments": {
+            "description": "Each rater's own annotations (stance `judgment`).",
+            "items": {
+              "$ref": "#/components/schemas/EvalExampleAnnotation"
+            },
+            "type": "array"
+          },
+          "key": {
+            "description": "The caller's key, at most 200 characters; the id comes from it.",
+            "type": "string"
+          },
+          "labelled_for": {
+            "description": "The labels a person checked on this example.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "position": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "properties": {
+            "additionalProperties": {},
+            "description": "Properties of the example itself, the ones the profile declares with\n`\"on\": \"example\"` (a store, a well, a floor): typed values, as an\nannotation's `properties`, at most 16.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "slots": {
+            "items": {
+              "$ref": "#/components/schemas/EvalExampleSlot"
+            },
+            "type": "array"
+          },
+          "split": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalExampleSplit"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/EvalExampleStatus"
+          }
+        },
+        "required": [
+          "key",
+          "status"
+        ],
+        "type": "object"
+      },
+      "EvalExampleAdjudicateRequest": {
+        "additionalProperties": false,
+        "description": "`POST /v1/evals/examples/adjudicate`: adjudicate the judgments of one\nexample now. With `pick`, the owner settles the items it names: each id is\nthe id of one judgment, whose copy becomes gold (`adjudication: owner`).\nWithout `pick`, the dataset's rule runs (`majority`), and a `none` or\n`owner` dataset answers where the adjudication stands.",
+        "properties": {
+          "dataset": {
+            "type": "string"
+          },
+          "example": {
+            "description": "The example's key or its id.",
+            "type": "string"
+          },
+          "pick": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "dataset",
+          "example"
+        ],
+        "type": "object"
+      },
+      "EvalExampleAdjudication": {
+        "description": "Where the adjudication of an example stands.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EvalExampleJudgedItem"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "description": "`none`, `majority` or `owner`, from the profile.",
+            "type": "string"
+          },
+          "raters": {
+            "description": "Raters who judged, abstainers included.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "resolved": {
+            "description": "Every item that had no majority is settled by an owner gold.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "mode",
+          "raters",
+          "items",
+          "resolved"
+        ],
+        "type": "object"
+      },
+      "EvalExampleAnnotation": {
+        "description": "An annotation as the server answers it: the mirror of the crate's\n`Annotation`. `selector` is a typed selector (`{\"t\":\"polyline\",\"v\":[…]}`; the\ntypes are `box`, `point`, `polyline`, `polygon`, `keypoints`, `mask`, `span`,\n`turn`, `time`, `cell`).",
+        "properties": {
+          "adjudication": {
+            "description": "`majority` or `owner` on an adjudicated gold.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent": {
+            "description": "Who made it: `account:<id>`, `key:<id>`, `model:…`, `judge:…`, `import:…`.",
+            "type": "string"
+          },
+          "body": {
+            "description": "What the annotation says, by `kind` (see [`EvalExampleBody`]): `label`,\n`calibration` (`per_px`, `unit`), `exemplar` (`label`), `value`\n(`property`, `value`, `unit?`, `accept?`), `preference` (`a`, `b`,\n`outcome`, `margin?`) or `abstain`. A free object in the OpenAPI document:\na tagged union would number the generated SDK's anonymous enums anew.",
+            "type": "object"
+          },
+          "confidence": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "derived_from": {
+            "description": "The judgments a gold was adjudicated from.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "Stable: it survives a reorder and the delete of other annotations.",
+            "type": "string"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/EvalExampleLink"
+            },
+            "type": "array"
+          },
+          "properties": {
+            "additionalProperties": {},
+            "description": "Typed properties the profile allows, at most 16.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "proposed_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "selector": {},
+          "stance": {
+            "$ref": "#/components/schemas/EvalExampleStance"
+          },
+          "target": {
+            "$ref": "#/components/schemas/EvalExampleTarget"
+          },
+          "uncertain": {
+            "type": "boolean"
+          },
+          "via": {
+            "description": "`mcp` when an agent wrote it through the MCP tools.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "body",
+          "stance",
+          "agent"
+        ],
+        "type": "object"
+      },
+      "EvalExampleAnnotationWrite": {
+        "additionalProperties": false,
+        "description": "An annotation in a write: no `agent`, `via`, `proposed_by`, `derived_from`\nor `adjudication` (the server sets them). A missing `id` is minted (`an_`\nand 16 hex); a client id is `[A-Za-z0-9_-]{1,40}`, unique in the example.",
+        "properties": {
+          "body": {
+            "description": "What the annotation says, by `kind` (see [`EvalExampleBody`]): `label`,\n`calibration` (`per_px`, `unit`), `exemplar` (`label`), `value`\n(`property`, `value`, `unit?`, `accept?`), `preference` (`a`, `b`,\n`outcome`, `margin?`) or `abstain`. A free object in the OpenAPI document:\na tagged union would number the generated SDK's anonymous enums anew.",
+            "type": "object"
+          },
+          "confidence": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/EvalExampleLink"
+            },
+            "type": "array"
+          },
+          "properties": {
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "selector": {},
+          "stance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalExampleStance",
+                "description": "`gold`, `exclude` or `context` in a save of an example; `judgment` in a\njudgment (a missing stance reads as `gold`, or `judgment` in a judgment)."
+              }
+            ]
+          },
+          "target": {
+            "$ref": "#/components/schemas/EvalExampleTarget"
+          },
+          "uncertain": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "body"
+        ],
+        "type": "object"
+      },
+      "EvalExampleCommit": {
+        "description": "One commit that changed an example.",
+        "properties": {
+          "added": {
+            "description": "Statements the commit added.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "at": {
+            "description": "RFC 3339, when the commit was written.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "removed": {
+            "description": "Statements the commit removed.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "seq": {
+            "description": "The graph commit.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq",
+          "added",
+          "removed"
+        ],
+        "type": "object"
+      },
+      "EvalExampleDeleted": {
+        "description": "`DELETE /v1/evals/examples`: the example was deleted (a save to the empty\nstate). A delete repeated answers the same.",
+        "properties": {
+          "commit_seq": {
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "deleted": {
+            "description": "Always `true`.",
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "object": {
+            "description": "`example`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "object",
+          "deleted"
+        ],
+        "type": "object"
+      },
+      "EvalExampleFile": {
+        "description": "A File an example's slot names.",
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sha256"
+        ],
+        "type": "object"
+      },
+      "EvalExampleHistory": {
+        "description": "`GET /v1/evals/examples/history`: the commits that changed the example,\nnewest first.",
+        "properties": {
+          "commits": {
+            "items": {
+              "$ref": "#/components/schemas/EvalExampleCommit"
+            },
+            "type": "array"
+          },
+          "dataset": {
+            "type": "string"
+          },
+          "has_more": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "object": {
+            "description": "`example_history`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object",
+          "dataset",
+          "id",
+          "commits",
+          "has_more"
+        ],
+        "type": "object"
+      },
+      "EvalExampleItemResult": {
+        "description": "The result of the adjudication of one judged item.",
+        "enum": [
+          "decisive",
+          "tie",
+          "undecided",
+          "all_abstained"
+        ],
+        "type": "string"
+      },
+      "EvalExampleJudged": {
+        "description": "`POST /v1/evals/examples/judgments` and `…/adjudicate`: what was saved and\nwhere the adjudication stands.",
+        "properties": {
+          "adjudication": {
+            "$ref": "#/components/schemas/EvalExampleAdjudication"
+          },
+          "annotation_ids": {
+            "description": "The annotation ids in the order of the request.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "commit_seq": {
+            "description": "The graph commit of the last write; absent when nothing changed.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "dataset": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "object": {
+            "description": "`example`.",
+            "type": "string"
+          },
+          "rater": {
+            "description": "The rater whose judgments were saved (`account:42`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "object",
+          "dataset",
+          "id",
+          "adjudication"
+        ],
+        "type": "object"
+      },
+      "EvalExampleJudgedItem": {
+        "description": "One judged item: a pair, or a run.",
+        "properties": {
+          "gold": {
+            "description": "The id of the gold written for the item, when there is one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "judgments": {
+            "description": "The judgments that agreed, or, for an undecided item, the candidates to\npick from.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "label": {
+            "description": "The label of a run, absent for a preference.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "result": {
+            "$ref": "#/components/schemas/EvalExampleItemResult"
+          }
+        },
+        "required": [
+          "result",
+          "judgments"
+        ],
+        "type": "object"
+      },
+      "EvalExampleJudgmentRequest": {
+        "additionalProperties": false,
+        "description": "`POST /v1/evals/examples/judgments`: a rater's judgments of one example,\nsaved in the rater's own scope. A rater judges an example once.",
+        "properties": {
+          "annotations": {
+            "description": "The rater's annotations; each is a `judgment`. An abstention is one\nannotation with the body `abstain`.",
+            "items": {
+              "$ref": "#/components/schemas/EvalExampleAnnotationWrite"
+            },
+            "type": "array"
+          },
+          "dataset": {
+            "type": "string"
+          },
+          "example": {
+            "description": "The example's key or its id (`ex_…`).",
+            "type": "string"
+          },
+          "rater": {
+            "description": "A name for the rater, 1 to 40 characters of `A-Za-z0-9_-`: one key or\nsession may judge as several raters. Absent: the caller is the rater.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "via": {
+            "description": "`mcp` when the MCP tools save for an agent.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "dataset",
+          "example",
+          "annotations"
+        ],
+        "type": "object"
+      },
+      "EvalExampleLink": {
+        "description": "A link to another annotation of the same example (a profile `links` name).",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "to"
+        ],
+        "type": "object"
+      },
+      "EvalExampleList": {
+        "description": "`GET /v1/evals/examples`: a page of examples, ordered by position and key.",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/EvalExampleSummary"
+            },
+            "type": "array"
+          },
+          "dataset": {
+            "type": "string"
+          },
+          "has_more": {
+            "type": "boolean"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "object": {
+            "description": "`example_list`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object",
+          "dataset",
+          "data",
+          "has_more"
+        ],
+        "type": "object"
+      },
+      "EvalExampleOriginKind": {
+        "description": "Where the data of a dataset came from: the rights preset of its roots.",
+        "enum": [
+          "synthetic",
+          "public_permissive",
+          "public_non_commercial",
+          "public_unknown",
+          "upload",
+          "restricted"
+        ],
+        "type": "string"
+      },
+      "EvalExampleOutcome": {
+        "description": "The outcome of a preference.",
+        "enum": [
+          "a",
+          "b",
+          "tie",
+          "abstain"
+        ],
+        "type": "string"
+      },
+      "EvalExampleRead": {
+        "description": "`GET /v1/evals/examples/get`: one example.",
+        "properties": {
+          "adjudication": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalExampleAdjudication",
+                "description": "The state of the adjudication of the judgments, when the example has any."
+              }
+            ]
+          },
+          "commit_seq": {
+            "description": "The graph commit the example was read at.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "dataset": {
+            "type": "string"
+          },
+          "example": {
+            "$ref": "#/components/schemas/EvalExample",
+            "description": "The example. A dataset with `raters.blind` answers only the caller's own\njudgments."
+          },
+          "files": {
+            "description": "The File each slot names, with the name and size the graph knows.",
+            "items": {
+              "$ref": "#/components/schemas/EvalExampleFile"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "`ex_…`.",
+            "type": "string"
+          },
+          "me": {
+            "description": "The caller's agent key (`account:<id>`, `key:<id>`, `token`): the agent\nof the caller's own annotations. A rater named with `rater` judges as\n`<me>:<rater>`.",
+            "type": "string"
+          },
+          "object": {
+            "description": "`example`.",
+            "type": "string"
+          },
+          "rev": {
+            "description": "The revision of the example's own facts (not its judgments): an opaque\nhash, the same for the same state.",
+            "type": "string"
+          },
+          "saving": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalExampleSaving",
+                "description": "A save of the example in parts is open (a support head): the last\ncomplete state is answered, with how far the save is. Absent on an\nordinary head, which saves in one commit."
+              }
+            ]
+          }
+        },
+        "required": [
+          "object",
+          "dataset",
+          "id",
+          "rev",
+          "example",
+          "me"
+        ],
+        "type": "object"
+      },
+      "EvalExampleSaveOutcome": {
+        "description": "What a save did to one example.",
+        "enum": [
+          "created",
+          "updated",
+          "unchanged"
+        ],
+        "type": "string"
+      },
+      "EvalExampleSaved": {
+        "description": "The answer for one example of a save.",
+        "properties": {
+          "annotation_ids": {
+            "description": "The annotation ids in the order of the request's `annotations`: the\nclient's own, or the ones the server minted.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "`ex_` and 24 hex of the dataset and the key.",
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/EvalExampleSaveOutcome"
+          },
+          "rev": {
+            "description": "The example's revision now: pass it as `expected_rev` of the next save.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "id",
+          "outcome",
+          "rev",
+          "annotation_ids"
+        ],
+        "type": "object"
+      },
+      "EvalExampleSaving": {
+        "description": "A save of an example in parts that is open.",
+        "properties": {
+          "done": {
+            "description": "Commits done.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "parts": {
+            "description": "Commits planned.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "save": {
+            "description": "`sv_…`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "save",
+          "done",
+          "parts"
+        ],
+        "type": "object"
+      },
+      "EvalExampleSlot": {
+        "description": "A named input of an example. Exactly one of `file`, `text` or `entity` is\nset. A text of more than 4,096 bytes is stored as a File and read back as\nthat File.",
+        "properties": {
+          "as_of": {
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "candidate_id": {
+            "description": "A candidate's id, for example `a7`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "entity": {
+            "description": "The IRI of a graph entity, read as of `as_of`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file": {
+            "description": "The SHA-256 of a File of the graph.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "height": {
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "index": {
+            "description": "The element of a list slot.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "media": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "description": "`system`, `user`, `assistant` or `tool` for a chat turn.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "width": {
+            "description": "Pixels, for an image slot.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "EvalExampleSplit": {
+        "description": "The split of an example. An example without a split is unassigned.",
+        "enum": [
+          "train",
+          "val",
+          "test",
+          "holdout"
+        ],
+        "type": "string"
+      },
+      "EvalExampleStance": {
+        "description": "What an annotation is for. `gold` is what a model must reproduce, `exclude`\nmasks a region out, `context` informs the model or the measuring code (a\ncalibration, an exemplar), `judgment` is one rater's answer, kept in that rater's scope.",
+        "enum": [
+          "gold",
+          "exclude",
+          "context",
+          "judgment"
+        ],
+        "type": "string"
+      },
+      "EvalExampleStatus": {
+        "description": "Where a person is with an example.",
+        "enum": [
+          "todo",
+          "in_progress",
+          "done",
+          "skipped"
+        ],
+        "type": "string"
+      },
+      "EvalExampleSummary": {
+        "description": "One example in a list.",
+        "properties": {
+          "annotations": {
+            "description": "Annotations in the example scope.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "judgments": {
+            "description": "Judgments of every rater.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "position": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "resolved": {
+            "description": "The example has judgments that disagree and no owner gold settles every\nitem (queue `disagree`); `true` when settled (`resolved`).",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "split": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalExampleSplit"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/EvalExampleStatus"
+          },
+          "uncertain": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "status",
+          "position",
+          "annotations",
+          "judgments",
+          "uncertain"
+        ],
+        "type": "object"
+      },
+      "EvalExampleTarget": {
+        "description": "What an annotation points at: a slot (and an element of a list slot),\nanother annotation of the example, or, with nothing set, the example.",
+        "properties": {
+          "annotation": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "index": {
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "slot": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "EvalExampleWrite": {
+        "additionalProperties": false,
+        "description": "An example in a save: its facts in full. The save replaces the example's\nscope: an annotation it leaves out is removed, one it keeps by `id` keeps its\nfacts. It carries no judgments (a rater saves them with\n`POST /v1/evals/examples/judgments`).",
+        "properties": {
+          "annotations": {
+            "items": {
+              "$ref": "#/components/schemas/EvalExampleAnnotationWrite"
+            },
+            "type": "array"
+          },
+          "expected_rev": {
+            "description": "The revision the caller read (`rev` of the example). The save is refused\nwith 409 `example_rev_mismatch` when the example changed since. Absent:\nno check. An example that does not exist has no revision: send none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "independence": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "description": "The example's key, 1 to 200 characters, no control character. The id\n(`ex_…`) comes from it, so the same key is the same example.",
+            "type": "string"
+          },
+          "labelled_for": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "position": {
+            "description": "The place in the queue; absent keeps the example's place, or 0.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "properties": {
+            "additionalProperties": {},
+            "description": "Properties of the example itself (`\"on\": \"example\"` in the profile).",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "slots": {
+            "items": {
+              "$ref": "#/components/schemas/EvalExampleSlot"
+            },
+            "type": "array"
+          },
+          "split": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalExampleSplit"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/EvalExampleStatus"
+          }
+        },
+        "required": [
+          "key",
+          "status"
+        ],
+        "type": "object"
+      },
+      "EvalExamplesAgreement": {
+        "description": "Agreement of the raters, per judged item.",
+        "properties": {
+          "abstain": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "examples_all_items_with_majority": {
+            "description": "Examples where every item has a majority.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "examples_judged": {
+            "description": "Examples with at least one judgment.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "items": {
+            "description": "Judged items (a pair, a run).",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "judgments": {
+            "description": "Judgments in all.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kappa": {
+            "description": "Cohen's kappa for two raters on categorical items (preferences); absent\nfor geometry and for other numbers of raters.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "share_with_majority": {
+            "description": "`with_majority` over `items`; absent when no item was judged.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "tie": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "with_majority": {
+            "description": "Items with a majority (decisive or tie).",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "examples_judged",
+          "items",
+          "with_majority",
+          "examples_all_items_with_majority",
+          "judgments",
+          "abstain",
+          "tie"
+        ],
+        "type": "object"
+      },
+      "EvalExamplesCounts": {
+        "description": "Examples by status and split, of one examples dataset.",
+        "properties": {
+          "by_split": {
+            "additionalProperties": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "description": "`train`, `val`, `test`, `holdout` and `unassigned`: a key for each.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "by_status": {
+            "additionalProperties": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "description": "`todo`, `in_progress`, `done`, `skipped`: a key for each.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "examples": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "examples",
+          "by_status",
+          "by_split"
+        ],
+        "type": "object"
+      },
+      "EvalExamplesLabel": {
+        "description": "One label of the profile with its code and its use.",
+        "properties": {
+          "code": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "selectors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "selectors"
+        ],
+        "type": "object"
+      },
+      "EvalExamplesQueues": {
+        "description": "Counts of the label-page queues.",
+        "properties": {
+          "audit": {
+            "description": "A random audit sample: examples of status `done`, ordered by a hash of\nthe id.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "disagree": {
+            "description": "Examples with judgments that have no majority, and no owner gold yet.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "proposals": {
+            "description": "Always 0 until the experiments leg.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "todo": {
+            "description": "Examples not `done` and not `skipped`.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "uncertain": {
+            "description": "Examples with an annotation marked `uncertain`.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "todo",
+          "disagree",
+          "uncertain",
+          "audit",
+          "proposals"
+        ],
+        "type": "object"
+      },
+      "EvalExamplesReport": {
+        "description": "`GET /v1/evals/datasets/report`: the state of an examples dataset: counts,\nqueues, agreement per judged item and the label list. It reads every example\n(at most 5,000), so it is for the dataset page, not for a loop.",
+        "properties": {
+          "agreement": {
+            "$ref": "#/components/schemas/EvalExamplesAgreement"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/EvalExamplesCounts"
+          },
+          "dataset": {
+            "type": "string"
+          },
+          "labels": {
+            "description": "The whole label list, never cut.",
+            "items": {
+              "$ref": "#/components/schemas/EvalExamplesLabel"
+            },
+            "type": "array"
+          },
+          "object": {
+            "description": "`examples_report`.",
+            "type": "string"
+          },
+          "profile_rev": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "queues": {
+            "$ref": "#/components/schemas/EvalExamplesQueues"
+          }
+        },
+        "required": [
+          "object",
+          "dataset",
+          "profile_rev",
+          "counts",
+          "queues",
+          "agreement",
+          "labels"
+        ],
+        "type": "object"
+      },
+      "EvalExamplesSaveRequest": {
+        "additionalProperties": false,
+        "description": "`POST /v1/evals/examples`: save up to 50 examples in one commit.",
+        "properties": {
+          "dataset": {
+            "description": "The dataset's id (`ds_…`).",
+            "type": "string"
+          },
+          "examples": {
+            "items": {
+              "$ref": "#/components/schemas/EvalExampleWrite"
+            },
+            "type": "array"
+          },
+          "via": {
+            "description": "`mcp` when the MCP tools save for an agent: the server records `via: mcp`\non every annotation of the save, and refuses the agent's gold on a `test`\nor `holdout` example.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "dataset",
+          "examples"
+        ],
+        "type": "object"
+      },
+      "EvalExamplesSaved": {
+        "description": "`POST /v1/evals/examples`: the examples saved.",
+        "properties": {
+          "commit_seq": {
+            "description": "The graph commit of the save; absent when nothing changed.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "dataset": {
+            "type": "string"
+          },
+          "object": {
+            "description": "`example_save`.",
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/EvalExampleSaved"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "object",
+          "dataset",
+          "results"
+        ],
+        "type": "object"
       },
       "EvalExpectedValue": {
         "description": "One value of an item: a value a correct run writes, or, in `leave_out`,\none it must not write.",
@@ -65623,6 +67063,2688 @@
           }
         ],
         "summary": "Set the labels of a `boxes` dataset: `labels` is the full new ordered list (the order is what the number keys pick: 1 to 64 distinct labels of 1 to 64 characters, no space at either end) and `rename` maps an old label to its new name. Each label has an id that does not change (`install.label_ids`, in the order of `install.labels`): a rename, a reorder or a new label is one graph commit that rewrites no box, and the history keeps the old names. A new label takes the next id, and the id of a removed label is not used again. Each new name is in `labels` and no label of the dataset has it, no two old labels share a new name, and each old name is a label of the dataset and is not in `labels` (400 `rename`). A label of the dataset that is in neither is removed: 409 `eval_dataset_label_in_use`, with the count, while a box, an ignore region or an item uses it, and nothing is written. Removing a label nothing uses is fine. A dataset made before graph storage moves into the graph first. Two changes of one dataset's labels at once are not supported (409 `conflict`). Stored predictions of box experiments are not rewritten and keep their meaning: an arm keeps what its file's labels meant when it was added (`categories`), so no change of the labels changes a score. Answers the dataset's record, without its items. Takes `Idempotency-Key`; the same request again answers the dataset",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/evals/datasets/profile": {
+      "post": {
+        "operationId": "post_v1_evals_datasets_profile",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Stable client-generated key for safely retrying mutations and supervision writes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalDatasetProfileRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalDataset"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Replace the task profile of an examples dataset. `expected_rev` is the `profile_rev` the caller read (409 `example_rev_mismatch` otherwise). A label keeps its code by name, a new label takes the next code, and a code is never reused. Refused with 409 `profile_in_use` and counts in `details` when saved annotations would become invalid. The new revision's shape scopes are written first and the record last. Answers the dataset. Takes `Idempotency-Key`. 409 `examples_not_enabled`",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/evals/datasets/report": {
+      "get": {
+        "operationId": "get_v1_evals_datasets_report",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the dataset's id",
+            "in": "query",
+            "name": "id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalExamplesReport"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The state of an examples dataset: counts by status and split, the label-page queues (`todo`, `disagree`, `uncertain`, `audit`, `proposals`), agreement of the raters per judged item (share with a majority, Cohen's kappa for two raters on categorical items, abstain and tie counts) and the whole label list. It reads every example, at most 5,000 (400 `eval_dataset_too_large` above). 409 `examples_not_enabled`",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/evals/examples": {
+      "delete": {
+        "operationId": "delete_v1_evals_examples",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Stable client-generated key for safely retrying mutations and supervision writes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the dataset's id",
+            "in": "query",
+            "name": "dataset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the example's key or id (`ex_…`)",
+            "in": "query",
+            "name": "example",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalExampleDeleted"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete an example: a save to the empty state. Its scopes (head, parts and every rater's judgment scopes) are cleared in one commit; the graph's history keeps them. A delete repeated answers the same. Takes `Idempotency-Key`. 409 `examples_not_enabled`",
+        "tags": [
+          "system"
+        ]
+      },
+      "get": {
+        "operationId": "get_v1_evals_examples",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the dataset's id",
+            "in": "query",
+            "name": "dataset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`todo`, `in_progress`, `done` or `skipped`",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`train`, `val`, `test`, `holdout` or `unassigned`",
+            "in": "query",
+            "name": "split",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "keep examples with a gold annotation of this label",
+            "in": "query",
+            "name": "label",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`todo`, `disagree`, `uncertain`, `audit` or `proposals`",
+            "in": "query",
+            "name": "queue",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "with `queue=disagree`: `true` lists the settled examples",
+            "in": "query",
+            "name": "resolved",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the `next_cursor` of the previous page",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "examples, 1 to 500; default 100",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalExampleList"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A page of the examples of an examples dataset, ordered by position and key: id, key, status, split, group, counts of annotations and judgments, `uncertain`, and, in the queue `disagree`, `resolved`. `queue` is `todo`, `disagree` (examples whose judgments have no majority; `resolved=true` lists the settled ones), `uncertain`, `audit` (a hash-ordered sample of `done` examples, at most 50) or `proposals` (empty until the experiments leg). 409 `examples_not_enabled`",
+        "tags": [
+          "system"
+        ]
+      },
+      "post": {
+        "operationId": "post_v1_evals_examples",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Stable client-generated key for safely retrying mutations and supervision writes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalExamplesSaveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalExamplesSaved"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save up to 50 examples (at most 1 MiB) of an examples dataset in one commit. Each example is its whole state: an annotation it leaves out is removed, one it keeps by `id` keeps its facts (a missing `id` is minted). Every example is checked against the profile revision (400 `example_invalid`, with `details` `{example, annotation, slot, path, message, code}` for every reason; 400 `selector_text_mismatch` for a span that quotes other text) and nothing is written when one fails. `expected_rev` (the `rev` of the last read) is checked per example (409 `example_rev_mismatch`). The caller is the agent of every annotation; `via: mcp` marks an agent: it is recorded on the annotations, and an agent's gold on a `test` or `holdout` example is refused (`agent_write_on_held_out`). Derived lengths and areas are written with the geometry and its calibration. An example over 1,000 statements is stored in parts. Takes `Idempotency-Key`: the same key with the same body replays, with another body 409 `idempotency_conflict`. 409 `examples_not_enabled`",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/evals/examples/adjudicate": {
+      "post": {
+        "operationId": "post_v1_evals_examples_adjudicate",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Stable client-generated key for safely retrying mutations and supervision writes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalExampleAdjudicateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalExampleJudged"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Adjudicate the judgments of an example now. With `pick` (judgment ids) the owner settles the items: each picked judgment's copy becomes gold with `adjudication: owner`. Without it the dataset's rule runs (`majority`). Answers where the adjudication stands: per item `decisive`, `tie`, `undecided` or `all_abstained`, and `resolved`. Takes `Idempotency-Key`. 409 `examples_not_enabled`",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/evals/examples/get": {
+      "get": {
+        "operationId": "get_v1_evals_examples_get",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the dataset's id",
+            "in": "query",
+            "name": "dataset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the example's key or id (`ex_…`)",
+            "in": "query",
+            "name": "example",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the graph commit to read the example at",
+            "in": "query",
+            "name": "as_of_commit_seq",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalExampleRead"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "One example, in full: slots (a File by SHA-256), annotations, judgments (with `raters.blind`, only the caller's own), its `rev`, the name and size of each File, the commit it was read at and, when it has judgments, where the adjudication stands. `as_of_commit_seq` reads the example as that commit left it (400 `historical_generation_unavailable` for a commit that is not retained). 404 when the example does not exist. 409 `examples_not_enabled`",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/evals/examples/history": {
+      "get": {
+        "operationId": "get_v1_evals_examples_history",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the dataset's id",
+            "in": "query",
+            "name": "dataset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the example's key or id (`ex_…`)",
+            "in": "query",
+            "name": "example",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the `next_cursor` of the previous page",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "commits, 1 to 20; default 20",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalExampleHistory"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The commits of the retained history that changed an example, newest first: `{seq, at, added, removed}` (statements added and removed). A page reads at most 400 commits; `next_cursor` goes on. 409 `examples_not_enabled`",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/evals/examples/judgments": {
+      "post": {
+        "operationId": "post_v1_evals_examples_judgments",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Stable client-generated key for safely retrying mutations and supervision writes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalExampleJudgmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalExampleJudged"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A rater's judgments of one example, in the rater's own scope with the stance `judgment`: raters never overwrite one another. Only for a dataset whose profile has `raters.count` of 2 or more. The rater is the caller, or `<caller>:<rater>` with `rater`. A rater judges an example once (409 `rater_twice`: another set of judgments, or more than one preference or abstention in one save; the same set again replays). With `raters.adjudication: majority`, the save adjudicates once `raters.count` raters have judged: an item gets gold when at least two raters agree and they are more than half of those who did not abstain. Judge models (`judge:…`, `model:…`) count only with `judges_count`. Takes `Idempotency-Key`. 409 `examples_not_enabled`",
         "tags": [
           "system"
         ]

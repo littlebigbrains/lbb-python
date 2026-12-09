@@ -148,22 +148,22 @@ class EvalDatasetsTests(unittest.TestCase):
 
 def mixed_kinds() -> list[dict[str, Any]]:
     """One dataset of each kind: two the SDK knows and one a newer server adds."""
-    kinds = ("values", "boxes", "examples")
+    kinds = ("values", "boxes", "future_kind")
     return [{**dataset(1), "kind": kind, "id": f"ds_{kind}"} for kind in kinds]
 
 
 class UnknownDatasetKindTests(unittest.TestCase):
     def check(self, page: models.EvalDatasetList, more: list[models.EvalDataset]) -> None:
-        self.assertEqual([item.id for item in page.data], ["ds_values", "ds_boxes", "ds_examples"])
+        self.assertEqual([item.id for item in page.data], ["ds_values", "ds_boxes", "ds_future_kind"])
         # A known kind is still the enum, so existing code that compares it keeps working.
         self.assertIs(page.data[0].kind, models.EvalDatasetKind.values)
         self.assertIs(page.data[1].kind, models.EvalDatasetKind.boxes)
         # An unknown kind parses and stays available as the plain string.
-        self.assertEqual(page.data[2].kind, "examples")
+        self.assertEqual(page.data[2].kind, "future_kind")
         self.assertIsInstance(page.data[2], models.EvalDataset)
         self.assertEqual(page.data[2].name, "sinks")
-        self.assertEqual([item.kind for item in more][-1], "examples")
-        self.assertEqual(page.data[2].model_dump(mode="json")["kind"], "examples")
+        self.assertEqual([item.kind for item in more][-1], "future_kind")
+        self.assertEqual(page.data[2].model_dump(mode="json")["kind"], "future_kind")
 
     def test_a_list_with_a_kind_a_newer_server_adds_still_parses(self) -> None:
         seen: list[httpx.Request] = []
@@ -177,10 +177,10 @@ class UnknownDatasetKindTests(unittest.TestCase):
 
     def test_get_with_an_unknown_kind_parses(self) -> None:
         seen: list[httpx.Request] = []
-        body = {**dataset(1, [ITEM]), "kind": "examples"}
+        body = {**dataset(1, [ITEM]), "kind": "future_kind"}
         with LbbClient("http://h", transport=capturing_transport(seen, [body])) as client:
             read = client.evals.datasets.get(ID)
-        self.assertEqual(read.kind, "examples")
+        self.assertEqual(read.kind, "future_kind")
         self.assertEqual(read.items[0].name, "S 1")  # type: ignore[index]
 
 
