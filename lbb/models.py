@@ -2022,9 +2022,7 @@ class EvalBoxRunEstimateRequest(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    dataset: Annotated[
-        str, Field(description='A dataset of kind `boxes` that was created `public`.')
-    ]
+    dataset: Annotated[str, Field(description='A dataset of kind `boxes`.')]
     gpu: Annotated[str, Field(description='A GPU of `GET /v1/compute/gpus`.')]
     model: Annotated[str, Field(description='A model of `GET /v1/evals/models`.')]
     region: Annotated[str, Field(description='A region of that GPU.')]
@@ -2582,9 +2580,7 @@ class EvalModelDatasetRequest(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    id: Annotated[
-        str, Field(description='A dataset of kind `boxes` that was created `public`.')
-    ]
+    id: Annotated[str, Field(description='A dataset of kind `boxes`.')]
     role: Annotated[
         str,
         Field(
@@ -2626,7 +2622,7 @@ class EvalModelEvaluateRequest(BaseModel):
     dataset: Annotated[
         str,
         Field(
-            description='A dataset of kind `boxes`, created `public`, that shares no image with the\ntraining datasets (400 `train_eval_overlap`).'
+            description='A dataset of kind `boxes` that shares no image with the training\ndatasets (400 `train_eval_overlap`).'
         ),
     ]
     experiment: Annotated[
@@ -27374,7 +27370,7 @@ class EvalDataset(BaseModel):
     public: Annotated[
         bool | None,
         Field(
-            description='`boxes`: the images are public or test data, so an arm of a box\nexperiment may run a model on them on a rented GPU. Set when the\ndataset is created (`public: true`) and never changes. Absent reads as\n`false`.'
+            description='`boxes`: the images are public or test data. A note only: it changes\nno rule, and any `boxes` dataset may run a model on a rented GPU. Set\nwhen the dataset is created (`public: true`) and never changes. Absent\nreads as `false`.'
         ),
     ] = None
     storage: EvalDatasetStorage | None = None
@@ -27400,7 +27396,7 @@ class EvalDatasetCreateRequest(BaseModel):
     public: Annotated[
         bool | None,
         Field(
-            description='`boxes` only: the images are public or test data, so a box experiment\nmay run a model on them on a rented GPU (`run` arms). A dataset that\nis not public never runs a model on a GPU. It cannot be changed\nlater. Default `false`.'
+            description='`boxes` only: the images are public or test data. A note only: it\nchanges no rule, and any `boxes` dataset may run a model on a rented\nGPU (`run` arms). It cannot be changed later. Default `false`.'
         ),
     ] = None
     source: EvalDatasetSource | None = None
