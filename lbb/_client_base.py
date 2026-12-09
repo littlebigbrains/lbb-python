@@ -6229,6 +6229,20 @@ class _EvalsNamespace:
             models.EvalRunModelList, "GET", "/v1/evals/models"
         )
 
+    def get_model(self, model_id: str) -> models.EvalModel:
+        """A model this graph trained, with the live state of its training run
+        (``GET /v1/evals/models/get``): status and reason, the run (GPU, quote,
+        limits, hold, charge, pods used, progress), the recipe, the datasets it
+        used, the params, the figures and the files it made.
+        :meth:`run_models` lists the graph's trained models with the operator's
+        catalog."""
+        return self._client._model_request(
+            models.EvalModel,
+            "GET",
+            "/v1/evals/models/get",
+            params={"id": model_id},
+        )
+
     def summary(self) -> Any:
         """Settings, golden counts, unlabeled traces, the latest run, and the score by commit."""
         return self._client._request("GET", "/v1/evals")
