@@ -4,6 +4,11 @@ All notable changes to the `littlebigbrain` Python SDK are documented here.
 
 ## Unreleased
 
+- A model in a response keeps a field that a newer server adds. This holds for a trial's
+  candidate, a switch, the trial options, a model choice, an experiment arm and a workflow
+  test. These fields are now `ModelTrialModelRead`, a subclass of `ModelTrialModel` that
+  allows extra fields, so one newer model no longer fails a whole page. A request still
+  takes `ModelTrialModel`, which refuses unknown fields. No code needs a change.
 - Any `boxes` dataset can run a model on a GPU and train one. A dataset no longer needs
   `public=True`, and `estimate()` and `add_run()` no longer answer 403
   `run_data_not_allowed` for a dataset that was not created `public`. The `public` field
