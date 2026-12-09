@@ -6628,6 +6628,16 @@ class ModelTrialModel(BaseModel):
     ]
 
 
+class ModelTrialModelRead(ModelTrialModel):
+    """
+    A model as a response shows it: a field that a newer server adds is kept.
+    """
+
+    model_config = ConfigDict(
+        extra='allow',
+    )
+
+
 class ModelTrialOutcome(Enum):
     """
     What the comparison shows.
@@ -16272,7 +16282,7 @@ class EvalExperimentArm(BaseModel):
         ),
     ]
     models: Annotated[
-        dict[str, ModelTrialModel],
+        dict[str, ModelTrialModelRead],
         Field(
             description='The model of each use (`extract`, `decide`), fixed at the start.'
         ),
@@ -18736,7 +18746,7 @@ class ModelChoice(BaseModel):
             description='When the row was first set, RFC 3339; `null` for a default row.'
         ),
     ] = None
-    default: ModelTrialModel | None = None
+    default: ModelTrialModelRead | None = None
     experiment: Annotated[
         str | None,
         Field(
@@ -18753,7 +18763,7 @@ class ModelChoice(BaseModel):
             description='`mch_` and 24 hex characters (a hash of the scope and the use).\nOpaque: the same scope and use keep it.'
         ),
     ]
-    model: ModelTrialModel | None = None
+    model: ModelTrialModelRead | None = None
     object: Annotated[str, Field(description='`model_choice`.')]
     options: Annotated[
         list[ModelTrialCandidate] | None,
@@ -18761,7 +18771,7 @@ class ModelChoice(BaseModel):
             description='The models the use can run on this server, with their efforts, list\nprices and whether the server holds their key.'
         ),
     ] = None
-    previous: ModelTrialModel | None = None
+    previous: ModelTrialModelRead | None = None
     scope: ModelChoiceScope
     since: Annotated[
         str | None,
@@ -25088,9 +25098,9 @@ class ModelSwitch(BaseModel):
     ]
     job: ModelJob
     model: Annotated[
-        ModelTrialModel, Field(description='The model the task uses on the graph.')
+        ModelTrialModelRead, Field(description='The model the task uses on the graph.')
     ]
-    previous: ModelTrialModel | None = None
+    previous: ModelTrialModelRead | None = None
     report: ModelTrialReport
     trial: Annotated[
         str,
@@ -25126,10 +25136,10 @@ class ModelTrial(BaseModel):
         list[ModelTrialCall] | None,
         Field(description='The compared calls, newest call first. Empty in a list.'),
     ] = None
-    candidate: ModelTrialModel
+    candidate: ModelTrialModelRead
     candidate_cost_micro_usd: Annotated[int, Field(ge=0)]
     created_at_ms: int
-    current: ModelTrialModel | None = None
+    current: ModelTrialModelRead | None = None
     current_cost_micro_usd: Annotated[
         int | None,
         Field(
@@ -25190,8 +25200,8 @@ class ModelTrialJobOption(BaseModel):
             ge=0,
         ),
     ]
-    current: ModelTrialModel | None = None
-    default: ModelTrialModel | None = None
+    current: ModelTrialModelRead | None = None
+    default: ModelTrialModelRead | None = None
     job: ModelJob
     switched: ModelSwitch | None = None
 
@@ -26709,7 +26719,7 @@ class WorkflowTest(BaseModel):
         ),
     ]
     models: Annotated[
-        dict[str, ModelTrialModel] | None,
+        dict[str, ModelTrialModelRead] | None,
         Field(
             description="The model of each use with its provider and effort (added\n2026-10-22): the one the create named (`models`), else the one the\nworkflow's model choices give it (`GET /v1/models/choices`). Fixed\nat the start: every call of the test runs it."
         ),
