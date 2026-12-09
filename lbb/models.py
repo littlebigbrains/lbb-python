@@ -6301,6 +6301,11 @@ class ModelUse(Enum):
     embed = 'embed'
 
 
+ModelUseOrStr = Annotated[
+    ModelUse | str, Field(union_mode='left_to_right')
+]
+
+
 class NameSemantics(BaseModel):
     """
     Whether entity names look like natural language (embeddings will carry) or
@@ -15654,7 +15659,7 @@ class EvalExperimentChange(BaseModel):
     """
 
     kind: EvalExperimentChangeKind
-    use: ModelUse | None = None
+    use: ModelUseOrStr | None = None
 
 
 class EvalExperimentModelChange(BaseModel):
@@ -18103,7 +18108,7 @@ class ModelChoice(BaseModel):
         ),
     ] = None
     source: ModelChoiceSource
-    use: ModelUse
+    use: ModelUseOrStr
     workflow: Annotated[
         str | None,
         Field(
