@@ -169,6 +169,30 @@ class EvalBoxExperimentsTests(unittest.TestCase):
         self.assertEqual(dict(seen[0].url.params).get("limit"), "1")
         self.assertEqual(dict(seen[1].url.params).get("cursor"), second)
 
+    def test_an_experiment_with_a_kind_or_format_a_newer_server_adds_still_parses(self) -> None:
+        seen: list[httpx.Request] = []
+        newer = experiment()
+        newer["kind"] = "examples"
+        newer["arms"] = [{**ARM, "added": "2026-11-28T10:00:00.000000Z", "format": "yolo_txt"}]
+        responses: list[dict[str, Any]] = [
+            {"json": {"object": "list", "data": [experiment(), newer], "has_more": False}},
+            {"json": newer},
+        ]
+        with LbbClient("http://h", transport=capturing_transport(seen, responses)) as client:
+            page = client.evals.experiments.boxes.list()
+            read = client.evals.experiments.boxes.get(EXPERIMENT_ID)
+        known, unknown = page.data
+        self.assertIs(known.kind, models.EvalDatasetKind.boxes)
+        self.assertIs(known.arms[0].format, models.EvalBoxPredictionsFormat.jsonl)
+        self.assertEqual(unknown.kind, "examples")
+        self.assertEqual(unknown.arms[0].format, "yolo_txt")
+        self.assertEqual(read.arms[0].name, "D4")
+
+    def test_a_request_keeps_the_strict_enums(self) -> None:
+        with self.assertRaises(ValueError) as raised:
+            models.EvalBoxArmRequest.model_validate({"name": "D4", "format": "yolo_txt"})
+        self.assertIn("format", str(raised.exception))
+
     def test_a_refusal_raises_with_its_param(self) -> None:
         seen: list[httpx.Request] = []
         body = {

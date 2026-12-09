@@ -1991,6 +1991,11 @@ class EvalBoxPredictionsFormat(Enum):
     jsonl = 'jsonl'
 
 
+EvalBoxPredictionsFormatOrStr = Annotated[
+    EvalBoxPredictionsFormat | str, Field(union_mode='left_to_right')
+]
+
+
 class EvalBoxRunEstimateRequest(BaseModel):
     """
     `POST /v1/evals/experiments/boxes/estimate`: what a run on a dataset would
@@ -2189,6 +2194,11 @@ class EvalDatasetKind(Enum):
 
     values = 'values'
     boxes = 'boxes'
+
+
+EvalDatasetKindOrStr = Annotated[
+    EvalDatasetKind | str, Field(union_mode='left_to_right')
+]
 
 
 class EvalDatasetLabelsRequest(BaseModel):
@@ -22586,7 +22596,7 @@ class EvalBoxArm(BaseModel):
             description="What the file's labels meant when the arm was added: the file's label\ntoken (a `coco_results` `category_id`, a JSONL label name) to the stable\nid of the dataset's label. The report reads the arm through it, so a\nrename, a reorder or a removal of a label never changes what the arm\nmeans. An arm added before this field has none and is read with the\ndataset's current labels."
         ),
     ] = None
-    format: EvalBoxPredictionsFormat
+    format: EvalBoxPredictionsFormatOrStr
     model: Annotated[
         str | None, Field(description='The model and its checkpoint, free text.')
     ] = None
@@ -25554,7 +25564,7 @@ class EvalBoxExperiment(BaseModel):
     dataset: EvalExperimentDataset
     id: Annotated[str, Field(description='`exp_` and an opaque suffix.')]
     kind: Annotated[
-        EvalDatasetKind,
+        EvalDatasetKindOrStr,
         Field(description='Always `boxes`: the kind of the dataset it runs on.'),
     ]
     matching: EvalBoxMatching
@@ -26580,7 +26590,7 @@ class EvalDataset(BaseModel):
             description='The items, in the order they were added. A list leaves them out. A\nget of a `graph` dataset returns one page (`limit`, `cursor`), and a\nwrite returns the items it wrote.'
         ),
     ] = None
-    kind: EvalDatasetKind
+    kind: EvalDatasetKindOrStr
     name: str
     next_cursor: Annotated[
         str | None,
