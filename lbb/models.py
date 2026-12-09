@@ -2516,6 +2516,99 @@ class EvalMode(Enum):
     advisory = 'advisory'
 
 
+class EvalModelBase(BaseModel):
+    """
+    Where a model started: the recipe's base weights, or a trained model.
+    """
+
+    kind: Annotated[
+        str,
+        Field(
+            description="`recipe` (the recipe's base weights) or `model` (a trained model)."
+        ),
+    ]
+    model: Annotated[
+        str | None, Field(description='The trained model it continues (`mdl_…`).')
+    ] = None
+    name: Annotated[
+        str | None, Field(description="The name of the recipe's base weights.")
+    ] = None
+    sha256: Annotated[
+        str | None, Field(description='The SHA-256 of the base weights.')
+    ] = None
+
+
+class EvalModelDataset(BaseModel):
+    """
+    What a model used of one dataset.
+    """
+
+    id: str
+    items: Annotated[
+        int,
+        Field(description='The items of the dataset that the manifest holds.', ge=0),
+    ]
+    name: Annotated[
+        str | None, Field(description="The dataset's name when the run was made.")
+    ] = None
+    role: Annotated[str, Field(description='`train` or `val`.')]
+    weight: Annotated[
+        float | None, Field(description="The dataset's share of the training mix.")
+    ] = None
+
+
+class EvalModelOutputs(BaseModel):
+    """
+    The files a run made, by SHA-256. They are Files of the graph.
+    """
+
+    config: Annotated[str | None, Field(description='`<model>.config.json`.')] = None
+    final_metrics: Annotated[
+        dict[str, float] | None, Field(description='The last value of each metric.')
+    ] = None
+    manifest: Annotated[
+        str | None,
+        Field(
+            description='`<model>.items.jsonl`: the manifest of the items the run trained on.'
+        ),
+    ] = None
+    metrics: Annotated[str | None, Field(description='`<model>.metrics.jsonl`.')] = None
+    weights: Annotated[str | None, Field(description='`<model>.safetensors`.')] = None
+
+
+class EvalModelProgress(BaseModel):
+    """
+    How far a training run is, in optimiser steps.
+    """
+
+    step: Annotated[int, Field(ge=0)]
+    total_steps: Annotated[int, Field(ge=0)]
+
+
+class EvalModelStatus(Enum):
+    """
+    Where a training run is.
+    """
+
+    queued = 'queued'
+    starting = 'starting'
+    running = 'running'
+    resuming = 'resuming'
+    uploading = 'uploading'
+    done = 'done'
+    failed = 'failed'
+    cancelled = 'cancelled'
+
+
+class EvalModelStopped(Enum):
+    """
+    Why a run stopped before its planned steps and still gave a model.
+    """
+
+    max_eur = 'max_eur'
+    max_minutes = 'max_minutes'
+
+
 class EvalQueryCheck(BaseModel):
     """
     The query check of an `ask` golden: the rows of the query Ask wrote
@@ -2702,22 +2795,46 @@ class EvalRunInputUpload(BaseModel):
 
 class EvalRunModel(BaseModel):
     """
-    A model the operator lets people run on a GPU.
+    A model the operator lets people run on a GPU, a recipe the operator lets
+    people train with, or a model this graph trained.
     """
 
     contract: Annotated[
         int,
         Field(
-            description='The version of the input and output contract it speaks (1).',
+            description='The version of the input and output contract it speaks (1 for a model\nto run, 2 for a recipe).',
             ge=0,
         ),
     ]
-    id: Annotated[str, Field(description='The id to pass as `model`.')]
+    id: Annotated[
+        str,
+        Field(
+            description='The id to pass as `model` (a model to run), `recipe` (a recipe to train\nwith) or `base` (a trained model, `mdl_…`).'
+        ),
+    ]
     min_memory_gb: Annotated[
         int, Field(description='The GPU memory it needs, in GB at least.', ge=0)
     ]
     name: str
-    task: Annotated[str, Field(description='`detect`: boxes on images.')]
+    runs_with: Annotated[
+        str | None,
+        Field(
+            description="The model that runs a trained model's weights (a `detect` model of the\ncatalog). Absent for the operator's catalog."
+        ),
+    ] = None
+    source: Annotated[
+        str | None,
+        Field(
+            description="`trained` for a model this graph trained. Absent for the operator's\ncatalog."
+        ),
+    ] = None
+    status: EvalModelStatus | None = None
+    task: Annotated[
+        str,
+        Field(
+            description='`detect`: boxes on images. `train`: a recipe that trains a detector.'
+        ),
+    ]
 
 
 class EvalRunModelList(BaseModel):
@@ -15293,6 +15410,65 @@ class EvalLabelRequest(BaseModel):
     valid: bool | None = None
 
 
+class EvalModelFigures(BaseModel):
+    """
+    The figures of a model's training. A figure the run has not reached is
+    absent.
+    """
+
+    epochs: float | None = None
+    images_seen: Annotated[int | None, Field(ge=0)] = None
+    seed: int | None = None
+    steps_done: Annotated[int | None, Field(ge=0)] = None
+    steps_planned: Annotated[int | None, Field(ge=0)] = None
+    stopped_early: EvalModelStopped | None = None
+    train_seconds: Annotated[int | None, Field(ge=0)] = None
+
+
+class EvalModelRun(BaseModel):
+    """
+    The run of a model: what it was asked to do and what it cost.
+    """
+
+    attempts: Annotated[int, Field(description='The pods the run used (1 to 3).', ge=0)]
+    charged_eur: Annotated[
+        float | None,
+        Field(
+            description='What the run charged, at most `reserved_eur`. Set when the run ends.'
+        ),
+    ] = None
+    ended: Annotated[str | None, Field(description='When the run ended, RFC 3339.')] = (
+        None
+    )
+    gpu: str
+    gpu_seconds: Annotated[
+        int | None,
+        Field(
+            description='How long the GPUs were held in all, in seconds, start-up included.',
+            ge=0,
+        ),
+    ] = None
+    max_eur: Annotated[float, Field(description="The run's limits.")]
+    max_minutes: Annotated[int, Field(ge=0)]
+    progress: EvalModelProgress | None = None
+    quote: Annotated[
+        EvalRunQuote,
+        Field(
+            description='The price the run is billed at, fixed when the run was created.'
+        ),
+    ]
+    region: str
+    reserved_eur: Annotated[
+        float,
+        Field(
+            description='What the run holds back from the prepaid balance, for all its pods.'
+        ),
+    ]
+    started: Annotated[
+        str | None, Field(description='When the first pod was asked for, RFC 3339.')
+    ] = None
+
+
 class EvalRouteCheck(BaseModel):
     """
     The route check of an `ask` golden: the router's pick for the question
@@ -22835,6 +23011,36 @@ class EvalExperimentList(BaseModel):
         ),
     ] = None
     object: Annotated[str, Field(description='`list`.')]
+
+
+class EvalModel(BaseModel):
+    """
+    A trained model: its training run, as the API shows it.
+    """
+
+    base: EvalModelBase
+    created: Annotated[str, Field(description='RFC 3339.')]
+    created_by: str | None = None
+    datasets: list[EvalModelDataset]
+    figures: EvalModelFigures
+    id: Annotated[str, Field(description='`mdl_` and 24 hex characters.')]
+    name: str
+    object: Annotated[str, Field(description='`eval_model`.')]
+    outputs: EvalModelOutputs
+    params: Annotated[
+        dict[str, str] | None, Field(description='The params after defaults.')
+    ] = None
+    reason: EvalBoxArmReason | None = None
+    recipe: Annotated[str, Field(description='The recipe that trained it.')]
+    run: EvalModelRun
+    runs_with: Annotated[
+        str | None, Field(description='The detect model that runs the weights.')
+    ] = None
+    source: Annotated[str, Field(description='`trained`.')]
+    status: EvalModelStatus
+    task: Annotated[
+        str, Field(description='`detect`: the task of the model that runs the weights.')
+    ]
 
 
 class ExtractorDatasetResponse(BaseModel):

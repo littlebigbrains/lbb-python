@@ -531,6 +531,47 @@ class AsyncEvalBoxRunTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(logs.status, models.EvalBoxArmStatus.running)
         self.assertEqual(cancelled.id, EXPERIMENT_ID)
 
+class TrainedModelTests(unittest.TestCase):
+    def test_a_trained_model_is_read_by_its_id(self) -> None:
+        seen: list[httpx.Request] = []
+        body = {
+            "id": "mdl_0123456789abcdef01234567",
+            "object": "eval_model",
+            "name": "d4c-s1",
+            "source": "trained",
+            "task": "detect",
+            "status": "running",
+            "run": {
+                "gpu": "fake-gpu-24",
+                "region": "EU-RO-1",
+                "quote": {"eur_per_hour": 0.7134, "locked_until": "2026-12-09T10:05:00.000000Z"},
+                "max_eur": 5,
+                "max_minutes": 120,
+                "reserved_eur": 1.43,
+                "attempts": 1,
+                "progress": {"step": 10, "total_steps": 100},
+            },
+            "recipe": "train-a",
+            "base": {"kind": "recipe", "name": "rfdetr-large"},
+            "datasets": [{"id": "ds_1", "role": "train", "items": 4}],
+            "params": {"epochs": "5"},
+            "figures": {},
+            "outputs": {},
+            "runs_with": "detector-a",
+            "created": "2026-12-09T09:00:00.000000Z",
+        }
+        with LbbClient(
+            "http://h", graph="drawings", transport=capturing_transport(seen, [{"json": body}])
+        ) as client:
+            model = client.evals.get_model("mdl_0123456789abcdef01234567")
+        self.assertIsInstance(model, models.EvalModel)
+        self.assertEqual(model.status, models.EvalModelStatus.running)
+        assert model.run.progress is not None
+        self.assertEqual(model.run.progress.total_steps, 100)
+        self.assertEqual(model.runs_with, "detector-a")
+        self.assertEqual(seen[0].url.path, "/v1/evals/models/get")
+        self.assertEqual(seen[0].url.params["id"], "mdl_0123456789abcdef01234567")
+
 
 if __name__ == "__main__":
     unittest.main()

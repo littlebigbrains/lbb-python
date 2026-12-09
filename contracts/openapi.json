@@ -10150,6 +10150,418 @@
         ],
         "type": "string"
       },
+      "EvalModel": {
+        "description": "A trained model: its training run, as the API shows it.",
+        "properties": {
+          "base": {
+            "$ref": "#/components/schemas/EvalModelBase"
+          },
+          "created": {
+            "description": "RFC 3339.",
+            "type": "string"
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "datasets": {
+            "items": {
+              "$ref": "#/components/schemas/EvalModelDataset"
+            },
+            "type": "array"
+          },
+          "figures": {
+            "$ref": "#/components/schemas/EvalModelFigures"
+          },
+          "id": {
+            "description": "`mdl_` and 24 hex characters.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "object": {
+            "description": "`eval_model`.",
+            "type": "string"
+          },
+          "outputs": {
+            "$ref": "#/components/schemas/EvalModelOutputs"
+          },
+          "params": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The params after defaults.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalBoxArmReason"
+              }
+            ]
+          },
+          "recipe": {
+            "description": "The recipe that trained it.",
+            "type": "string"
+          },
+          "run": {
+            "$ref": "#/components/schemas/EvalModelRun"
+          },
+          "runs_with": {
+            "description": "The detect model that runs the weights.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "description": "`trained`.",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EvalModelStatus"
+          },
+          "task": {
+            "description": "`detect`: the task of the model that runs the weights.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "object",
+          "name",
+          "source",
+          "task",
+          "status",
+          "run",
+          "recipe",
+          "base",
+          "datasets",
+          "figures",
+          "outputs",
+          "created"
+        ],
+        "type": "object"
+      },
+      "EvalModelBase": {
+        "description": "Where a model started: the recipe's base weights, or a trained model.",
+        "properties": {
+          "kind": {
+            "description": "`recipe` (the recipe's base weights) or `model` (a trained model).",
+            "type": "string"
+          },
+          "model": {
+            "description": "The trained model it continues (`mdl_…`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The name of the recipe's base weights.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sha256": {
+            "description": "The SHA-256 of the base weights.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "EvalModelDataset": {
+        "description": "What a model used of one dataset.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "items": {
+            "description": "The items of the dataset that the manifest holds.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "description": "The dataset's name when the run was made.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "description": "`train` or `val`.",
+            "type": "string"
+          },
+          "weight": {
+            "description": "The dataset's share of the training mix.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "items"
+        ],
+        "type": "object"
+      },
+      "EvalModelFigures": {
+        "description": "The figures of a model's training. A figure the run has not reached is\nabsent.",
+        "properties": {
+          "epochs": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "images_seen": {
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seed": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "steps_done": {
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "steps_planned": {
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "stopped_early": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalModelStopped",
+                "description": "Present when the run stopped at a limit and kept its weights."
+              }
+            ]
+          },
+          "train_seconds": {
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "EvalModelOutputs": {
+        "description": "The files a run made, by SHA-256. They are Files of the graph.",
+        "properties": {
+          "config": {
+            "description": "`<model>.config.json`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "final_metrics": {
+            "additionalProperties": {
+              "format": "double",
+              "type": "number"
+            },
+            "description": "The last value of each metric.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "manifest": {
+            "description": "`<model>.items.jsonl`: the manifest of the items the run trained on.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "metrics": {
+            "description": "`<model>.metrics.jsonl`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "weights": {
+            "description": "`<model>.safetensors`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "EvalModelProgress": {
+        "description": "How far a training run is, in optimiser steps.",
+        "properties": {
+          "step": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total_steps": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "step",
+          "total_steps"
+        ],
+        "type": "object"
+      },
+      "EvalModelRun": {
+        "description": "The run of a model: what it was asked to do and what it cost.",
+        "properties": {
+          "attempts": {
+            "description": "The pods the run used (1 to 3).",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "charged_eur": {
+            "description": "What the run charged, at most `reserved_eur`. Set when the run ends.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "ended": {
+            "description": "When the run ended, RFC 3339.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gpu": {
+            "type": "string"
+          },
+          "gpu_seconds": {
+            "description": "How long the GPUs were held in all, in seconds, start-up included.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "max_eur": {
+            "description": "The run's limits.",
+            "format": "double",
+            "type": "number"
+          },
+          "max_minutes": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "progress": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalModelProgress"
+              }
+            ]
+          },
+          "quote": {
+            "$ref": "#/components/schemas/EvalRunQuote",
+            "description": "The price the run is billed at, fixed when the run was created."
+          },
+          "region": {
+            "type": "string"
+          },
+          "reserved_eur": {
+            "description": "What the run holds back from the prepaid balance, for all its pods.",
+            "format": "double",
+            "type": "number"
+          },
+          "started": {
+            "description": "When the first pod was asked for, RFC 3339.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "gpu",
+          "region",
+          "quote",
+          "max_eur",
+          "max_minutes",
+          "reserved_eur",
+          "attempts"
+        ],
+        "type": "object"
+      },
+      "EvalModelStatus": {
+        "description": "Where a training run is.",
+        "enum": [
+          "queued",
+          "starting",
+          "running",
+          "resuming",
+          "uploading",
+          "done",
+          "failed",
+          "cancelled"
+        ],
+        "type": "string"
+      },
+      "EvalModelStopped": {
+        "description": "Why a run stopped before its planned steps and still gave a model.",
+        "enum": [
+          "max_eur",
+          "max_minutes"
+        ],
+        "type": "string"
+      },
       "EvalQueryCheck": {
         "description": "The query check of an `ask` golden: the rows of the query Ask wrote\nagainst the rows of the golden query, both read at the same commit. It\npasses when `missing` and `extra` are 0.",
         "properties": {
@@ -10805,16 +11217,16 @@
         "type": "object"
       },
       "EvalRunModel": {
-        "description": "A model the operator lets people run on a GPU.",
+        "description": "A model the operator lets people run on a GPU, a recipe the operator lets\npeople train with, or a model this graph trained.",
         "properties": {
           "contract": {
-            "description": "The version of the input and output contract it speaks (1).",
+            "description": "The version of the input and output contract it speaks (1 for a model\nto run, 2 for a recipe).",
             "format": "int32",
             "minimum": 0,
             "type": "integer"
           },
           "id": {
-            "description": "The id to pass as `model`.",
+            "description": "The id to pass as `model` (a model to run), `recipe` (a recipe to train\nwith) or `base` (a trained model, `mdl_…`).",
             "type": "string"
           },
           "min_memory_gb": {
@@ -10826,8 +11238,33 @@
           "name": {
             "type": "string"
           },
+          "runs_with": {
+            "description": "The model that runs a trained model's weights (a `detect` model of the\ncatalog). Absent for the operator's catalog.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "description": "`trained` for a model this graph trained. Absent for the operator's\ncatalog.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalModelStatus",
+                "description": "The status of a trained model's run. Absent for the operator's catalog."
+              }
+            ]
+          },
           "task": {
-            "description": "`detect`: boxes on images.",
+            "description": "`detect`: boxes on images. `train`: a recipe that trains a detector.",
             "type": "string"
           }
         },
@@ -70974,7 +71411,287 @@
             "bearer": []
           }
         ],
-        "summary": "The models the operator lets people run on a GPU: id, name, task (`detect`), the GPU memory it needs and the contract version it speaks. 409 `run_not_enabled` when the server runs no GPU runs",
+        "summary": "The models the operator lets people run on a GPU: id, name, task (`detect`), the GPU memory it needs and the contract version it speaks. With training on, it also lists the operator's recipes (task `train`, contract 2, `runs_with` the model that runs what a recipe trains) and the models this graph trained (`source` `trained`, `status`, `runs_with`), the newest first. An entry of the operator's catalog has no `source` and no `status`. 409 `run_not_enabled` when the server runs no GPU runs",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/evals/models/get": {
+      "get": {
+        "operationId": "get_v1_evals_models_get",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The model's id, `mdl_` and 24 hex characters",
+            "in": "query",
+            "name": "id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalModel"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A model this graph trained, with the live state of its training run: status and reason, the run (GPU, quote, limits, hold, charge, pods used, progress), the recipe, the base, the datasets it used, the params after defaults, the figures and the files it made (by SHA-256). 400 when `id` is not a model id, 404 when the graph has no such model, 409 `run_not_enabled` when training is off",
         "tags": [
           "system"
         ]
