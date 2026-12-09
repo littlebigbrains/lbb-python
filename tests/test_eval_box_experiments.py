@@ -531,6 +531,134 @@ class AsyncEvalBoxRunTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(logs.status, models.EvalBoxArmStatus.running)
         self.assertEqual(cancelled.id, EXPERIMENT_ID)
 
+FAILED_ARM = {**RUN_ARM, "name": "rf-0", "status": "failed", "reason": "oom"}
+# A status, a reason and a format that a newer server can write and this SDK has no member for.
+NEWER_ARM = {
+    **RUN_ARM,
+    "name": "rf-2",
+    "format": "yolo_txt",
+    "status": "paused",
+    "reason": "preempted",
+}
+
+
+def with_newer_arms() -> dict[str, Any]:
+    body = experiment()
+    body["arms"] = [*body["arms"], FAILED_ARM, NEWER_ARM]
+    return body
+
+
+class UnknownRunValueTests(unittest.TestCase):
+    def check_arms(self, arms: list[models.EvalBoxArm]) -> None:
+        plain, failed, newer = arms
+        # A known value is still the enum member, so code that compares it keeps working.
+        self.assertIs(plain.format, models.EvalBoxPredictionsFormat.jsonl)
+        self.assertIsNone(plain.status)
+        self.assertIs(failed.status, models.EvalBoxArmStatus.failed)
+        self.assertIs(failed.reason, models.EvalBoxArmReason.oom)
+        # An unknown value parses and stays available as the plain string.
+        self.assertEqual(newer.status, "paused")
+        self.assertEqual(newer.reason, "preempted")
+        self.assertEqual(newer.format, "yolo_txt")
+        self.assertIsInstance(newer.status, str)
+        self.assertEqual(newer.name, "rf-2")
+        assert newer.run is not None
+        self.assertEqual(newer.run.reserved_eur, 1.43)
+        dumped = newer.model_dump(mode="json")
+        self.assertEqual(
+            (dumped["status"], dumped["reason"], dumped["format"]),
+            ("paused", "preempted", "yolo_txt"),
+        )
+
+    def test_a_list_and_a_get_with_a_status_or_reason_a_newer_server_adds_still_parse(self) -> None:
+        seen: list[httpx.Request] = []
+        responses: list[dict[str, Any]] = [
+            {"json": {"object": "list", "data": [experiment(), with_newer_arms()], "has_more": False}},
+            {"json": with_newer_arms()},
+        ]
+        with LbbClient("http://h", transport=capturing_transport(seen, responses)) as client:
+            page = client.evals.experiments.boxes.list()
+            read = client.evals.experiments.boxes.get(EXPERIMENT_ID)
+        self.assertEqual(len(page.data), 2)
+        self.assertEqual(page.data[0].arms[0].name, "D4")
+        self.check_arms(page.data[1].arms)
+        self.check_arms(read.arms)
+
+    def test_the_log_of_an_arm_in_a_status_a_newer_server_adds_still_parses(self) -> None:
+        seen: list[httpx.Request] = []
+        responses: list[dict[str, Any]] = [
+            {"json": {**LOGS, "status": "paused"}},
+            {"json": {**LOGS, "status": "uploading"}},
+        ]
+        with LbbClient("http://h", transport=capturing_transport(seen, responses)) as client:
+            unknown = client.evals.experiments.boxes.logs(EXPERIMENT_ID, "rf-2")
+            known = client.evals.experiments.boxes.logs(EXPERIMENT_ID, "rf-2")
+        self.assertEqual(unknown.status, "paused")
+        self.assertEqual(unknown.data[0].text, "the model is running")
+        self.assertIs(known.status, models.EvalBoxArmStatus.uploading)
+
+    def test_a_trained_model_with_a_reason_a_newer_server_adds_still_parses(self) -> None:
+        seen: list[httpx.Request] = []
+        body = {
+            "id": "mdl_0123456789abcdef01234567",
+            "object": "eval_model",
+            "name": "d4c-s1",
+            "source": "trained",
+            "task": "detect",
+            "status": "failed",
+            "reason": "preempted",
+            "run": {
+                "gpu": "fake-gpu-24",
+                "region": "EU-RO-1",
+                "quote": {"eur_per_hour": 0.7134, "locked_until": "2026-12-09T10:05:00Z"},
+                "max_eur": 5,
+                "max_minutes": 120,
+                "reserved_eur": 1.43,
+                "attempts": 1,
+            },
+            "recipe": "train-a",
+            "base": {"kind": "recipe"},
+            "datasets": [{"id": "ds_1", "role": "train", "items": 4}],
+            "params": {},
+            "figures": {},
+            "outputs": {},
+            "created": "2026-12-09T09:00:00Z",
+        }
+        known = {**body, "reason": "oom"}
+        responses: list[dict[str, Any]] = [{"json": body}, {"json": known}]
+        with LbbClient("http://h", transport=capturing_transport(seen, responses)) as client:
+            unknown = client.evals.get_model(body["id"])
+            oom = client.evals.get_model(body["id"])
+        self.assertEqual(unknown.reason, "preempted")
+        self.assertIs(unknown.status, models.EvalModelStatus.failed)
+        self.assertIs(oom.reason, models.EvalBoxArmReason.oom)
+
+    def test_a_container_event_keeps_the_strict_enums(self) -> None:
+        with self.assertRaises(ValueError) as state:
+            models.EvalRunEvent4.model_validate({"type": "state", "state": "paused"})
+        self.assertIn("state", str(state.exception))
+        with self.assertRaises(ValueError) as reason:
+            models.EvalRunEvent5.model_validate(
+                {"type": "error", "reason": "preempted", "message": "stopped"}
+            )
+        self.assertIn("reason", str(reason.exception))
+        models.EvalRunEvent4.model_validate({"type": "state", "state": "running"})
+
+
+class AsyncUnknownRunValueTests(unittest.IsolatedAsyncioTestCase):
+    async def test_the_async_client_parses_an_unknown_status_and_reason_too(self) -> None:
+        seen: list[httpx.Request] = []
+        responses: list[dict[str, Any]] = [
+            {"json": with_newer_arms()},
+            {"json": {**LOGS, "status": "paused"}},
+        ]
+        async with AsyncLbbClient("http://h", transport=capturing_transport(seen, responses)) as client:
+            read = await client.evals.experiments.boxes.get(EXPERIMENT_ID)
+            logs = await client.evals.experiments.boxes.logs(EXPERIMENT_ID, "rf-2")
+        UnknownRunValueTests.check_arms(self, read.arms)  # type: ignore[arg-type]
+        self.assertEqual(logs.status, "paused")
+
+
 class TrainedModelTests(unittest.TestCase):
     def test_a_trained_model_is_read_by_its_id(self) -> None:
         seen: list[httpx.Request] = []

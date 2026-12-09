@@ -1828,6 +1828,11 @@ class EvalBoxArmReason(Enum):
     balance = 'balance'
 
 
+EvalBoxArmReasonOrStr = Annotated[
+    EvalBoxArmReason | str, Field(union_mode='left_to_right')
+]
+
+
 class EvalBoxArmStatus(Enum):
     """
     Where an arm that runs a model is.
@@ -1840,6 +1845,11 @@ class EvalBoxArmStatus(Enum):
     done = 'done'
     failed = 'failed'
     cancelled = 'cancelled'
+
+
+EvalBoxArmStatusOrStr = Annotated[
+    EvalBoxArmStatus | str, Field(union_mode='left_to_right')
+]
 
 
 class EvalBoxBest(BaseModel):
@@ -15249,7 +15259,7 @@ class EvalBoxArmLogs(BaseModel):
         ),
     ] = None
     object: Annotated[str, Field(description='`list`.')]
-    status: EvalBoxArmStatus
+    status: EvalBoxArmStatusOrStr
 
 
 class EvalBoxArmRequest(BaseModel):
@@ -23338,9 +23348,9 @@ class EvalBoxArm(BaseModel):
             description="The SHA-256 of the graph's file that holds the predictions\n(`POST /v1/files`). An arm that runs a model has none until its run is\n`done`: the run uploads the file."
         ),
     ] = None
-    reason: EvalBoxArmReason | None = None
+    reason: EvalBoxArmReasonOrStr | None = None
     run: EvalBoxRun | None = None
-    status: EvalBoxArmStatus | None = None
+    status: EvalBoxArmStatusOrStr | None = None
 
 
 class EvalBoxArmReport(BaseModel):
@@ -23581,7 +23591,7 @@ class EvalModel(BaseModel):
     params: Annotated[
         dict[str, str] | None, Field(description='The params after defaults.')
     ] = None
-    reason: EvalBoxArmReason | None = None
+    reason: EvalBoxArmReasonOrStr | None = None
     recipe: Annotated[str, Field(description='The recipe that trained it.')]
     run: EvalModelRun
     runs_with: Annotated[
