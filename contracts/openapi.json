@@ -7071,7 +7071,7 @@
             "type": "integer"
           },
           "images": {
-            "description": "Scored images the file has at least one row for.",
+            "description": "Scored images the file has at least one row for. An image with no row is scored\nall the same (its reference boxes count as missed), so this can be less than the\nreport's `items`.",
             "format": "int32",
             "minimum": 0,
             "type": "integer"
