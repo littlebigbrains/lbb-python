@@ -2720,6 +2720,279 @@
         ],
         "type": "object"
       },
+      "ComputeRun": {
+        "description": "One GPU run of the environment.",
+        "properties": {
+          "charged_eur": {
+            "description": "Set when the run ends.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "created": {
+            "description": "When the run was made, RFC 3339.",
+            "type": "string"
+          },
+          "created_by": {
+            "description": "`train`: the credential's label, when the run has one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dataset": {
+            "description": "`detect`: the dataset of the experiment.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ended": {
+            "description": "When the run ended, RFC 3339.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error": {
+            "description": "The last line at level `error` of the log of a failed run, on one line,\nat most 200 characters. Absent when the log has none, or the page did\nnot read it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "evaluations": {
+            "description": "`train`: the datasets the model is evaluated on, and the experiments\nthat hold its arms.",
+            "items": {
+              "$ref": "#/components/schemas/ComputeRunEvaluation"
+            },
+            "type": "array"
+          },
+          "experiment": {
+            "description": "`detect`: the box experiment of the arm.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gpu": {
+            "type": "string"
+          },
+          "gpu_seconds": {
+            "description": "How long the GPUs were held, in seconds, start-up included. Set when\nthe run ends.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "graph_id": {
+            "type": "string"
+          },
+          "id": {
+            "description": "`mdl_…` for a training run (the model's id), `run_…` for an arm.",
+            "type": "string"
+          },
+          "max_eur": {
+            "description": "The limit, the hold and the charge, in the currency of the account's\nprepaid balance (the names say EUR as on the run routes).",
+            "format": "double",
+            "type": "number"
+          },
+          "model": {
+            "description": "`detect`: the model the arm runs, a catalog id or a trained model's id.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The model's name (`train`) or the arm's name (`detect`).",
+            "type": "string"
+          },
+          "progress": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ComputeRunProgress"
+              }
+            ]
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalBoxArmReason",
+                "description": "Why the run failed."
+              }
+            ]
+          },
+          "recipe": {
+            "description": "`train`: the recipe.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "region": {
+            "type": "string"
+          },
+          "reserved_eur": {
+            "format": "double",
+            "type": "number"
+          },
+          "started": {
+            "description": "When the GPU was asked for, RFC 3339.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/EvalModelStatus"
+          },
+          "task": {
+            "description": "`detect`: an arm of a box experiment that runs a model. `train`: a\nmodel's training run.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task",
+          "id",
+          "name",
+          "graph_id",
+          "status",
+          "gpu",
+          "region",
+          "created",
+          "max_eur",
+          "reserved_eur"
+        ],
+        "type": "object"
+      },
+      "ComputeRunEvaluation": {
+        "description": "A dataset a training run evaluates its model on, and the box experiment that\nholds the model's arm once the run added it.",
+        "properties": {
+          "dataset": {
+            "type": "string"
+          },
+          "experiment": {
+            "description": "The experiment, set once the arm was added.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "dataset"
+        ],
+        "type": "object"
+      },
+      "ComputeRunIncomplete": {
+        "description": "A graph of the page whose runs are not all in it.",
+        "properties": {
+          "graph_id": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ComputeRunIncompleteReason"
+          }
+        },
+        "required": [
+          "graph_id",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "ComputeRunIncompleteReason": {
+        "description": "Why the runs of a graph of the page may not all be in it.",
+        "enum": [
+          "timeout",
+          "error",
+          "unsupported",
+          "truncated"
+        ],
+        "type": "string"
+      },
+      "ComputeRunList": {
+        "description": "`GET /v1/compute/runs`: ordered by graph, then newest first inside a graph.",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ComputeRun"
+            },
+            "type": "array"
+          },
+          "has_more": {
+            "description": "More graphs or more runs follow. A page can hold no run and still say\nso.",
+            "type": "boolean"
+          },
+          "incomplete": {
+            "description": "The graphs this page covers whose runs may be missing. The cursor has\npassed them. Read one with `GET /v1/evals/models` and\n`GET /v1/evals/experiments/boxes?graph=`.",
+            "items": {
+              "$ref": "#/components/schemas/ComputeRunIncomplete"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "Pass as `cursor` for the next page; absent on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "object": {
+            "description": "`list`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object",
+          "data",
+          "has_more",
+          "incomplete"
+        ],
+        "type": "object"
+      },
+      "ComputeRunProgress": {
+        "description": "How far a run is.",
+        "properties": {
+          "done": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/ComputeRunProgressUnit"
+          }
+        },
+        "required": [
+          "done",
+          "total",
+          "unit"
+        ],
+        "type": "object"
+      },
+      "ComputeRunProgressUnit": {
+        "description": "The unit of the `progress` of a run.",
+        "enum": [
+          "steps",
+          "images"
+        ],
+        "type": "string"
+      },
       "ComputeStock": {
         "description": "How much of a GPU type is in stock in a region.",
         "enum": [
@@ -60134,6 +60407,340 @@
           }
         ],
         "summary": "The GPU types a run can use, in Europe: id, name, memory, the live price in EUR an hour with VAT, whether any region has stock, and per region the stock (`high`, `medium`, `low` or `none`). The price is the live price of the GPU times the service's markup and moves with it; an estimate holds it for 5 minutes. 409 `run_not_enabled` when the server runs no GPU runs; 503 `run_unavailable` when the catalog cannot be read",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/compute/runs": {
+      "get": {
+        "operationId": "get_v1_compute_runs",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`detect` or `train`; absent: both",
+            "in": "query",
+            "name": "task",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "one status (`queued`, `starting`, `running`, `resuming`, `uploading`, `done`, `failed`, `cancelled`), or `live`: every status that has not ended",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "one graph id: the page reads that graph only. The `graph` a client selects is not a filter of this route",
+            "in": "query",
+            "name": "graph_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "RFC 3339: runs created at or after it",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "RFC 3339: runs created before it",
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "rows, 1 to 200; default 50",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the `next_cursor` of the previous page",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComputeRunList"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Every GPU run of the environment, of both tasks (`detect`: an arm of a box experiment that runs a model; `train`: a model's training run), one page over many graphs. A row holds the task, the id (`mdl_…` or `run_…`), the name, the graph, the status and reason, for a failed run `error` (the last error line of its log), the model or recipe, the experiment (an arm) or the evaluations (a training run), the GPU, the region, `created`, `started`, `ended`, `gpu_seconds`, the limit, the hold and the charge (in the currency of the account's prepaid balance) and `progress` (`steps` or `images`). The pages follow the graphs in the order of their ids, and a graph's rows come newest first. A page reads at most 50 graphs, 8 at a time, each within 4 s and the page within 12 s, and at most 200 run records of one kind from a graph. A graph that fails or does not answer in time, a graph with a record this server cannot read and a graph with more records than a page reads are named in `incomplete`, and the page goes on. Follow `next_cursor` while `has_more`; a page can be empty and still have more. `status=live` reads the environment's two slots instead of the graphs and answers at most two rows. The credential must have the whole environment as its scope: the environment key or a console session. An environment read; the graph scope is not used. 409 `run_not_enabled` when the server runs no GPU runs",
         "tags": [
           "system"
         ]

@@ -6196,7 +6196,8 @@ class _EvalBoxExperimentsNamespace:
 
 
 class _ComputeNamespace:
-    """Compute (``client.compute``): the GPUs a run can use."""
+    """Compute (``client.compute``): the GPUs a run can use, and the GPU runs of
+    the environment."""
 
     def __init__(self, client: _BaseLbbClient) -> None:
         self._client = client
@@ -6209,6 +6210,43 @@ class _ComputeNamespace:
         (``client.evals.experiments.boxes.estimate``) holds it for 5 minutes."""
         return self._client._model_request(
             models.ComputeGpuList, "GET", "/v1/compute/gpus"
+        )
+
+    def runs(
+        self,
+        *,
+        task: str | None = None,
+        status: str | None = None,
+        graph_id: str | None = None,
+        since: str | None = None,
+        until: str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> models.ComputeRunList:
+        """Every GPU run of the environment, of both tasks
+        (``GET /v1/compute/runs``), one page over many graphs. A row says its
+        ``task`` (``detect``: an arm that runs a model, ``train``: a training
+        run), graph, status, GPU, region, times, hold and charge, and for a
+        failed run its ``reason`` and the last error line of its log
+        (``error``). The pages follow the graphs in the order of their ids,
+        and a graph's runs come newest first. ``status="live"`` answers at
+        once with the run that goes now, if any. Pass ``next_cursor`` as
+        ``cursor`` while ``has_more``; a page can be empty and still have
+        more. A graph whose runs may be missing is in ``incomplete``. An
+        environment read: the credential must be the environment's own."""
+        return self._client._model_request(
+            models.ComputeRunList,
+            "GET",
+            "/v1/compute/runs",
+            params={
+                "task": task,
+                "status": status,
+                "graph_id": graph_id,
+                "since": since,
+                "until": until,
+                "limit": limit,
+                "cursor": cursor,
+            },
         )
 
 

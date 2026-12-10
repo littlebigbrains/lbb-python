@@ -2349,6 +2349,54 @@ class _AsyncComputeNamespace(_ComputeNamespace):
     async def gpus(self) -> models.ComputeGpuList:
         return cast(models.ComputeGpuList, await super().gpus())
 
+    async def runs(
+        self,
+        *,
+        task: str | None = None,
+        status: str | None = None,
+        graph_id: str | None = None,
+        since: str | None = None,
+        until: str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> models.ComputeRunList:
+        return cast(
+            models.ComputeRunList,
+            await super().runs(
+                task=task,
+                status=status,
+                graph_id=graph_id,
+                since=since,
+                until=until,
+                limit=limit,
+                cursor=cursor,
+            ),
+        )
+
+    def all_runs(
+        self,
+        *,
+        task: str | None = None,
+        status: str | None = None,
+        graph_id: str | None = None,
+        since: str | None = None,
+        until: str | None = None,
+        limit: int | None = None,
+    ) -> AsyncIterator[models.ComputeRun]:
+        """Every GPU run :meth:`runs` finds: page after page (``limit`` runs
+        per page)."""
+        return _aevery(
+            lambda cursor: self.runs(
+                task=task,
+                status=status,
+                graph_id=graph_id,
+                since=since,
+                until=until,
+                limit=limit,
+                cursor=cursor,
+            )
+        )
+
 
 class _AsyncFileChunks:
     """A file's bytes in chunks for the async client, read off the event loop

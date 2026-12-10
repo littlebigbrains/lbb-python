@@ -573,6 +573,34 @@ def _every(fetch: Callable[[str | None], Any]) -> Iterator[Any]:
         cursor = page.next_cursor
 
 
+class _SyncComputeNamespace(_ComputeNamespace):
+    __doc__ = _ComputeNamespace.__doc__
+
+    def all_runs(
+        self,
+        *,
+        task: str | None = None,
+        status: str | None = None,
+        graph_id: str | None = None,
+        since: str | None = None,
+        until: str | None = None,
+        limit: int | None = None,
+    ) -> Iterator[models.ComputeRun]:
+        """Every GPU run :meth:`runs` finds: page after page (``limit`` runs
+        per page)."""
+        return _every(
+            lambda cursor: self.runs(
+                task=task,
+                status=status,
+                graph_id=graph_id,
+                since=since,
+                until=until,
+                limit=limit,
+                cursor=cursor,
+            )
+        )
+
+
 class _SyncWorkflowTestsNamespace(_WorkflowTestsNamespace):
     __doc__ = _WorkflowTestsNamespace.__doc__
 
@@ -1043,7 +1071,7 @@ class LbbClient(_BaseLbbClient):
     query: _SyncQueryNamespace
     schema: _SchemaNamespace
     evals: _SyncEvalsNamespace
-    compute: _ComputeNamespace
+    compute: _SyncComputeNamespace
     checks: _ChecksNamespace
     embeddings: _EmbeddingsNamespace
     integrations: IntegrationsNamespace
@@ -1087,7 +1115,7 @@ class LbbClient(_BaseLbbClient):
         self.schema = _SchemaNamespace(self)
         self.evals = _SyncEvalsNamespace(self)
         # Compute: the GPUs a run of a model can use.
-        self.compute = _ComputeNamespace(self)
+        self.compute = _SyncComputeNamespace(self)
         # Model checks: the call log, the judge's checks, and reviews.
         self.checks = _ChecksNamespace(self)
         self.instructions = _InstructionsNamespace(self)

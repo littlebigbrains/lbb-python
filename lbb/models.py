@@ -798,6 +798,48 @@ class ComputePrice(BaseModel):
     ]
 
 
+class ComputeRunEvaluation(BaseModel):
+    """
+    A dataset a training run evaluates its model on, and the box experiment that
+    holds the model's arm once the run added it.
+    """
+
+    dataset: str
+    experiment: Annotated[
+        str | None, Field(description='The experiment, set once the arm was added.')
+    ] = None
+
+
+class ComputeRunIncompleteReason(Enum):
+    """
+    Why the runs of a graph of the page may not all be in it.
+    """
+
+    timeout = 'timeout'
+    error = 'error'
+    unsupported = 'unsupported'
+    truncated = 'truncated'
+
+
+ComputeRunIncompleteReasonOrStr = Annotated[
+    ComputeRunIncompleteReason | str, Field(union_mode='left_to_right')
+]
+
+
+class ComputeRunProgressUnit(Enum):
+    """
+    The unit of the `progress` of a run.
+    """
+
+    steps = 'steps'
+    images = 'images'
+
+
+ComputeRunProgressUnitOrStr = Annotated[
+    ComputeRunProgressUnit | str, Field(union_mode='left_to_right')
+]
+
+
 class ComputeStock(Enum):
     """
     How much of a GPU type is in stock in a region.
@@ -3130,6 +3172,11 @@ class EvalModelStatus(Enum):
     done = 'done'
     failed = 'failed'
     cancelled = 'cancelled'
+
+
+EvalModelStatusOrStr = Annotated[
+    EvalModelStatus | str, Field(union_mode='left_to_right')
+]
 
 
 class EvalModelStopped(Enum):
@@ -15056,6 +15103,25 @@ class ComputeRegion(BaseModel):
     stock: ComputeStock
 
 
+class ComputeRunIncomplete(BaseModel):
+    """
+    A graph of the page whose runs are not all in it.
+    """
+
+    graph_id: str
+    reason: ComputeRunIncompleteReasonOrStr
+
+
+class ComputeRunProgress(BaseModel):
+    """
+    How far a run is.
+    """
+
+    done: Annotated[int, Field(ge=0)]
+    total: Annotated[int, Field(ge=0)]
+    unit: ComputeRunProgressUnitOrStr
+
+
 class ConformanceResult(BaseModel):
     focus_node: Annotated[
         str,
@@ -23747,6 +23813,115 @@ class ComputeGpuList(BaseModel):
     """
 
     data: list[ComputeGpu]
+    object: Annotated[str, Field(description='`list`.')]
+
+
+class ComputeRun(BaseModel):
+    """
+    One GPU run of the environment.
+    """
+
+    charged_eur: Annotated[
+        float | None, Field(description='Set when the run ends.')
+    ] = None
+    created: Annotated[str, Field(description='When the run was made, RFC 3339.')]
+    created_by: Annotated[
+        str | None,
+        Field(description="`train`: the credential's label, when the run has one."),
+    ] = None
+    dataset: Annotated[
+        str | None, Field(description='`detect`: the dataset of the experiment.')
+    ] = None
+    ended: Annotated[str | None, Field(description='When the run ended, RFC 3339.')] = (
+        None
+    )
+    error: Annotated[
+        str | None,
+        Field(
+            description='The last line at level `error` of the log of a failed run, on one line,\nat most 200 characters. Absent when the log has none, or the page did\nnot read it.'
+        ),
+    ] = None
+    evaluations: Annotated[
+        list[ComputeRunEvaluation] | None,
+        Field(
+            description='`train`: the datasets the model is evaluated on, and the experiments\nthat hold its arms.'
+        ),
+    ] = None
+    experiment: Annotated[
+        str | None, Field(description='`detect`: the box experiment of the arm.')
+    ] = None
+    gpu: str
+    gpu_seconds: Annotated[
+        int | None,
+        Field(
+            description='How long the GPUs were held, in seconds, start-up included. Set when\nthe run ends.',
+            ge=0,
+        ),
+    ] = None
+    graph_id: str
+    id: Annotated[
+        str,
+        Field(
+            description="`mdl_…` for a training run (the model's id), `run_…` for an arm."
+        ),
+    ]
+    max_eur: Annotated[
+        float,
+        Field(
+            description="The limit, the hold and the charge, in the currency of the account's\nprepaid balance (the names say EUR as on the run routes)."
+        ),
+    ]
+    model: Annotated[
+        str | None,
+        Field(
+            description="`detect`: the model the arm runs, a catalog id or a trained model's id."
+        ),
+    ] = None
+    name: Annotated[
+        str,
+        Field(description="The model's name (`train`) or the arm's name (`detect`)."),
+    ]
+    progress: ComputeRunProgress | None = None
+    reason: EvalBoxArmReasonOrStr | None = None
+    recipe: Annotated[str | None, Field(description='`train`: the recipe.')] = None
+    region: str
+    reserved_eur: float
+    started: Annotated[
+        str | None, Field(description='When the GPU was asked for, RFC 3339.')
+    ] = None
+    status: EvalModelStatusOrStr
+    task: Annotated[
+        str,
+        Field(
+            description="`detect`: an arm of a box experiment that runs a model. `train`: a\nmodel's training run."
+        ),
+    ]
+
+
+class ComputeRunList(BaseModel):
+    """
+    `GET /v1/compute/runs`: ordered by graph, then newest first inside a graph.
+    """
+
+    data: list[ComputeRun]
+    has_more: Annotated[
+        bool,
+        Field(
+            description='More graphs or more runs follow. A page can hold no run and still say\nso.'
+        ),
+    ]
+    incomplete: Annotated[
+        list[ComputeRunIncomplete],
+        Field(
+            description='The graphs this page covers whose runs may be missing. The cursor has\npassed them. Read one with `GET /v1/evals/models` and\n`GET /v1/evals/experiments/boxes?graph=`.'
+        ),
+    ]
+    next_cursor: Annotated[
+        str | None,
+        Field(
+            description='Pass as `cursor` for the next page; absent on the last page.'
+        ),
+    ] = None
     object: Annotated[str, Field(description='`list`.')]
 
 
