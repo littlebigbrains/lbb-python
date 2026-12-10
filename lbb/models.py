@@ -1776,7 +1776,11 @@ class EvalBoxArmInput(BaseModel):
         ),
     ]
     images: Annotated[
-        int, Field(description='Scored images the file has at least one row for.', ge=0)
+        int,
+        Field(
+            description="Scored images the file has at least one row for. An image with no row is scored\nall the same (its reference boxes count as missed), so this can be less than the\nreport's `items`.",
+            ge=0,
+        ),
     ]
     rows: Annotated[
         int, Field(description='Rows of the file that name an item (an image).', ge=0)
