@@ -4,6 +4,15 @@ All notable changes to the `littlebigbrain` Python SDK are documented here.
 
 ## Unreleased
 
+- `client.compute.runs(task=None, status=None, graph_id=None, since=None, until=None, limit=None,
+  cursor=None)` reads every GPU run of the environment (`GET /v1/compute/runs`,
+  `ComputeRunList`): arms that run a model and training runs, with their graph, status, GPU,
+  times, hold, charge and, for a failed run, the last error line of its log.
+  `client.compute.all_runs(...)` follows `next_cursor` (`async for` on the async client).
+  `status="live"` answers at once with the run that goes now. The route needs a server that has
+  it: an older server answers 404. A status, reason or unit that a newer server adds does not
+  fail a page.
+
 - A model in a response keeps a field that a newer server adds. This holds for a trial's
   candidate, a switch, the trial options, a model choice, an experiment arm and a workflow
   test. These fields are now `ModelTrialModelRead`, a subclass of `ModelTrialModel` that
