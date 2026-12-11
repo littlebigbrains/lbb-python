@@ -44,6 +44,7 @@ from typing import (
     NoReturn,
     TypedDict,
     TypeVar,
+    overload,
 )
 
 import httpx
@@ -51,6 +52,18 @@ from pydantic import BaseModel, RootModel
 
 from . import models
 from . import models as _models  # for a function whose `models` names the models a test runs
+from ._examples_models import (
+    EvalExampleDeleted,
+    EvalExampleHistory,
+    EvalExampleJudged,
+    EvalExampleList,
+    EvalExampleRead,
+    EvalExamplesDataset,
+    EvalExampleSplit,
+    EvalExamplesReport,
+    EvalExamplesSaved,
+    EvalExampleStatus,
+)
 from ._version import __version__
 from .bases import StarterTerms, base_terms
 from .entities import ENTITY_ID_KEY_SENTINEL
@@ -5512,10 +5525,50 @@ class _EvalDatasetsNamespace:
     or scoring run (``annotations.json``, ``items.jsonl``, ``images/``)::
 
         client.evals.datasets.download("ds_…", "data/plans", only_done=True)
+
+    An ``examples`` dataset holds small sets of named slots (an image, a page,
+    a text, a pair of answers) with annotations on them, under a task profile.
+    It is made here (``kind="examples"``, from a ``template`` or a ``profile``)
+    and kept up to date with :meth:`update_profile` and :meth:`report`; its
+    examples are in ``client.evals.examples``::
+
+        dataset = client.evals.datasets.create(
+            "plans", kind="examples", template="vision.measure"
+        )
+        report = client.evals.datasets.report(dataset.id)
     """
 
     def __init__(self, client: _BaseLbbClient) -> None:
         self._client = client
+
+    @overload
+    def create(
+        self,
+        name: str,
+        *,
+        kind: Literal["examples"],
+        template: str | None = None,
+        profile: Mapping[str, Any] | None = None,
+        origin: Mapping[str, Any] | None = None,
+        about: Sequence[str] | None = None,
+        idempotency_key: str | None = None,
+    ) -> EvalExamplesDataset: ...
+
+    @overload
+    def create(
+        self,
+        name: str,
+        *,
+        kind: str = "values",
+        items: Sequence[Mapping[str, Any]] | None = None,
+        install: Mapping[str, Any] | None = None,
+        about: Sequence[str] | None = None,
+        source: Mapping[str, Any] | None = None,
+        template: str | None = None,
+        profile: Mapping[str, Any] | None = None,
+        origin: Mapping[str, Any] | None = None,
+        idempotency_key: str | None = None,
+    ) -> models.EvalDataset: ...
 
     def create(
         self,
@@ -5526,6 +5579,9 @@ class _EvalDatasetsNamespace:
         install: Mapping[str, Any] | None = None,
         about: Sequence[str] | None = None,
         source: Mapping[str, Any] | None = None,
+        template: str | None = None,
+        profile: Mapping[str, Any] | None = None,
+        origin: Mapping[str, Any] | None = None,
         idempotency_key: str | None = None,
     ) -> models.EvalDataset:
         """Create a dataset (``POST /v1/evals/datasets``) with its first
@@ -5537,7 +5593,20 @@ class _EvalDatasetsNamespace:
         keeps its items as graph facts on their files, with no limit on their
         number and at most 4,000 boxes on an image. The client sends an
         idempotency key unless you pass one, so a retry answers the same
-        dataset."""
+        dataset.
+
+        ``kind="examples"`` makes a dataset of examples. Give a ``template``
+        (for example ``"vision.measure"`` or ``"pref.pairs"``) or a ``profile`` (the task
+        profile, at most 64 labels), and an ``origin`` (``{"kind": "upload"}``, the
+        default; ``synthetic``, ``public_permissive``,
+        ``public_non_commercial``, ``public_unknown`` and ``restricted`` are
+        the other kinds). The answer is an :class:`EvalExamplesDataset`, with
+        ``profile_rev`` 1 and no items. A server that has examples datasets off
+        raises :class:`LbbError` 409 ``examples_not_enabled``; a profile or a
+        template the server refuses, 400 ``invalid_request`` (``param`` names
+        the field). ``items``, ``install`` and ``source`` are not for an
+        examples dataset, and ``template``, ``profile`` and ``origin`` are for
+        nothing else: either raises :class:`ValueError`."""
         body: dict[str, Any] = {"name": name, "kind": kind}
         if items is not None:
             body["items"] = [dict(item) for item in items]
@@ -5547,13 +5616,40 @@ class _EvalDatasetsNamespace:
             body["about"] = [str(line) for line in about]
         if source is not None:
             body["source"] = dict(source)
+        examples_only = {"template": template, "profile": profile, "origin": origin}
+        if kind != "examples":
+            given = [field for field, value in examples_only.items() if value is not None]
+            if given:
+                raise ValueError(f"{', '.join(given)} are for a dataset of kind 'examples'")
+            return self._client._model_request(
+                models.EvalDataset,
+                "POST",
+                "/v1/evals/datasets",
+                body=body,
+                idempotency_key=idempotency_key
+                or self._client.idempotency_key("eval-datasets.create"),
+            )
+        if items is not None or install is not None or source is not None:
+            raise ValueError("a dataset of kind 'examples' has no items, install or source")
+        if template is not None:
+            body["template"] = template
+        if profile is not None:
+            body["profile"] = dict(profile)
+        if origin is not None:
+            body["origin"] = dict(origin)
+        return self._create_examples_dataset(
+            body, idempotency_key or self._client.idempotency_key("eval-datasets.create")
+        )
+
+    def _create_examples_dataset(
+        self, body: dict[str, Any], idempotency_key: str
+    ) -> EvalExamplesDataset:
         return self._client._model_request(
-            models.EvalDataset,
+            EvalExamplesDataset,
             "POST",
             "/v1/evals/datasets",
             body=body,
-            idempotency_key=idempotency_key
-            or self._client.idempotency_key("eval-datasets.create"),
+            idempotency_key=idempotency_key,
         )
 
     def list(
@@ -5577,7 +5673,9 @@ class _EvalDatasetsNamespace:
         ``graph``): the answer is one page of them (``limit`` 1 to 500,
         default 100) and ``next_cursor``, the ``cursor`` of the next page.
         :meth:`all_items` reads every page. A ``values`` dataset answers
-        every item."""
+        every item. An ``examples`` dataset has no items: the answer is an
+        :class:`EvalExamplesDataset` with its ``profile``, ``profile_rev``,
+        ``origin`` and ``counts`` (examples by status and split)."""
         return self._client._model_request(
             models.EvalDataset,
             "GET",
@@ -5692,6 +5790,49 @@ class _EvalDatasetsNamespace:
             or self._client.idempotency_key("eval-datasets.labels"),
         )
 
+    def update_profile(
+        self,
+        dataset_id: str,
+        profile: Mapping[str, Any],
+        expected_rev: int,
+        *,
+        idempotency_key: str | None = None,
+    ) -> EvalExamplesDataset:
+        """Replace the profile of an ``examples`` dataset
+        (``POST /v1/evals/datasets/profile``). ``expected_rev`` is the
+        ``profile_rev`` you read: another value raises :class:`LbbError` 409
+        ``example_rev_mismatch``. A label keeps its code by name, a new label
+        takes the next code, and a code is never reused. A change that would
+        make saved annotations invalid (a label or a slot they use, a selector
+        type a label has annotations of) raises 409 ``profile_in_use``, with
+        the counts in ``details``. A server that has examples datasets off
+        raises 409 ``examples_not_enabled``. Answers the dataset, with its new
+        ``profile_rev``. The client sends an idempotency key unless you pass
+        one, so a retry is safe."""
+        return self._client._model_request(
+            EvalExamplesDataset,
+            "POST",
+            "/v1/evals/datasets/profile",
+            body={"id": dataset_id, "profile": dict(profile), "expected_rev": expected_rev},
+            idempotency_key=idempotency_key
+            or self._client.idempotency_key("eval-datasets.profile"),
+        )
+
+    def report(self, dataset_id: str) -> EvalExamplesReport:
+        """The state of an ``examples`` dataset
+        (``GET /v1/evals/datasets/report``): ``counts`` (examples by status and
+        split), the label-page ``queues`` (``todo``, ``disagree``,
+        ``uncertain``, ``audit``, ``proposals``), the raters' ``agreement`` per
+        judged item and the whole ``labels`` list. It reads every example (at
+        most 5,000; a larger dataset raises 400 ``eval_dataset_too_large``), so
+        use it for a dataset page, not in a loop."""
+        return self._client._model_request(
+            EvalExamplesReport,
+            "GET",
+            "/v1/evals/datasets/report",
+            params={"id": dataset_id},
+        )
+
     def export(self, dataset_id: str) -> models.EvalDatasetExport:
         """The dataset as a template's samples: ``records`` (records.json)
         and ``expected`` (expected.json) (``GET /v1/evals/datasets/export``)."""
@@ -5732,6 +5873,259 @@ class _EvalDatasetsNamespace:
             params={"id": dataset_id},
             idempotency_key=idempotency_key
             or self._client.idempotency_key("eval-datasets.delete"),
+        )
+
+
+def _eval_dataset(data: Any) -> models.EvalDataset:
+    """The dataset an answer holds. An ``examples`` dataset is an
+    :class:`EvalExamplesDataset` (it keeps its profile, origin and counts);
+    every other kind is a ``models.EvalDataset``, as before."""
+    if isinstance(data, Mapping) and data.get("kind") == "examples":
+        return _parse_model(EvalExamplesDataset, data)
+    return _parse_model(models.EvalDataset, data)
+
+
+def _example_rows(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    return [dict(row) for row in rows]
+
+
+class _EvalExamplesNamespace:
+    """Examples of a dataset of kind ``examples`` (:attr:`evals.datasets`
+    makes one): small sets of named slots (an image, a page, a text, a pair of
+    answers) with annotations on them, under the dataset's task profile. An
+    example has a ``key`` you choose; its id (``ex_…``) comes from the dataset
+    and the key. Every method takes the key or the id::
+
+        client.evals.examples.save(
+            dataset.id,
+            [
+                {
+                    "key": "plan-01",
+                    "status": "todo",
+                    "slots": [{"name": "image", "file": sha256}],
+                    "annotations": [
+                        {
+                            "id": "a1",
+                            "body": {"kind": "label", "label": "Flow"},
+                            "selector": {"t": "polyline", "v": [[0, 0], [10, 10]]},
+                        }
+                    ],
+                }
+            ],
+        )
+        read = client.evals.examples.get(dataset.id, "plan-01")
+        for row in client.evals.examples.all(dataset.id, queue="todo"):
+            print(row.key)
+
+    While the server's ``LBB_EXAMPLES_DATASETS`` is off, every method raises
+    :class:`LbbError` 409 ``examples_not_enabled``. A request holds plain
+    mappings; the answers are the ``Eval…`` types of the examples routes.
+    """
+
+    def __init__(self, client: _BaseLbbClient) -> None:
+        self._client = client
+
+    def save(
+        self,
+        dataset: str,
+        examples: Sequence[Mapping[str, Any]],
+        *,
+        via: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> EvalExamplesSaved:
+        """Save up to 50 examples in one commit (``POST /v1/evals/examples``).
+        Each example is its whole state: ``key``, ``status`` (``todo``,
+        ``in_progress``, ``done`` or ``skipped``), and, as you need them,
+        ``name``, ``split``, ``independence``, ``group``, ``labelled_for``,
+        ``position``, ``slots``, ``annotations`` and ``expected_rev``. An
+        annotation the save leaves out is removed; one it keeps by ``id`` keeps
+        its facts. A save does not touch the example's judgments. The server
+        sets ``agent``, ``via``, ``proposed_by``, ``derived_from`` and
+        ``adjudication`` of an annotation: a request that sends one is refused.
+        ``via="mcp"`` is for an agent that saves through the MCP tools.
+
+        One refused example refuses the request and writes nothing: :class:`LbbError`
+        400 ``example_invalid`` lists every reason in ``details`` (a list of
+        ``{example, annotation?, slot?, path, message, code}``), 400
+        ``selector_text_mismatch`` a span whose text is not the slot's. A stale
+        ``expected_rev`` (the ``rev`` you read) is 409 ``example_rev_mismatch``.
+        The answer has each example's ``rev``, to pass as ``expected_rev`` of
+        its next save. The client sends an idempotency key unless you pass one,
+        so a retry answers the first answer."""
+        body: dict[str, Any] = {"dataset": dataset, "examples": _example_rows(examples)}
+        if via is not None:
+            body["via"] = via
+        return self._client._model_request(
+            EvalExamplesSaved,
+            "POST",
+            "/v1/evals/examples",
+            body=body,
+            idempotency_key=idempotency_key
+            or self._client.idempotency_key("eval-examples.save"),
+        )
+
+    def list(
+        self,
+        dataset: str,
+        *,
+        status: str | EvalExampleStatus | None = None,
+        split: str | EvalExampleSplit | None = None,
+        label: str | None = None,
+        queue: str | None = None,
+        resolved: bool | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> EvalExampleList:
+        """One page of the examples of a dataset, by position and key
+        (``GET /v1/evals/examples``), without their slots and annotations.
+        ``status`` is ``todo``, ``in_progress``, ``done`` or ``skipped``;
+        ``split`` is ``train``, ``val``, ``test``, ``holdout`` or
+        ``unassigned``; ``label`` keeps the examples with a gold annotation of
+        that label name. ``queue`` is a label-page queue: ``todo``,
+        ``disagree``, ``uncertain``, ``audit`` or ``proposals``; with
+        ``queue="disagree"``, ``resolved=True`` lists the settled examples.
+        ``limit`` is 1 to 500 (default 100). Pass ``next_cursor`` as ``cursor``
+        for the next page."""
+        return self._client._model_request(
+            EvalExampleList,
+            "GET",
+            "/v1/evals/examples",
+            params={
+                "dataset": dataset,
+                "status": _enum_value(status),
+                "split": _enum_value(split),
+                "label": label,
+                "queue": queue,
+                "resolved": None if resolved is None else ("true" if resolved else "false"),
+                "limit": limit,
+                "cursor": cursor,
+            },
+        )
+
+    def get(
+        self, dataset: str, example: str, *, as_of_commit_seq: int | None = None
+    ) -> EvalExampleRead:
+        """One example in full, by key or id (``GET /v1/evals/examples/get``):
+        its slots, annotations and judgments, its ``rev``, the Files it names
+        (``files``) and, when it has judgments, where the adjudication stands.
+        A dataset with blind raters answers only the caller's own judgments.
+        ``as_of_commit_seq`` reads the example as that graph commit left it: a
+        commit the graph no longer retains raises :class:`LbbError` 400
+        ``historical_generation_unavailable``, and an example that did not
+        exist then, 404."""
+        return self._client._model_request(
+            EvalExampleRead,
+            "GET",
+            "/v1/evals/examples/get",
+            params={
+                "dataset": dataset,
+                "example": example,
+                "as_of_commit_seq": as_of_commit_seq,
+            },
+        )
+
+    def history(
+        self,
+        dataset: str,
+        example: str,
+        *,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> EvalExampleHistory:
+        """The commits that changed an example, newest first
+        (``GET /v1/evals/examples/history``): ``seq``, ``at`` and the
+        statements the commit ``added`` and ``removed``. A commit older than
+        the graph's retention is not listed. ``limit`` is 1 to 20 (default 20).
+        Pass ``next_cursor`` as ``cursor`` for the next page."""
+        return self._client._model_request(
+            EvalExampleHistory,
+            "GET",
+            "/v1/evals/examples/history",
+            params={"dataset": dataset, "example": example, "limit": limit, "cursor": cursor},
+        )
+
+    def delete(
+        self, dataset: str, example: str, *, idempotency_key: str | None = None
+    ) -> EvalExampleDeleted:
+        """Delete an example (``DELETE /v1/evals/examples``): a save to the
+        empty state, the judgments of its raters included. A repeated delete
+        returns the same answer. The client sends an idempotency key unless you
+        pass one, so a retry is safe."""
+        return self._client._model_request(
+            EvalExampleDeleted,
+            "DELETE",
+            "/v1/evals/examples",
+            params={"dataset": dataset, "example": example},
+            idempotency_key=idempotency_key
+            or self._client.idempotency_key("eval-examples.delete"),
+        )
+
+    def judge(
+        self,
+        dataset: str,
+        example: str,
+        annotations: Sequence[Mapping[str, Any]],
+        *,
+        rater: str | None = None,
+        via: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> EvalExampleJudged:
+        """Save one rater's judgments of an example
+        (``POST /v1/evals/examples/judgments``), only on a dataset whose
+        profile has two raters or more. Each annotation is a ``judgment``; an
+        abstention is one annotation with the body ``{"kind": "abstain"}``.
+        ``rater`` (1 to 40 characters of ``A-Za-z0-9_-``) names the rater, so
+        one key may judge as several raters; without it the caller is the
+        rater. A rater judges an example once: other judgments by the same
+        rater raise :class:`LbbError` 409 ``rater_twice``, and the same ones
+        again answer the first answer. With ``raters.adjudication`` set to
+        ``majority`` the save that completes the raters adjudicates by itself.
+        The answer says where the adjudication stands. The client sends an
+        idempotency key unless you pass one, so a retry is safe."""
+        body: dict[str, Any] = {
+            "dataset": dataset,
+            "example": example,
+            "annotations": _example_rows(annotations),
+        }
+        if rater is not None:
+            body["rater"] = rater
+        if via is not None:
+            body["via"] = via
+        return self._client._model_request(
+            EvalExampleJudged,
+            "POST",
+            "/v1/evals/examples/judgments",
+            body=body,
+            idempotency_key=idempotency_key
+            or self._client.idempotency_key("eval-examples.judge"),
+        )
+
+    def adjudicate(
+        self,
+        dataset: str,
+        example: str,
+        *,
+        pick: Sequence[str] | None = None,
+        idempotency_key: str | None = None,
+    ) -> EvalExampleJudged:
+        """Adjudicate the judgments of an example now
+        (``POST /v1/evals/examples/adjudicate``). With ``pick`` (judgment ids)
+        the owner settles the items: the copy of each picked judgment becomes
+        gold with ``adjudication`` ``owner``; an id that is not a judgment of
+        the example raises :class:`LbbError` 400. Without ``pick`` the dataset's
+        rule runs (``majority``), and a dataset with ``none`` or ``owner``
+        answers where the adjudication stands. The client sends an idempotency
+        key unless you pass one, so a retry is safe."""
+        body: dict[str, Any] = {"dataset": dataset, "example": example}
+        if pick is not None:
+            body["pick"] = [str(judgment) for judgment in pick]
+        return self._client._model_request(
+            EvalExampleJudged,
+            "POST",
+            "/v1/evals/examples/adjudicate",
+            body=body,
+            idempotency_key=idempotency_key
+            or self._client.idempotency_key("eval-examples.adjudicate"),
         )
 
 
@@ -6271,11 +6665,13 @@ class _ComputeNamespace:
 
 class _EvalsNamespace:
     """Managed evals: traces, labels (thumbs up or down), goldens, runs,
-    datasets (:attr:`datasets`) and experiments (:attr:`experiments`)."""
+    datasets (:attr:`datasets`), examples of ``examples`` datasets
+    (:attr:`examples`) and experiments (:attr:`experiments`)."""
 
     def __init__(self, client: _BaseLbbClient) -> None:
         self._client = client
         self.datasets = _EvalDatasetsNamespace(client)
+        self.examples = _EvalExamplesNamespace(client)
         self.experiments = _EvalExperimentsNamespace(client)
 
     def run_models(self) -> models.EvalRunModelList:

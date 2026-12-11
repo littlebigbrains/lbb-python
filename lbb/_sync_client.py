@@ -53,10 +53,12 @@ from ._client_base import (
     _EntityNamespace,
     _ErasuresNamespace,
     _error_body_field,
+    _eval_dataset,
     _eval_experiment_open,
     _eval_experiment_timeout,
     _EvalBoxExperimentsNamespace,
     _EvalDatasetsNamespace,
+    _EvalExamplesNamespace,
     _EvalExperimentsNamespace,
     _EvalsNamespace,
     _file_head,
@@ -96,6 +98,7 @@ from ._client_base import (
     _write_chunks,
     _write_coco_download,
 )
+from ._examples_models import EvalExampleSplit, EvalExampleStatus, EvalExampleSummary
 from ._records import RecordsNamespace
 from ._workflow_execution import WorkflowTurnReader
 from .integrations import IntegrationsNamespace
@@ -798,6 +801,25 @@ class _SyncEvalDatasetsNamespace(_EvalDatasetsNamespace):
         page after page (``limit`` datasets per page)."""
         return _every(lambda cursor: self.list(limit=limit, cursor=cursor))
 
+    def get(
+        self, dataset_id: str, *, limit: int | None = None, cursor: str | None = None
+    ) -> models.EvalDataset:
+        """One dataset with its items (``GET /v1/evals/datasets/get``). A
+        ``boxes`` dataset keeps its items in the graph (``storage`` is
+        ``graph``): the answer is one page of them (``limit`` 1 to 500,
+        default 100) and ``next_cursor``, the ``cursor`` of the next page.
+        :meth:`all_items` reads every page. A ``values`` dataset answers
+        every item. An ``examples`` dataset has no items: the answer is an
+        :class:`EvalExamplesDataset` with its ``profile``, ``profile_rev``,
+        ``origin`` and ``counts`` (examples by status and split)."""
+        return _eval_dataset(
+            self._client._request(
+                "GET",
+                "/v1/evals/datasets/get",
+                params={"id": dataset_id, "limit": limit, "cursor": cursor},
+            )
+        )
+
     def all_items(
         self, dataset_id: str, *, limit: int | None = None
     ) -> Iterator[models.EvalDatasetItem]:
@@ -810,6 +832,36 @@ class _SyncEvalDatasetsNamespace(_EvalDatasetsNamespace):
             if not page.next_cursor:
                 return
             cursor = page.next_cursor
+
+
+class _SyncEvalExamplesNamespace(_EvalExamplesNamespace):
+    __doc__ = _EvalExamplesNamespace.__doc__
+
+    def all(
+        self,
+        dataset: str,
+        *,
+        status: str | EvalExampleStatus | None = None,
+        split: str | EvalExampleSplit | None = None,
+        label: str | None = None,
+        queue: str | None = None,
+        resolved: bool | None = None,
+        limit: int | None = None,
+    ) -> Iterator[EvalExampleSummary]:
+        """Every example the filters match: :meth:`list` page after page
+        (``limit`` examples per page)."""
+        return _every(
+            lambda cursor: self.list(
+                dataset,
+                status=status,
+                split=split,
+                label=label,
+                queue=queue,
+                resolved=resolved,
+                limit=limit,
+                cursor=cursor,
+            )
+        )
 
 
 class _SyncEvalBoxExperimentsNamespace(_EvalBoxExperimentsNamespace):
@@ -898,11 +950,13 @@ class _SyncEvalExperimentsNamespace(_EvalExperimentsNamespace):
 class _SyncEvalsNamespace(_EvalsNamespace):
     __doc__ = _EvalsNamespace.__doc__
     datasets: _SyncEvalDatasetsNamespace
+    examples: _SyncEvalExamplesNamespace
     experiments: _SyncEvalExperimentsNamespace
 
     def __init__(self, client: _BaseLbbClient) -> None:
         super().__init__(client)
         self.datasets = _SyncEvalDatasetsNamespace(client)
+        self.examples = _SyncEvalExamplesNamespace(client)
         self.experiments = _SyncEvalExperimentsNamespace(client)
 
 

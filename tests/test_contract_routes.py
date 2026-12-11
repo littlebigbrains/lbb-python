@@ -175,6 +175,7 @@ class ContractRouteCoverage(unittest.TestCase):
             "_EntityNamespace": "_AsyncEntityNamespace",
             "_NamedWorkflowsNamespace": "_AsyncNamedWorkflowsNamespace",
             "_EvalDatasetsNamespace": "_AsyncEvalDatasetsNamespace",
+            "_EvalExamplesNamespace": "_AsyncEvalExamplesNamespace",
             "_WorkflowTestsNamespace": "_AsyncWorkflowTestsNamespace",
             "_ModelTrialsNamespace": "_AsyncModelTrialsNamespace",
             "_ModelSwitchesNamespace": "_AsyncModelSwitchesNamespace",
