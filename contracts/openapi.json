@@ -8964,7 +8964,7 @@
             ]
           },
           "template": {
-            "description": "`examples` only: the name of a template, a profile the dataset starts\nfrom (`drawing.takeoff`, `pref.pairs`). Give `template` or `profile`.",
+            "description": "`examples` only: the name of a template, a profile the dataset starts\nfrom (`vision.measure`, `pref.pairs`). Give `template` or `profile`.",
             "type": [
               "string",
               "null"
