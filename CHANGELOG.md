@@ -4,6 +4,14 @@ All notable changes to the `littlebigbrain` Python SDK are documented here.
 
 ## Unreleased
 
+- `client.evals.datasets.summary(dataset_id)` reads a dataset's counts without its items
+  (`GET /v1/evals/datasets/summary`, `EvalDatasetSummary`). A `boxes` dataset in the graph
+  answers `item_count`, `status` (`todo`, `done`, `skipped`), `boxes` and `labels` (`label`,
+  `boxes`; the most boxes first, at most 200) from two aggregate reads. Any other dataset
+  answers `id`, `kind` and `item_count`, and the other fields are `None`. A kind that a newer
+  server adds does not fail the read. The route needs a server that has it: an older server
+  answers 404.
+
 - `client.compute.runs(task=None, status=None, graph_id=None, since=None, until=None, limit=None,
   cursor=None)` reads every GPU run of the environment (`GET /v1/compute/runs`,
   `ComputeRunList`): arms that run a model and training runs, with their graph, status, GPU,

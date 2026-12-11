@@ -5585,6 +5585,25 @@ class _EvalDatasetsNamespace:
             params={"id": dataset_id, "limit": limit, "cursor": cursor},
         )
 
+    def summary(self, dataset_id: str) -> models.EvalDatasetSummary:
+        """A dataset's counts without its items
+        (``GET /v1/evals/datasets/summary``), read from the graph at once
+        however many items it has. A ``boxes`` dataset in the graph answers
+        ``item_count``, ``status`` (``todo``, ``done`` and ``skipped``; an item
+        with no status is ``done``), ``boxes`` (the boxes over all items,
+        without ignore regions) and ``labels`` (``label`` and ``boxes`` for each
+        label that has boxes, the most boxes first and by name among equals, at
+        most 200). Any other dataset answers ``id``, ``kind`` and
+        ``item_count`` only; the other fields are ``None``. A dataset that does
+        not exist raises :class:`LbbError` with status 404. The route needs a
+        server that has it: an older server answers 404."""
+        return self._client._model_request(
+            models.EvalDatasetSummary,
+            "GET",
+            "/v1/evals/datasets/summary",
+            params={"id": dataset_id},
+        )
+
     def item(
         self,
         dataset_id: str,

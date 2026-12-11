@@ -42,6 +42,21 @@ def image(name: str) -> dict[str, Any]:
     }
 
 
+SUMMARY: dict[str, Any] = {
+    "object": "eval_dataset_summary",
+    "id": ID,
+    "kind": "boxes",
+    "item_count": 6,
+    "commit_seq": 41,
+    "status": {"todo": 2, "done": 3, "skipped": 1},
+    "boxes": 11,
+    "labels": [
+        {"label": "car", "boxes": 5},
+        {"label": "person", "boxes": 4},
+        {"label": "axe", "boxes": 2},
+    ],
+}
+
 ENTRY = {
     "sha256": SHA_A,
     "dataset": ID,
@@ -64,6 +79,13 @@ def handler(seen: list[tuple[str, str, dict[str, str]]]):
                 200,
                 json={**DATASET, "items": [image("a"), image("b")], "next_cursor": "1:x"},
             )
+        if request.url.path == "/v1/evals/datasets/summary":
+            if params.get("id") != ID:
+                return httpx.Response(
+                    404,
+                    json={"error": {"type": "not_found", "code": "not_found", "message": "no"}},
+                )
+            return httpx.Response(200, json=SUMMARY)
         if request.url.path == "/v1/evals/datasets/item":
             return httpx.Response(
                 200,
@@ -115,6 +137,41 @@ class GraphDatasets(unittest.TestCase):
         self.assertNotIn("cursor", seen[0][2])
         self.assertEqual(seen[1][2]["cursor"], "1:x")
         self.assertEqual(seen[1][2]["limit"], "2")
+
+    def test_summary_reads_the_counts_without_a_page(self) -> None:
+        seen: list[tuple[str, str, dict[str, str]]] = []
+        client = LbbClient("http://lbb.test", transport=httpx.MockTransport(handler(seen)))
+        summary = client.evals.datasets.summary(ID)
+        self.assertIsInstance(summary, models.EvalDatasetSummary)
+        self.assertEqual(seen, [("GET", "/v1/evals/datasets/summary", {"id": ID})])
+        self.assertEqual(summary.item_count, 6)
+        self.assertEqual(summary.commit_seq, 41)
+        assert summary.status is not None
+        self.assertEqual(
+            (summary.status.todo, summary.status.done, summary.status.skipped), (2, 3, 1)
+        )
+        self.assertEqual(summary.boxes, 11)
+        assert summary.labels is not None
+        self.assertEqual(
+            [(entry.label, entry.boxes) for entry in summary.labels],
+            [("car", 5), ("person", 4), ("axe", 2)],
+        )
+        with self.assertRaises(LbbError) as raised:
+            client.evals.datasets.summary("ds_1791967648726a1b2c3d4e5f7")
+        self.assertEqual(raised.exception.status_code, 404)
+
+    def test_a_summary_of_a_kind_a_newer_server_adds_still_reads(self) -> None:
+        answer = {"object": "eval_dataset_summary", "id": ID, "kind": "tables", "item_count": 2}
+        client = LbbClient(
+            "http://lbb.test",
+            transport=httpx.MockTransport(lambda request: httpx.Response(200, json=answer)),
+        )
+        summary = client.evals.datasets.summary(ID)
+        self.assertEqual(summary.kind, "tables")
+        self.assertEqual(summary.item_count, 2)
+        self.assertIsNone(summary.status)
+        self.assertIsNone(summary.boxes)
+        self.assertIsNone(summary.labels)
 
     def test_item_reads_by_name_or_file_and_as_of_a_commit(self) -> None:
         seen: list[tuple[str, str, dict[str, str]]] = []
@@ -191,6 +248,8 @@ class AsyncGraphDatasets(unittest.TestCase):
                 self.assertEqual(page.next_cursor, "1:x")
                 item = await client.evals.datasets.item(ID, name="a", as_of_commit_seq=7)
                 self.assertEqual(item.commit_seq, 7)
+                summary = await client.evals.datasets.summary(ID)
+                self.assertEqual(summary.boxes, 11)
                 return [item.name async for item in client.evals.datasets.all_items(ID)]
             finally:
                 await client.aclose()
