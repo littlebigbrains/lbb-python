@@ -2590,7 +2590,7 @@ class EvalExampleStance(Enum):
     """
     What an annotation is for. `gold` is what a model must reproduce, `exclude`
     masks a region out, `context` informs the model or the measuring code (a
-    calibration, an exemplar), `judgment` is one rater's answer, kept in that rater's scope.
+    scale, an exemplar), `judgment` is one rater's answer, kept in that rater's scope.
     """
 
     gold = 'gold'
@@ -16216,7 +16216,7 @@ class EvalExampleAnnotation(BaseModel):
     body: Annotated[
         dict[str, Any],
         Field(
-            description="What the annotation says, by `kind` (see [`EvalExampleBody`]): `label`,\n`calibration` (`per_px`, `unit`), `exemplar` (`label`), `value`\n(`property`, `value`, `unit?`, `accept?`), `preference` (`a`, `b`,\n`outcome`, `margin?`) or `abstain`. A free object in the OpenAPI document:\na tagged union would number the generated SDK's anonymous enums anew."
+            description="What the annotation says, by `kind` (see [`EvalExampleBody`]): `label`,\n`scale` (`per_px`, `unit`), `exemplar` (`label`), `value`\n(`property`, `value`, `unit?`, `accept?`), `preference` (`a`, `b`,\n`outcome`, `margin?`) or `abstain`. A free object in the OpenAPI document:\na tagged union would number the generated SDK's anonymous enums anew."
         ),
     ]
     confidence: float | None = None
@@ -16259,7 +16259,7 @@ class EvalExampleAnnotationWrite(BaseModel):
     body: Annotated[
         dict[str, Any],
         Field(
-            description="What the annotation says, by `kind` (see [`EvalExampleBody`]): `label`,\n`calibration` (`per_px`, `unit`), `exemplar` (`label`), `value`\n(`property`, `value`, `unit?`, `accept?`), `preference` (`a`, `b`,\n`outcome`, `margin?`) or `abstain`. A free object in the OpenAPI document:\na tagged union would number the generated SDK's anonymous enums anew."
+            description="What the annotation says, by `kind` (see [`EvalExampleBody`]): `label`,\n`scale` (`per_px`, `unit`), `exemplar` (`label`), `value`\n(`property`, `value`, `unit?`, `accept?`), `preference` (`a`, `b`,\n`outcome`, `margin?`) or `abstain`. A free object in the OpenAPI document:\na tagged union would number the generated SDK's anonymous enums anew."
         ),
     ]
     confidence: float | None = None

@@ -9684,7 +9684,7 @@
             "type": "string"
           },
           "body": {
-            "description": "What the annotation says, by `kind` (see [`EvalExampleBody`]): `label`,\n`calibration` (`per_px`, `unit`), `exemplar` (`label`), `value`\n(`property`, `value`, `unit?`, `accept?`), `preference` (`a`, `b`,\n`outcome`, `margin?`) or `abstain`. A free object in the OpenAPI document:\na tagged union would number the generated SDK's anonymous enums anew.",
+            "description": "What the annotation says, by `kind` (see [`EvalExampleBody`]): `label`,\n`scale` (`per_px`, `unit`), `exemplar` (`label`), `value`\n(`property`, `value`, `unit?`, `accept?`), `preference` (`a`, `b`,\n`outcome`, `margin?`) or `abstain`. A free object in the OpenAPI document:\na tagged union would number the generated SDK's anonymous enums anew.",
             "type": "object"
           },
           "confidence": {
@@ -9756,7 +9756,7 @@
         "description": "An annotation in a write: no `agent`, `via`, `proposed_by`, `derived_from`\nor `adjudication` (the server sets them). A missing `id` is minted (`an_`\nand 16 hex); a client id is `[A-Za-z0-9_-]{1,40}`, unique in the example.",
         "properties": {
           "body": {
-            "description": "What the annotation says, by `kind` (see [`EvalExampleBody`]): `label`,\n`calibration` (`per_px`, `unit`), `exemplar` (`label`), `value`\n(`property`, `value`, `unit?`, `accept?`), `preference` (`a`, `b`,\n`outcome`, `margin?`) or `abstain`. A free object in the OpenAPI document:\na tagged union would number the generated SDK's anonymous enums anew.",
+            "description": "What the annotation says, by `kind` (see [`EvalExampleBody`]): `label`,\n`scale` (`per_px`, `unit`), `exemplar` (`label`), `value`\n(`property`, `value`, `unit?`, `accept?`), `preference` (`a`, `b`,\n`outcome`, `margin?`) or `abstain`. A free object in the OpenAPI document:\na tagged union would number the generated SDK's anonymous enums anew.",
             "type": "object"
           },
           "confidence": {
@@ -10385,7 +10385,7 @@
         "type": "string"
       },
       "EvalExampleStance": {
-        "description": "What an annotation is for. `gold` is what a model must reproduce, `exclude`\nmasks a region out, `context` informs the model or the measuring code (a\ncalibration, an exemplar), `judgment` is one rater's answer, kept in that rater's scope.",
+        "description": "What an annotation is for. `gold` is what a model must reproduce, `exclude`\nmasks a region out, `context` informs the model or the measuring code (a\nscale, an exemplar), `judgment` is one rater's answer, kept in that rater's scope.",
         "enum": [
           "gold",
           "exclude",

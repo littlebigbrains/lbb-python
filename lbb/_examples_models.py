@@ -150,10 +150,10 @@ class EvalExampleTarget(_ExamplesModel):
 
 
 class EvalExampleBody(_ExamplesModel):
-    """What an annotation says, by ``kind``: ``label``, ``calibration``,
+    """What an annotation says, by ``kind``: ``label``, ``scale``,
     ``exemplar``, ``value``, ``preference`` or ``abstain``. One class holds
     the fields of every kind, and a kind a newer server adds still parses. The
-    fields of a kind: ``label`` (``label``), ``calibration`` (``per_px``,
+    fields of a kind: ``label`` (``label``), ``scale`` (``per_px``,
     ``unit``), ``exemplar`` (``label``), ``value`` (``property``, ``value``, ``unit``,
     ``accept``), ``preference`` (``a``, ``b``, ``outcome``, ``margin``)."""
 
