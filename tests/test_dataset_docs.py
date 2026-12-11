@@ -158,7 +158,7 @@ class FakeLbb:
         params = {key: values[0] for key, values in parse_qs(request.url.query.decode()).items()}
         body: dict[str, Any] = json.loads(request.content) if request.content else {}
         self.routes.append((request.method, path))
-        assert params.get("graph") == "tender", "the guides name the graph on the client"
+        assert params.get("graph") == "catalog", "the guides name the graph on the client"
         if request.method != "GET":
             assert request.headers.get("idempotency-key"), f"{path} is sent without a key"
         if (request.method, path) == ("POST", "/v1/workflows/named/tests"):

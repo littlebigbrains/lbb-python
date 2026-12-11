@@ -88,7 +88,7 @@ class FakeLbb:
         params = {key: values[0] for key, values in parse_qs(request.url.query.decode()).items()}
         body: dict[str, Any] = json.loads(request.content) if request.content else {}
         self.routes.append((request.method, path))
-        assert params.get("graph") == "tender", "the guide names the graph on the client"
+        assert params.get("graph") == "catalog", "the guide names the graph on the client"
         if (request.method, path) == ("POST", "/v1/evals/experiments/estimate"):
             assert body["b"]["model"]["use"] == "extract"
             assert "idempotency-key" not in request.headers
@@ -127,7 +127,7 @@ class FakeLbb:
                     "created": "2026-10-26T11:00:00.000000Z",
                     "use": "extract",
                     "scope": "workflow",
-                    "graph": "tender",
+                    "graph": "catalog",
                     "workflow": "sinks",
                     "model": body["model"],
                     "source": "person",
