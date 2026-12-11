@@ -17,7 +17,7 @@ from collections.abc import (
     Mapping,
     Sequence,
 )
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
 import httpx
 from pydantic import BaseModel
@@ -65,10 +65,12 @@ from ._client_base import (
     _EntityNamespace,
     _ErasuresNamespace,
     _error_body_field,
+    _eval_dataset,
     _eval_experiment_open,
     _eval_experiment_timeout,
     _EvalBoxExperimentsNamespace,
     _EvalDatasetsNamespace,
+    _EvalExamplesNamespace,
     _EvalExperimentsNamespace,
     _EvalsNamespace,
     _FactsNamespace,
@@ -112,6 +114,19 @@ from ._client_base import (
     _workflow_test_timeout,
     _WorkflowTestsNamespace,
     _write_coco_download,
+)
+from ._examples_models import (
+    EvalExampleDeleted,
+    EvalExampleHistory,
+    EvalExampleJudged,
+    EvalExampleList,
+    EvalExampleRead,
+    EvalExamplesDataset,
+    EvalExampleSplit,
+    EvalExamplesReport,
+    EvalExamplesSaved,
+    EvalExampleStatus,
+    EvalExampleSummary,
 )
 from ._records import RecordsNamespace
 from ._workflow_execution import AsyncWorkflowTurnReader
@@ -1857,6 +1872,20 @@ class _AsyncReviewsNamespace(_ReviewsNamespace):
 class _AsyncEvalDatasetsNamespace(_EvalDatasetsNamespace):
     __doc__ = _EvalDatasetsNamespace.__doc__
 
+    @overload
+    async def create(
+        self,
+        name: str,
+        *,
+        kind: Literal["examples"],
+        template: str | None = None,
+        profile: Mapping[str, Any] | None = None,
+        origin: Mapping[str, Any] | None = None,
+        about: Sequence[str] | None = None,
+        idempotency_key: str | None = None,
+    ) -> EvalExamplesDataset: ...
+
+    @overload
     async def create(
         self,
         name: str,
@@ -1866,6 +1895,24 @@ class _AsyncEvalDatasetsNamespace(_EvalDatasetsNamespace):
         install: Mapping[str, Any] | None = None,
         about: Sequence[str] | None = None,
         source: Mapping[str, Any] | None = None,
+        template: str | None = None,
+        profile: Mapping[str, Any] | None = None,
+        origin: Mapping[str, Any] | None = None,
+        idempotency_key: str | None = None,
+    ) -> models.EvalDataset: ...
+
+    async def create(
+        self,
+        name: str,
+        *,
+        kind: str = "values",
+        items: Sequence[Mapping[str, Any]] | None = None,
+        install: Mapping[str, Any] | None = None,
+        about: Sequence[str] | None = None,
+        source: Mapping[str, Any] | None = None,
+        template: str | None = None,
+        profile: Mapping[str, Any] | None = None,
+        origin: Mapping[str, Any] | None = None,
         idempotency_key: str | None = None,
     ) -> models.EvalDataset:
         return cast(
@@ -1877,8 +1924,18 @@ class _AsyncEvalDatasetsNamespace(_EvalDatasetsNamespace):
                 install=install,
                 about=about,
                 source=source,
+                template=template,
+                profile=profile,
+                origin=origin,
                 idempotency_key=idempotency_key,
             ),
+        )
+
+    async def _create_examples_dataset(
+        self, body: dict[str, Any], idempotency_key: str
+    ) -> EvalExamplesDataset:
+        return cast(
+            EvalExamplesDataset, await super()._create_examples_dataset(body, idempotency_key)
         )
 
     async def list(
@@ -1894,8 +1951,12 @@ class _AsyncEvalDatasetsNamespace(_EvalDatasetsNamespace):
     async def get(
         self, dataset_id: str, *, limit: int | None = None, cursor: str | None = None
     ) -> models.EvalDataset:
-        return cast(
-            models.EvalDataset, await super().get(dataset_id, limit=limit, cursor=cursor)
+        return _eval_dataset(
+            await self._client._request(
+                "GET",
+                "/v1/evals/datasets/get",
+                params={"id": dataset_id, "limit": limit, "cursor": cursor},
+            )
         )
 
     async def summary(self, dataset_id: str) -> models.EvalDatasetSummary:
@@ -1957,6 +2018,24 @@ class _AsyncEvalDatasetsNamespace(_EvalDatasetsNamespace):
             ),
         )
 
+    async def update_profile(
+        self,
+        dataset_id: str,
+        profile: Mapping[str, Any],
+        expected_rev: int,
+        *,
+        idempotency_key: str | None = None,
+    ) -> EvalExamplesDataset:
+        return cast(
+            EvalExamplesDataset,
+            await super().update_profile(
+                dataset_id, profile, expected_rev, idempotency_key=idempotency_key
+            ),
+        )
+
+    async def report(self, dataset_id: str) -> EvalExamplesReport:
+        return cast(EvalExamplesReport, await super().report(dataset_id))
+
     async def export(self, dataset_id: str) -> models.EvalDatasetExport:
         return cast(models.EvalDatasetExport, await super().export(dataset_id))
 
@@ -1985,6 +2064,141 @@ class _AsyncEvalDatasetsNamespace(_EvalDatasetsNamespace):
         return cast(
             models.EvalDatasetDeleted,
             await super().delete(dataset_id, idempotency_key=idempotency_key),
+        )
+
+
+class _AsyncEvalExamplesNamespace(_EvalExamplesNamespace):
+    __doc__ = _EvalExamplesNamespace.__doc__
+
+    async def save(
+        self,
+        dataset: str,
+        examples: Sequence[Mapping[str, Any]],
+        *,
+        via: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> EvalExamplesSaved:
+        return cast(
+            EvalExamplesSaved,
+            await super().save(dataset, examples, via=via, idempotency_key=idempotency_key),
+        )
+
+    async def list(
+        self,
+        dataset: str,
+        *,
+        status: str | EvalExampleStatus | None = None,
+        split: str | EvalExampleSplit | None = None,
+        label: str | None = None,
+        queue: str | None = None,
+        resolved: bool | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> EvalExampleList:
+        return cast(
+            EvalExampleList,
+            await super().list(
+                dataset,
+                status=status,
+                split=split,
+                label=label,
+                queue=queue,
+                resolved=resolved,
+                limit=limit,
+                cursor=cursor,
+            ),
+        )
+
+    def all(
+        self,
+        dataset: str,
+        *,
+        status: str | EvalExampleStatus | None = None,
+        split: str | EvalExampleSplit | None = None,
+        label: str | None = None,
+        queue: str | None = None,
+        resolved: bool | None = None,
+        limit: int | None = None,
+    ) -> AsyncIterator[EvalExampleSummary]:
+        """Every example the filters match: :meth:`list` page after page
+        (``limit`` examples per page)."""
+        return _aevery(
+            lambda cursor: self.list(
+                dataset,
+                status=status,
+                split=split,
+                label=label,
+                queue=queue,
+                resolved=resolved,
+                limit=limit,
+                cursor=cursor,
+            )
+        )
+
+    async def get(
+        self, dataset: str, example: str, *, as_of_commit_seq: int | None = None
+    ) -> EvalExampleRead:
+        return cast(
+            EvalExampleRead,
+            await super().get(dataset, example, as_of_commit_seq=as_of_commit_seq),
+        )
+
+    async def history(
+        self,
+        dataset: str,
+        example: str,
+        *,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> EvalExampleHistory:
+        return cast(
+            EvalExampleHistory,
+            await super().history(dataset, example, limit=limit, cursor=cursor),
+        )
+
+    async def delete(
+        self, dataset: str, example: str, *, idempotency_key: str | None = None
+    ) -> EvalExampleDeleted:
+        return cast(
+            EvalExampleDeleted,
+            await super().delete(dataset, example, idempotency_key=idempotency_key),
+        )
+
+    async def judge(
+        self,
+        dataset: str,
+        example: str,
+        annotations: Sequence[Mapping[str, Any]],
+        *,
+        rater: str | None = None,
+        via: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> EvalExampleJudged:
+        return cast(
+            EvalExampleJudged,
+            await super().judge(
+                dataset,
+                example,
+                annotations,
+                rater=rater,
+                via=via,
+                idempotency_key=idempotency_key,
+            ),
+        )
+
+    async def adjudicate(
+        self,
+        dataset: str,
+        example: str,
+        *,
+        pick: Sequence[str] | None = None,
+        idempotency_key: str | None = None,
+    ) -> EvalExampleJudged:
+        return cast(
+            EvalExampleJudged,
+            await super().adjudicate(
+                dataset, example, pick=pick, idempotency_key=idempotency_key
+            ),
         )
 
 
@@ -2311,15 +2525,18 @@ class _AsyncEvalExperimentsNamespace(_EvalExperimentsNamespace):
 
 class _AsyncEvalsNamespace(_EvalsNamespace):
     """Managed evals: traces, labels (thumbs up or down), goldens, runs,
-    datasets (:attr:`datasets`) and experiments (:attr:`experiments`). Each
-    method returns an awaitable here."""
+    datasets (:attr:`datasets`), examples of ``examples`` datasets
+    (:attr:`examples`) and experiments (:attr:`experiments`). Each method
+    returns an awaitable here."""
 
     datasets: _AsyncEvalDatasetsNamespace
+    examples: _AsyncEvalExamplesNamespace
     experiments: _AsyncEvalExperimentsNamespace
 
     def __init__(self, client: _BaseLbbClient) -> None:
         super().__init__(client)
         self.datasets = _AsyncEvalDatasetsNamespace(client)
+        self.examples = _AsyncEvalExamplesNamespace(client)
         self.experiments = _AsyncEvalExperimentsNamespace(client)
 
     async def run_models(self) -> models.EvalRunModelList:

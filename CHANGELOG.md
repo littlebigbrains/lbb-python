@@ -31,6 +31,33 @@ All notable changes to the `littlebigbrain` Python SDK are documented here.
   `run_data_not_allowed` for a dataset that was not created `public`. The `public` field
   stays on a dataset as a note and changes no rule. No code needs a change.
 
+- Examples datasets. A dataset of kind `examples` holds small sets of named slots (an
+  image, a page, a text, a pair of answers) with annotations on them, under a task
+  profile. A server that has them off answers `LbbError` 409 `examples_not_enabled` to
+  every call below.
+- New namespace `client.evals.examples` (sync and async): `save` (up to 50 examples in
+  one commit; `via="mcp"` for an agent), `list` and `all` (filters `status`, `split`,
+  `label`, `queue` and `resolved`), `get` (with `as_of_commit_seq`), `history`, `delete`,
+  `judge` (one rater's judgments; `rater=` names the rater) and `adjudicate` (`pick=`
+  settles items as the owner). Each write sends an idempotency key unless you pass one.
+  A refused save raises `LbbError` 400 `example_invalid`; `details` lists each reason as
+  `{example, annotation, path, message, code}`. Other codes: 409 `example_rev_mismatch`
+  (a stale `expected_rev`), 409 `rater_twice`.
+- `client.evals.datasets.create(..., kind="examples", template=..., profile=..., origin=...)`
+  makes an examples dataset from a template (`vision.measure`, `pref.pairs`) or a profile.
+  New `datasets.update_profile(dataset_id, profile, expected_rev)` replaces the profile
+  (409 `example_rev_mismatch` or `profile_in_use` when it cannot). New
+  `datasets.report(dataset_id)` answers counts, queues, rater agreement and labels.
+- `datasets.get` and `datasets.create` answer an `EvalExamplesDataset` for an examples
+  dataset. It is a `models.EvalDataset` with `profile`, `profile_rev`, `origin` and
+  `counts`. A `values` or `boxes` dataset answers a `models.EvalDataset` as before, and
+  `datasets.list` and `datasets.all` are unchanged.
+- The answer types of these routes (`EvalExampleRead`, `EvalExampleList`,
+  `EvalExamplesSaved`, `EvalExamplesReport`, `EvalExamplesDataset` and the rest) are
+  written by hand until the contract has them. Import them from `lbb`. They accept fields
+  and enum values a newer server adds. They keep the names of the server types, so they
+  move into `lbb.models` without a rename.
+
 ## 0.39.0 (2026-12-07)
 
 - The legacy BM25 engine is removed. `suggest_dataset` and its route
