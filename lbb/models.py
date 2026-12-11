@@ -28452,7 +28452,7 @@ class EvalDatasetCreateRequest(BaseModel):
     template: Annotated[
         str | None,
         Field(
-            description='`examples` only: the name of a template, a profile the dataset starts\nfrom (`drawing.takeoff`, `pref.pairs`). Give `template` or `profile`.'
+            description='`examples` only: the name of a template, a profile the dataset starts\nfrom (`vision.measure`, `pref.pairs`). Give `template` or `profile`.'
         ),
     ] = None
 
