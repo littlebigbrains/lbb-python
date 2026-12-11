@@ -9410,6 +9410,122 @@
         ],
         "type": "string"
       },
+      "EvalDatasetSummary": {
+        "description": "`GET /v1/evals/datasets/summary?id=`: a dataset's counts, read from the\ngraph without its items. A `boxes` dataset in the graph answers its items by\nstatus and its boxes by label; any other dataset answers `id`, `kind` and\n`item_count` only.",
+        "properties": {
+          "boxes": {
+            "description": "A `boxes` dataset in the graph: the boxes over all items, without the\nignore regions.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "commit_seq": {
+            "description": "A `graph` dataset: the graph commit of the last save, as a get gives it.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "The dataset's id.",
+            "type": "string"
+          },
+          "item_count": {
+            "description": "Items the dataset holds. For a `boxes` dataset in the graph, the sum of\n`status`.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EvalDatasetKind"
+          },
+          "labels": {
+            "description": "A `boxes` dataset in the graph: the boxes of each label that has some,\nthe most boxes first and by name among equals. At most 200 entries;\n`boxes` counts the others too.",
+            "items": {
+              "$ref": "#/components/schemas/EvalDatasetSummaryLabel"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "object": {
+            "description": "`eval_dataset_summary`.",
+            "type": "string"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalDatasetSummaryStatus",
+                "description": "A `boxes` dataset in the graph: its items by status."
+              }
+            ]
+          }
+        },
+        "required": [
+          "object",
+          "id",
+          "kind",
+          "item_count"
+        ],
+        "type": "object"
+      },
+      "EvalDatasetSummaryLabel": {
+        "description": "The boxes one label has in a `boxes` dataset.",
+        "properties": {
+          "boxes": {
+            "description": "Boxes with the label, without the ignore regions.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "label": {
+            "description": "The label's name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "boxes"
+        ],
+        "type": "object"
+      },
+      "EvalDatasetSummaryStatus": {
+        "description": "Items of a `boxes` dataset by where a person is with them: `todo`, `done`\nand `skipped`.",
+        "properties": {
+          "done": {
+            "description": "Items that are labelled. An item with no status counts here.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "skipped": {
+            "description": "Items left out on purpose.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "todo": {
+            "description": "Items not labelled yet.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "todo",
+          "done",
+          "skipped"
+        ],
+        "type": "object"
+      },
       "EvalExample": {
         "description": "An example as the server answers it: the mirror of the crate's `Example`.",
         "properties": {
@@ -68261,6 +68377,286 @@
           }
         ],
         "summary": "The state of an examples dataset: counts by status and split, the label-page queues (`todo`, `disagree`, `uncertain`, `audit`, `proposals`), agreement of the raters per judged item (share with a majority, Cohen's kappa for two raters on categorical items, abstain and tie counts) and the whole label list. It reads every example, at most 5,000 (400 `eval_dataset_too_large` above). 409 `examples_not_enabled`",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/evals/datasets/summary": {
+      "get": {
+        "operationId": "get_v1_evals_datasets_summary",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the dataset's id",
+            "in": "query",
+            "name": "id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalDatasetSummary"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A dataset's counts, read from the graph without its items. A `boxes` dataset in the graph (`storage: graph`) answers its items by `status` (`todo`, `done`, `skipped`; an item with no status is `done`), `boxes` (the boxes over all items, without ignore regions) and `labels` (the boxes of each label that has some, the most boxes first and by name among equals, at most 200), from two aggregate reads of the graph. Any other dataset answers `id`, `kind` and `item_count` only. 404 for no such dataset",
         "tags": [
           "system"
         ]

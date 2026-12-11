@@ -1898,6 +1898,9 @@ class _AsyncEvalDatasetsNamespace(_EvalDatasetsNamespace):
             models.EvalDataset, await super().get(dataset_id, limit=limit, cursor=cursor)
         )
 
+    async def summary(self, dataset_id: str) -> models.EvalDatasetSummary:
+        return cast(models.EvalDatasetSummary, await super().summary(dataset_id))
+
     async def all_items(
         self, dataset_id: str, *, limit: int | None = None
     ) -> AsyncIterator[models.EvalDatasetItem]:

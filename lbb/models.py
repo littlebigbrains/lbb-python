@@ -2336,6 +2336,35 @@ class EvalDatasetStorage(Enum):
     graph = 'graph'
 
 
+class EvalDatasetSummaryLabel(BaseModel):
+    """
+    The boxes one label has in a `boxes` dataset.
+    """
+
+    boxes: Annotated[
+        int,
+        Field(description='Boxes with the label, without the ignore regions.', ge=0),
+    ]
+    label: Annotated[str, Field(description="The label's name.")]
+
+
+class EvalDatasetSummaryStatus(BaseModel):
+    """
+    Items of a `boxes` dataset by where a person is with them: `todo`, `done`
+    and `skipped`.
+    """
+
+    done: Annotated[
+        int,
+        Field(
+            description='Items that are labelled. An item with no status counts here.',
+            ge=0,
+        ),
+    ]
+    skipped: Annotated[int, Field(description='Items left out on purpose.', ge=0)]
+    todo: Annotated[int, Field(description='Items not labelled yet.', ge=0)]
+
+
 class EvalExampleAdjudicateRequest(BaseModel):
     """
     `POST /v1/evals/examples/adjudicate`: adjudicate the judgments of one
@@ -16104,6 +16133,47 @@ class EvalDatasetSource(BaseModel):
 
     id: str | None = None
     kind: EvalDatasetSourceKind
+
+
+class EvalDatasetSummary(BaseModel):
+    """
+    `GET /v1/evals/datasets/summary?id=`: a dataset's counts, read from the
+    graph without its items. A `boxes` dataset in the graph answers its items by
+    status and its boxes by label; any other dataset answers `id`, `kind` and
+    `item_count` only.
+    """
+
+    boxes: Annotated[
+        int | None,
+        Field(
+            description='A `boxes` dataset in the graph: the boxes over all items, without the\nignore regions.',
+            ge=0,
+        ),
+    ] = None
+    commit_seq: Annotated[
+        int | None,
+        Field(
+            description='A `graph` dataset: the graph commit of the last save, as a get gives it.',
+            ge=0,
+        ),
+    ] = None
+    id: Annotated[str, Field(description="The dataset's id.")]
+    item_count: Annotated[
+        int,
+        Field(
+            description='Items the dataset holds. For a `boxes` dataset in the graph, the sum of\n`status`.',
+            ge=0,
+        ),
+    ]
+    kind: EvalDatasetKindOrStr
+    labels: Annotated[
+        list[EvalDatasetSummaryLabel] | None,
+        Field(
+            description='A `boxes` dataset in the graph: the boxes of each label that has some,\nthe most boxes first and by name among equals. At most 200 entries;\n`boxes` counts the others too.'
+        ),
+    ] = None
+    object: Annotated[str, Field(description='`eval_dataset_summary`.')]
+    status: EvalDatasetSummaryStatus | None = None
 
 
 class EvalExampleAdjudication(BaseModel):
