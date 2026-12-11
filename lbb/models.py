@@ -6477,7 +6477,7 @@ class ModelKeyPutRequest(BaseModel):
     region: Annotated[
         str | None,
         Field(
-            description='The Vertex AI location: `global`, `eu`, `us` or a region such as\n`europe-west1`. `google` only.'
+            description='The Vertex AI location: `global`, `us` or `eu`; `global` when left out.\nGemini 4 does not run in a single region such as `europe-west1`, and\nsuch a value is refused. `google` only.'
         ),
     ] = None
 
@@ -18919,7 +18919,19 @@ class ModelKeyEntry(BaseModel):
     """
 
     key_hint: Annotated[str, Field(description='The last 4 characters of the key.')]
+    project: Annotated[
+        str | None,
+        Field(
+            description='The Google Cloud project of a `google` key. Absent for the others.'
+        ),
+    ] = None
     provider: ModelKeyProvider
+    region: Annotated[
+        str | None,
+        Field(
+            description='The Vertex AI location of a `google` key: `global`, `us` or `eu` (a key\nstored earlier can name a single region). Absent for the others.'
+        ),
+    ] = None
     set_at_ms: int
     set_by: ModelKeyActor
 
@@ -18935,6 +18947,12 @@ class ModelKeysResponse(BaseModel):
         ),
     ]
     providers: list[ModelKeyEntry]
+    warning: Annotated[
+        str | None,
+        Field(
+            description='Said after a save that stored a key it could not test: the provider did\nnot answer in time, could not be reached or was rate limiting the\naccount. Absent otherwise.'
+        ),
+    ] = None
 
 
 class ModelRunManifest(BaseModel):
