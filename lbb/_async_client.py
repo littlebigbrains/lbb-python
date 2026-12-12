@@ -2593,6 +2593,29 @@ class _AsyncEvalsNamespace(_EvalsNamespace):
     async def note_model(self, model_id: str, **kwargs: Any) -> models.EvalModel:
         return cast(models.EvalModel, await super().note_model(model_id, **kwargs))
 
+    async def report_model_results(
+        self, model_id: str, results: Sequence[Mapping[str, Any]]
+    ) -> models.EvalModelResultsReceipt:
+        return cast(
+            models.EvalModelResultsReceipt,
+            await super().report_model_results(model_id, results),
+        )
+
+    async def import_models(
+        self,
+        *,
+        dry_run: bool,
+        datasets: Sequence[Mapping[str, Any]] | None = None,
+        models: Sequence[Mapping[str, Any]] | None = None,
+        results: Sequence[Mapping[str, Any]] | None = None,
+    ) -> _models.EvalModelImportReport:
+        return cast(
+            _models.EvalModelImportReport,
+            await super().import_models(
+                dry_run=dry_run, datasets=datasets, models=models, results=results
+            ),
+        )
+
     async def start_run(
         self,
         name: str,

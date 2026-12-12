@@ -6667,6 +6667,10 @@ class _ComputeNamespace:
         )
 
 
+#: Results a ``report_model_results`` call holds at most (the limit of the route).
+REPORTED_RESULTS_BATCH_MAX = 200
+
+
 class _EvalsNamespace:
     """Managed evals: traces, labels (thumbs up or down), goldens, runs,
     datasets (:attr:`datasets`), examples of ``examples`` datasets
@@ -6880,7 +6884,10 @@ class _EvalsNamespace:
         The factors of the model are ``base`` (``{"name": ..., "revision": ...,
         "family": ..., "params": ..., "sha256": ...}``), ``method`` (lower case:
         ``"lora"``, ``"sft"``, ``"grpo"``), ``datasets`` (``{"dataset": ...,
-        "release": ..., "role": "train" | "val", "weight": ..., "rows": ...}``),
+        "release": ..., "role": "train" | "val", "weight": ..., "rows": ...}``;
+        data that is not in LBB is ``{"described": {"name": ..., "version": ...},
+        "role": ...}`` in place of ``dataset``: exactly one of the two, and LBB
+        never trains on it),
         ``reward`` (``{"kind": ..., "ref": ..., "weight": ..., "params": ...}``),
         ``params`` (strings; a parameter does not change once it is logged),
         ``non_semantic`` (the keys of ``params`` that do not change what the
@@ -7067,6 +7074,103 @@ class _EvalsNamespace:
             "/v1/evals/models/note",
             params={"id": model_id},
             body={key: value for key, value in fields.items() if value is not None},
+            options={"retry": True},
+        )
+
+    def report_model_results(
+        self, model_id: str, results: Sequence[Mapping[str, Any]]
+    ) -> models.EvalModelResultsReceipt:
+        """State numbers a model got on a test that ran outside LBB
+        (``POST /v1/evals/models/results``): 1 to 200 ``results`` in a call (a
+        longer list is a ``ValueError``), and a model holds at most 500. A
+        result is ``{"test": ..., "scorer": ..., "label": ..., "value": ...}``
+        and may add ``ci`` (``[low, high]``), ``n_unit``, ``vs``,
+        ``test_settings``, ``source`` and ``notes``. The ``test`` names itself
+        with at least one of ``name``, ``release`` (``rel_…``), ``dataset``
+        (``ds_…``) or ``described`` (``{"name": ..., "version": ...}``: data
+        that is not in LBB), and may add ``reference``, ``examples`` and
+        ``gold``. The ``scorer`` is ``{"name": ..., "version": ...}`` (the
+        version is optional) and ``label`` is what the number measures (``"all"``).
+        ``vs`` is ``{"model": ..., "delta": ..., "ci": ...}``: another model of
+        the graph, by id or name, and the difference you state. ``source`` is
+        ``{"file": ..., "location": ...}``: ``file`` is the SHA-256 of a File of
+        the graph. A field that the route does not know is ``400``.
+
+        A reported result is never one LBB scored: the model shows it as
+        ``reported_results`` (each ``kind`` is ``"reported"``) in
+        :meth:`get_model`. It works for a model LBB trained and for one that
+        ran outside LBB. Results of one test, reference, scorer (name and
+        version), label and ``test_settings`` are one result: the same number
+        again changes nothing (``unchanged``) and another number replaces it
+        (``updated``). So the call can be sent again: the client retries it
+        when the connection fails. The receipt counts the ``accepted`` (new),
+        ``updated`` and ``unchanged`` results of the call and the ``total`` the
+        model holds."""
+        entries = [dict(entry) for entry in results]
+        if not 1 <= len(entries) <= REPORTED_RESULTS_BATCH_MAX:
+            raise ValueError(
+                f"report_model_results takes 1 to {REPORTED_RESULTS_BATCH_MAX} results "
+                f"in a call, not {len(entries)}"
+            )
+        return self._client._model_request(
+            models.EvalModelResultsReceipt,
+            "POST",
+            "/v1/evals/models/results",
+            params={"id": model_id},
+            body={"results": entries},
+            options={"retry": True},
+        )
+
+    def import_models(
+        self,
+        *,
+        dry_run: bool,
+        datasets: Sequence[Mapping[str, Any]] | None = None,
+        models: Sequence[Mapping[str, Any]] | None = None,
+        results: Sequence[Mapping[str, Any]] | None = None,
+    ) -> _models.EvalModelImportReport:
+        """Bring models that ran outside LBB, the data they used and the numbers
+        reported of them into the graph in one call
+        (``POST /v1/evals/models/import``). ``dry_run`` is always stated, so a
+        call never writes by default: ``True`` checks everything and writes
+        nothing; ``False`` checks everything first, writes nothing when any item
+        is refused (the error is that of the first issue), and else writes.
+
+        ``datasets`` (at most 200) are described datasets, ``{"name": ...,
+        "version": ..., "url": ..., "rows": ..., "digest": ..., "notes": ...}``.
+        ``models`` (at most 100) are the fields of :meth:`start_external_model`
+        with ``name``, and also ``status`` (``"done"`` by default, ``"failed"``
+        or ``"stopped"``), ``figures``, ``cost``, ``outputs``, ``outputs_deleted``,
+        ``decision``, ``decision_note``, ``started`` and ``ended`` (RFC 3339 or
+        ``YYYY-MM-DD``), ``unknown`` (the names of fields the source does not
+        state) and ``field_sources`` (field to source text). ``results`` (at most
+        2,000) are ``{"model": ..., "result": ...}``: a model of the graph or of
+        the call, by id or name, and a result as :meth:`report_model_results`
+        takes it.
+
+        The models are written with a parent or a control first, then the
+        results; every write is idempotent, so the call can be sent again: the
+        client retries it when the connection fails. The report says, for each
+        dataset and model, whether it would be or was made (``create``), is there
+        as stated (``exists``) or conflicts (``conflict``), what each field
+        counts (``fields``), how many results are new, replaced or kept
+        (``results``) and the ``issues``."""
+        if not isinstance(dry_run, bool):
+            raise TypeError("dry_run must be True or False")
+        fields: dict[str, Sequence[Mapping[str, Any]] | None] = {
+            "datasets": datasets,
+            "models": models,
+            "results": results,
+        }
+        body: dict[str, Any] = {"dry_run": dry_run}
+        for key, items in fields.items():
+            if items is not None:
+                body[key] = [dict(item) for item in items]
+        return self._client._model_request(
+            _models.EvalModelImportReport,
+            "POST",
+            "/v1/evals/models/import",
+            body=body,
             options={"retry": True},
         )
 

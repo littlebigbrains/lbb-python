@@ -1,8 +1,8 @@
 """A model that ran outside LBB: log its training from a script, with an offline journal.
 
 ``client.evals.start_run(name, ...)`` starts (or resumes) a model of source ``external`` and
-returns a :class:`ModelRun`. The script logs params, metric points, outputs and notes on it and
-ends it with :meth:`ModelRun.finish`::
+returns a :class:`ModelRun`. The script logs params, metric points, outputs, notes and reported
+results on it and ends it with :meth:`ModelRun.finish`::
 
     with client.evals.start_run("sft-lr3e-4", method="lora", params={"lr": 3e-4}) as run:
         for step in range(1000):
@@ -24,10 +24,14 @@ Every later line is one call::
     {"seq":1,"at":1790000000000,"call":"start","body":{...}}
 
 ``seq`` counts from 1, ``at`` is milliseconds since the Unix epoch, ``call`` is ``start``,
-``update``, ``finish``, ``metrics`` or ``note``, and ``body`` is the exact request body of
-``POST /v1/evals/models/external``, ``.../external/update``, ``.../external/finish``,
-``/v1/evals/models/metrics`` or ``/v1/evals/models/note``. A ``metrics`` line holds one batch of
-at most 1,000 points. A line is written (appended, flushed and synced) before its call is sent. The
+``update``, ``finish``, ``metrics``, ``note`` or ``results``, and ``body`` is the exact request body
+of ``POST /v1/evals/models/external``, ``.../external/update``, ``.../external/finish``,
+``/v1/evals/models/metrics``, ``/v1/evals/models/note`` or ``/v1/evals/models/results``. A
+``metrics`` line holds one batch of at most 1,000 points, and a ``results`` line one batch of at
+most 200 results. The call name ``results`` was added later: a new call name is additive, so the
+format stays ``lbb-model-journal/1``, and a reader that does not know a call stops at its line,
+says why and sends nothing after it. A line is written (appended, flushed and synced)
+before its call is sent. The
 cursor file ``<safe_name>.cursor`` next to the journal holds the last ``seq`` that was sent, as a
 number and a newline: a sync writes it after each line it sends, and a run that is online writes it
 after each call, until a call fails or is refused (the lines after that are not sent in order).
@@ -53,7 +57,7 @@ from typing import TYPE_CHECKING, Any, Literal, TypedDict, cast
 import httpx
 
 from . import models
-from ._client_base import LbbError
+from ._client_base import REPORTED_RESULTS_BATCH_MAX, LbbError
 
 if TYPE_CHECKING:
     from ._async_client import AsyncLbbClient, _AsyncEvalsNamespace
@@ -72,6 +76,8 @@ JOURNAL_FORMAT = "lbb-model-journal/1"
 DEFAULT_JOURNAL_DIR = ".lbb/models"
 #: Points a ``metrics`` call holds at most (the limit of the route).
 BATCH_POINTS = 1_000
+#: Results a ``results`` call holds at most (the limit of the route).
+BATCH_RESULTS = REPORTED_RESULTS_BATCH_MAX
 
 _METRIC_NAME = re.compile(r"[a-z0-9_./-]{1,100}")
 _CONTEXT_PAIRS_MAX = 8
@@ -322,6 +328,8 @@ def _dispatch(evals: Any, call: str, model_id: str | None, body: Mapping[str, An
         return evals.log_model_metrics(model_id, **body)
     if call == "note":
         return evals.note_model(model_id, **body)
+    if call == "results":
+        return evals.report_model_results(model_id, **body)
     raise ValueError(f"unknown call {call!r}")
 
 
@@ -387,6 +395,27 @@ def _start_body(name: str, fields: Mapping[str, Any]) -> dict[str, Any]:
 
 def _update_body(**fields: Any) -> dict[str, Any]:
     return {key: value for key, value in fields.items() if value is not None}
+
+
+def _result_batches(results: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """The bodies of the ``results`` calls for ``results``, cut into batches of at most 200 in
+    order. They are checked here because a line that the route would refuse stays in the journal
+    and stops every later sync."""
+    entries: list[dict[str, Any]] = []
+    for entry in results:
+        if not isinstance(entry, Mapping):
+            raise TypeError("a result is a mapping with a test, a scorer, a label and a value")
+        entries.append(dict(entry))
+    if not entries:
+        raise ValueError("report_results needs at least one result")
+    try:
+        _dumps(entries)
+    except ValueError:
+        raise ValueError("a result holds a value that is not a finite number") from None
+    return [
+        {"results": entries[start : start + BATCH_RESULTS]}
+        for start in range(0, len(entries), BATCH_RESULTS)
+    ]
 
 
 def _check_status(status: str) -> None:
@@ -640,6 +669,22 @@ class ModelRun:
                 ),
             )
 
+    def report_results(self, results: Sequence[Mapping[str, Any]]) -> None:
+        """State numbers the model got on a test that ran outside LBB, as
+        ``client.evals.report_model_results`` takes them (``{"test": ..., "scorer": ...,
+        "label": ..., "value": ...}`` and the optional fields). A list of more than 200
+        results is sent as several calls of 200, in order; each is journaled (call name
+        ``results``) before it is sent. The same result again changes nothing and another
+        number replaces it, so a replay is safe. An empty list, an entry that is not a
+        mapping and a value that is not finite raise before anything is written. A run that
+        has finished takes no more calls: use ``client.evals.report_model_results`` with the
+        ``model_id`` for a result stated after the end."""
+        batches = _result_batches(results)
+        with self._lock:
+            self._core.check_open()
+            for body in batches:
+                self._send("results", body)
+
     def heartbeat(self) -> None:
         """Tell LBB that the script still runs. A running model with no call for 24 hours
         shows ``stopped``."""
@@ -808,6 +853,13 @@ class AsyncModelRun:
             ),
         )
 
+    async def report_results(self, results: Sequence[Mapping[str, Any]]) -> None:
+        """As :meth:`ModelRun.report_results`."""
+        batches = _result_batches(results)
+        self._core.check_open()
+        for body in batches:
+            await self._send("results", body)
+
     async def heartbeat(self) -> None:
         """As :meth:`ModelRun.heartbeat`."""
         self._core.check_open()
@@ -903,10 +955,11 @@ def sync_model_journal(client: LbbClient, path: str | os.PathLike[str]) -> Model
 
     The lines are replayed in order: ``start`` first (the server finds a model by its name, so
     a start sent twice is one model, and its answer gives the model id), then ``update``,
-    ``metrics``, ``note`` and ``finish`` of that model. The cursor file next to the journal
-    (``<name>.cursor``: the last ``seq`` sent, and a newline) is written after each line, so the
-    next sync sends only later lines. A replay is safe: the server keeps each metric point once
-    and a param with the same value again changes nothing.
+    ``metrics``, ``note``, ``results`` and ``finish`` of that model. The cursor file next to the
+    journal (``<name>.cursor``: the last ``seq`` sent, and a newline) is written after each line,
+    so the next sync sends only later lines. A replay is safe: the server keeps each metric point once,
+    a param with the same value again changes nothing, and a result stated again is not added
+    twice.
 
     It stops at the first failure and returns ``{"sent": ..., "skipped": ..., "failed":
     [{"seq": ..., "error": ...}]}``: a connection that fails is retried by the next sync; an

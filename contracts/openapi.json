@@ -9407,10 +9407,54 @@
       },
       "EvalDatasetOrigin": {
         "additionalProperties": false,
-        "description": "The origin of an examples dataset: `{kind}`. Set when the dataset is\ncreated.",
+        "description": "The origin of an examples dataset: `{kind}`. Set when the dataset is\ncreated. A described dataset (`kind` `described`) says what it is: its\n`name` and `version`, and where it can be found.",
         "properties": {
+          "digest": {
+            "description": "`described`: a digest of the data, as `<algorithm>:<hex>`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "kind": {
             "$ref": "#/components/schemas/EvalExampleOriginKind"
+          },
+          "name": {
+            "description": "`described`: the dataset's name.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notes": {
+            "description": "`described`: a note on the data.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rows": {
+            "description": "`described`: how many rows (items) it holds.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "url": {
+            "description": "`described`: where the data can be found.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "description": "`described`: its version (a date, a tag, a release name).",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -9494,7 +9538,8 @@
         "description": "Where a dataset keeps its items.",
         "enum": [
           "object",
-          "graph"
+          "graph",
+          "described"
         ],
         "type": "string"
       },
@@ -9611,6 +9656,55 @@
           "todo",
           "done",
           "skipped"
+        ],
+        "type": "object"
+      },
+      "EvalDescribedDataset": {
+        "additionalProperties": false,
+        "description": "Data that is not in LBB, described so that models can name it. The dataset is\nfound or made by its `name` and `version`. A field that is not stated is\nnot known; a field stated again with another value is 409\n`described_dataset_conflict`.",
+        "properties": {
+          "digest": {
+            "description": "A digest of the data, as `<algorithm>:<hex>` (`sha256:ab12…`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "What the data is called, 1 to 200 characters.",
+            "type": "string"
+          },
+          "notes": {
+            "description": "A note on the data, at most 2,000 characters.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rows": {
+            "description": "How many rows (items) it holds.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "url": {
+            "description": "Where the data can be found.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "description": "Its version (a date, a tag, a release name), 1 to 100 characters. Another\ncontent is another version.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version"
         ],
         "type": "object"
       },
@@ -10217,7 +10311,8 @@
           "public_non_commercial",
           "public_unknown",
           "upload",
-          "restricted"
+          "restricted",
+          "described"
         ],
         "type": "string"
       },
@@ -11815,14 +11910,28 @@
       },
       "EvalExternalDataset": {
         "additionalProperties": false,
-        "description": "A dataset an external model used.",
+        "description": "A dataset an external model used: one of this graph (`dataset`), or data that\nis not in LBB (`described`). Exactly one of the two.",
         "properties": {
           "dataset": {
-            "description": "A dataset of this graph (`ds_…`).",
-            "type": "string"
+            "description": "A dataset of this graph (`ds_…`): a dataset in LBB, or a described one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "described": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalDescribedDataset",
+                "description": "Data that is not in LBB, by its name and version: the described dataset is\nfound or made, and the model shows its id. LBB never trains on it."
+              }
+            ]
           },
           "release": {
-            "description": "The frozen version of it the run used (`rel_…`).",
+            "description": "The frozen version of it the run used (`rel_…`). Only for a dataset in\nLBB.",
             "type": [
               "string",
               "null"
@@ -11851,7 +11960,6 @@
           }
         },
         "required": [
-          "dataset",
           "role"
         ],
         "type": "object"
@@ -12222,6 +12330,390 @@
           "review"
         ],
         "type": "string"
+      },
+      "EvalImportEntry": {
+        "description": "What an import does with one dataset or model.",
+        "properties": {
+          "action": {
+            "description": "`create` (new), `exists` (there already, as stated) or `conflict` (see\n`issues`).",
+            "type": "string"
+          },
+          "id": {
+            "description": "Its id.",
+            "type": "string"
+          },
+          "known": {
+            "description": "A model: the fields the import states, and the fields it says it does not\nknow.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "description": "The dataset's or model's name.",
+            "type": "string"
+          },
+          "unknown": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "version": {
+            "description": "A dataset's version. Absent for a model.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "id",
+          "action"
+        ],
+        "type": "object"
+      },
+      "EvalImportFieldCount": {
+        "description": "How many models state a field, and how many say they do not know it.",
+        "properties": {
+          "conflicts": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "known": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unknown": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "known",
+          "unknown",
+          "conflicts"
+        ],
+        "type": "object"
+      },
+      "EvalImportIssue": {
+        "description": "An item an import refuses.",
+        "properties": {
+          "code": {
+            "description": "The error code the item would get on its own route (`invalid_request`,\n`model_source_conflict`, `param_conflict`, `described_dataset_conflict`).",
+            "type": "string"
+          },
+          "item": {
+            "description": "`dataset`, `model` or `result`.",
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "name": {
+            "description": "The dataset's or model's name, or the model of a result.",
+            "type": "string"
+          },
+          "param": {
+            "description": "The field, as a path (`control`, `datasets[1].described`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "item",
+          "name",
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "EvalImportModel": {
+        "additionalProperties": false,
+        "description": "A model of an import: what a start states, with the facts of a training that\nended.",
+        "properties": {
+          "architecture": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "base": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalExternalBase"
+              }
+            ]
+          },
+          "code": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalModelCode"
+              }
+            ]
+          },
+          "compute": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalModelCompute"
+              }
+            ]
+          },
+          "control": {
+            "description": "A model of the graph or of this import, by id or by name.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cost": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalExternalCost",
+                "description": "What the training cost, as the notes state it (`reported` or `unknown`)."
+              }
+            ]
+          },
+          "datasets": {
+            "items": {
+              "$ref": "#/components/schemas/EvalExternalDataset"
+            },
+            "type": "array"
+          },
+          "decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalModelDecision"
+              }
+            ]
+          },
+          "decision_note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ended": {
+            "description": "When it ended (RFC 3339 or `YYYY-MM-DD`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "factor_declared": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "field_sources": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Where each stated field came from (`base`: `ABLATIONS.md, run table`).",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "figures": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalExternalFigures"
+              }
+            ]
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hypothesis": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "method": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "non_semantic": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outputs": {
+            "items": {
+              "$ref": "#/components/schemas/EvalModelOutputFile"
+            },
+            "type": "array"
+          },
+          "outputs_deleted": {
+            "description": "The date the model's outputs were deleted (RFC 3339 or `YYYY-MM-DD`): a\ndelete is a date, not silence.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "params": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "parent": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalExternalParent",
+                "description": "A model of the graph or of this import, by id or by name."
+              }
+            ]
+          },
+          "reward": {
+            "items": {
+              "$ref": "#/components/schemas/EvalModelReward"
+            },
+            "type": "array"
+          },
+          "seed": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "started": {
+            "description": "When the training started (RFC 3339 or `YYYY-MM-DD`). The model's creation\ntime is the start, so the models list shows when it ran.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalModelStatus",
+                "description": "`done` (the default), `failed` or `stopped`: an import holds trainings that\nended."
+              }
+            ]
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "unknown": {
+            "description": "Fields of the record that the source does not state. Never guessed.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "EvalImportResult": {
+        "additionalProperties": false,
+        "description": "A reported result of an import: the model it is about, by id or by name (a\nmodel of the graph or of this import), and the result.",
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/EvalReportedResultInput"
+          }
+        },
+        "required": [
+          "model",
+          "result"
+        ],
+        "type": "object"
+      },
+      "EvalImportResultCounts": {
+        "description": "What an import does with the reported results of one model.",
+        "properties": {
+          "create": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "model": {
+            "description": "The model's id.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unchanged": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "update": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "model",
+          "name",
+          "create",
+          "update",
+          "unchanged"
+        ],
+        "type": "object"
       },
       "EvalItem": {
         "description": "One result of a query: a hit of a search, or a row of a SPARQL query.",
@@ -12797,6 +13289,13 @@
               "null"
             ]
           },
+          "reported_results": {
+            "description": "The numbers reported of the model (`POST /v1/evals/models/results`), each\nwith `kind` `reported`. They are never results LBB scored.",
+            "items": {
+              "$ref": "#/components/schemas/EvalReportedResult"
+            },
+            "type": "array"
+          },
           "reward": {
             "description": "The reward functions of a reinforcement-learning model.",
             "items": {
@@ -13104,6 +13603,17 @@
       "EvalModelDataset": {
         "description": "What a model used of one dataset.",
         "properties": {
+          "described": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalDescribedDataset",
+                "description": "A model that ran outside LBB used data that is not in LBB: what it is.\n`id` is the id of the described dataset."
+              }
+            ]
+          },
           "id": {
             "type": "string"
           },
@@ -13342,6 +13852,110 @@
         },
         "type": "object"
       },
+      "EvalModelImportReport": {
+        "description": "The answer of an import.",
+        "properties": {
+          "applied": {
+            "description": "`true` when the import wrote what it reports.",
+            "type": "boolean"
+          },
+          "datasets": {
+            "items": {
+              "$ref": "#/components/schemas/EvalImportEntry"
+            },
+            "type": "array"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "fields": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/EvalImportFieldCount"
+            },
+            "description": "For each field a model states: how many models know it, how many say they do\nnot, how many conflict.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "issues": {
+            "description": "Items the import refuses, at most 100. An import with an issue writes nothing.",
+            "items": {
+              "$ref": "#/components/schemas/EvalImportIssue"
+            },
+            "type": "array"
+          },
+          "issues_more": {
+            "description": "Issues beyond the 100 listed.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "models": {
+            "description": "In the order they are written: a parent or a control before the model.",
+            "items": {
+              "$ref": "#/components/schemas/EvalImportEntry"
+            },
+            "type": "array"
+          },
+          "object": {
+            "description": "`eval_model_import`.",
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/EvalImportResultCounts"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "object",
+          "dry_run",
+          "applied",
+          "datasets",
+          "models",
+          "results",
+          "fields",
+          "issues"
+        ],
+        "type": "object"
+      },
+      "EvalModelImportRequest": {
+        "additionalProperties": false,
+        "description": "`POST /v1/evals/models/import`: models that ran outside LBB, the datasets they\nused and the numbers reported of them, in one call. With `dry_run: true` nothing\nis written and the answer says what a call without it would do. A call without\nit checks everything first and writes nothing when any item is refused. The\nmodels are written in creation order (a parent or a control first), then the\nresults; every write is idempotent, so a call sent again completes.",
+        "properties": {
+          "datasets": {
+            "description": "Described datasets to find or make, at most 200. A model's `datasets[]` may\nalso describe one inline.",
+            "items": {
+              "$ref": "#/components/schemas/EvalDescribedDataset"
+            },
+            "type": "array"
+          },
+          "dry_run": {
+            "description": "`true`: check and report only. Always stated, so a call never writes by\ndefault.",
+            "type": "boolean"
+          },
+          "models": {
+            "description": "At most 100.",
+            "items": {
+              "$ref": "#/components/schemas/EvalImportModel"
+            },
+            "type": "array"
+          },
+          "results": {
+            "description": "At most 2,000.",
+            "items": {
+              "$ref": "#/components/schemas/EvalImportResult"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "dry_run"
+        ],
+        "type": "object"
+      },
       "EvalModelLogs": {
         "description": "`GET /v1/evals/models/logs`: the log of a training run, oldest first.",
         "properties": {
@@ -13528,6 +14142,13 @@
               "null"
             ]
           },
+          "deleted": {
+            "description": "A model that was imported: when its outputs were deleted, RFC 3339.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "files": {
             "description": "A model that ran outside LBB: every output it named, of every kind\n(`weights`, `adapter`, `config`, `metrics`, `log`, `samples`, `rewards`,\n`code`, `other`). `weights`, `config` and `metrics` above repeat the files\nof those kinds.",
             "items": {
@@ -13629,6 +14250,68 @@
         },
         "required": [
           "model"
+        ],
+        "type": "object"
+      },
+      "EvalModelResultsReceipt": {
+        "description": "The answer to a batch of reported results.",
+        "properties": {
+          "accepted": {
+            "description": "Results of the batch that are new.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "model": {
+            "description": "The model's id.",
+            "type": "string"
+          },
+          "object": {
+            "description": "`eval_model_results`.",
+            "type": "string"
+          },
+          "total": {
+            "description": "Results the model holds in all.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unchanged": {
+            "description": "Results that the model held already, as they are.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "updated": {
+            "description": "Results that replaced an earlier number of the same test, scorer and label.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "object",
+          "model",
+          "accepted",
+          "updated",
+          "unchanged",
+          "total"
+        ],
+        "type": "object"
+      },
+      "EvalModelResultsRequest": {
+        "additionalProperties": false,
+        "description": "`POST /v1/evals/models/results?id=`: reported results of a model, at most 200. A\nresult is one for each test, reference, scorer (name and version), label and\ntest settings: the same again changes nothing, and another number replaces the\nearlier one (the graph keeps its history).",
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/EvalReportedResultInput"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
         ],
         "type": "object"
       },
@@ -13883,6 +14566,330 @@
           "search"
         ],
         "type": "string"
+      },
+      "EvalReportedResult": {
+        "description": "A reported result as a model holds it.",
+        "properties": {
+          "ci": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "kind": {
+            "description": "`reported`: a number the caller stated, never one LBB scored.",
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "n_unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reported_at": {
+            "description": "When it was reported, RFC 3339.",
+            "type": "string"
+          },
+          "reported_by": {
+            "description": "Who reported it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scorer": {
+            "$ref": "#/components/schemas/EvalReportedScorer"
+          },
+          "source": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalReportedSource"
+              }
+            ]
+          },
+          "test": {
+            "$ref": "#/components/schemas/EvalReportedTest"
+          },
+          "test_settings": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "value": {
+            "format": "double",
+            "type": "number"
+          },
+          "vs": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalReportedVs"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "test",
+          "scorer",
+          "label",
+          "value",
+          "reported_at"
+        ],
+        "type": "object"
+      },
+      "EvalReportedResultInput": {
+        "additionalProperties": false,
+        "description": "One reported result, as a caller states it.",
+        "properties": {
+          "ci": {
+            "description": "Its stated interval, `[low, high]`.",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "label": {
+            "description": "What the number measures: a label of the test (`dims`), or `all`.",
+            "type": "string"
+          },
+          "n_unit": {
+            "description": "What `examples` counts (`image`, `office`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notes": {
+            "description": "A note, at most 2,000 characters.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scorer": {
+            "$ref": "#/components/schemas/EvalReportedScorer"
+          },
+          "source": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalReportedSource"
+              }
+            ]
+          },
+          "test": {
+            "$ref": "#/components/schemas/EvalReportedTest"
+          },
+          "test_settings": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "How the test was run when that changes the number (`zoom`, `loop_guard`),\nas strings, at most 20. Another setting is another result.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "value": {
+            "description": "The number. Finite.",
+            "format": "double",
+            "type": "number"
+          },
+          "vs": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalReportedVs"
+              }
+            ]
+          }
+        },
+        "required": [
+          "test",
+          "scorer",
+          "label",
+          "value"
+        ],
+        "type": "object"
+      },
+      "EvalReportedScorer": {
+        "additionalProperties": false,
+        "description": "The scorer that made a reported number, as the caller names it. It is not an\nLBB scorer: a reported result never joins a result another scorer made.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "description": "Its version (`metrics.py@a396bdeef`). Absent: not known.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "EvalReportedSource": {
+        "additionalProperties": false,
+        "description": "Where a reported number is written down.",
+        "properties": {
+          "file": {
+            "description": "A File of the graph by its SHA-256 (a snapshot of the note or the report),\n64 lower-case hex characters; a `sha256:` prefix is taken off.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "location": {
+            "description": "Where in it: a heading, a line, a page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "EvalReportedTest": {
+        "additionalProperties": false,
+        "description": "The test a reported number was got on. At least one of `name`, `release`,\n`dataset` and `described` names it.",
+        "properties": {
+          "dataset": {
+            "description": "A dataset of this graph (`ds_…`): a dataset in LBB, or a described one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "described": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalDescribedDataset",
+                "description": "A test set outside LBB: the described dataset is found or made, and\n`dataset` shows its id."
+              }
+            ]
+          },
+          "examples": {
+            "description": "How many examples the test has.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "gold": {
+            "additionalProperties": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "description": "How many gold items each label has, at most 64 labels.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "name": {
+            "description": "What the caller calls the test set (`clean-set-160`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reference": {
+            "description": "The version of the reference the test is scored against (`v2b`). A number\non another reference is another result.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "release": {
+            "description": "The frozen version (`rel_…`) of an LBB dataset, when the test set is one but\nits predictions are not here.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "EvalReportedVs": {
+        "additionalProperties": false,
+        "description": "What a reported number is stated against: another model and the difference the\ncaller states. LBB does not compute it.",
+        "properties": {
+          "ci": {
+            "description": "The stated interval of the difference, `[low, high]`.",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "delta": {
+            "description": "The stated difference, `value` minus the other model's value.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "model": {
+            "description": "A model of this graph, by id (`mdl_…`) or by name. A response shows its id.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The model's name. Set by the server; a value in a request is ignored.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "model"
+        ],
+        "type": "object"
       },
       "EvalResults": {
         "description": "One run of the suite at one commit of the graph. One object per commit.",
@@ -81085,7 +82092,297 @@
             "bearer": []
           }
         ],
-        "summary": "A model of this graph: one it trained, or one that ran outside LBB (`source` `external`, with its record of factors, intent and decision and no GPU hold). For a trained model, the live state of its training run: status and reason, the run (GPU, quote, limits, hold, charge, pods used, progress), the recipe, the base, the datasets it used, the params after defaults, the figures and the files it made (by SHA-256). 400 when `id` is not a model id, 404 when the graph has no such model, 409 `run_not_enabled` when training is off and the model is not an external one",
+        "summary": "A model of this graph: one it trained, or one that ran outside LBB (`source` `external`, with its record of factors, intent and decision and no GPU hold). For a trained model, the live state of its training run: status and reason, the run (GPU, quote, limits, hold, charge, pods used, progress), the recipe, the base, the datasets it used (a described dataset shows its `described` name, version and where the data is), the params after defaults, the figures and the files it made (by SHA-256). The numbers reported of the model show as `reported_results`, each with `kind` `reported`, apart from anything LBB scored. 400 when `id` is not a model id, 404 when the graph has no such model, 409 `run_not_enabled` when training is off and the model is not an external one",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/evals/models/import": {
+      "post": {
+        "operationId": "post_v1_evals_models_import",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Stable client-generated key for safely retrying mutations and supervision writes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalModelImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalModelImportReport"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Import models that ran outside LBB, the datasets they used and the numbers reported of them, in one call: up to 100 `models` (what a start states, with `status` `done`, `failed` or `stopped`, the `decision`, `cost`, `figures`, `outputs`, `outputs_deleted`, `started` and `ended`, `unknown` fields and `field_sources`; they get `record_source` `external_backfill`), up to 200 described `datasets` (data outside LBB by `name` and `version`; a model's `datasets[]` may describe one inline) and up to 2,000 `results` (`{model, result}`, a model of the graph or of the call, by id or by name). `dry_run` is always stated: `true` checks everything and writes nothing, and the answer lists for each dataset and model whether it would be created, exists as stated or conflicts, for each field how many models know it, do not know it or conflict, how many results would be created, replaced or unchanged, and the `issues`. With `dry_run` false everything is checked first and nothing is written when any item is refused (the first issue's own status and code, for example 400 `invalid_request`, 409 `model_source_conflict`, 409 `param_conflict`, 409 `described_dataset_conflict`); else the datasets, the models (a parent or a control first) and the results are written, each idempotently, so a call sent again completes. A model that exists with other facts than stated is a conflict: change it with `note` or `update`",
         "tags": [
           "system"
         ]
@@ -81973,6 +83270,305 @@
           }
         ],
         "summary": "The intent and the decision about an external model: the hypothesis (at most 2,000 characters), the decision (`keep`, `drop` or `park`) with its note, tags to add and the notes. A field not sent is not changed. The facts of the model are written again in the same scope, and the graph keeps the history. Answers the model",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/evals/models/results": {
+      "post": {
+        "operationId": "post_v1_evals_models_results",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Stable client-generated key for safely retrying mutations and supervision writes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The model's id, `mdl_` and 24 hex characters",
+            "in": "query",
+            "name": "id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalModelResultsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalModelResultsReceipt"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "State numbers a model got on a test that ran outside LBB (reported results): at most 200 a call, a model holds at most 500. Each is `{test, scorer, label, value, ci?, n_unit?, vs?, test_settings?, source?, notes?}`: the `test` is named by `name`, `release` (`rel_…`), `dataset` (`ds_…`) or `described` (data outside LBB, found or made), with its `reference` version, `examples` and `gold` counts; the `scorer` is named as the caller names it; `vs` states a difference against another model of the graph. A reported result is never a result LBB scored: it has `kind` `reported`, it is kept apart in the graph (class `ResultReport`, relation `REPORT_OF` the model) and it never joins a scored delta. A result is one for each test, reference, scorer (name and version), label and `test_settings`: the same again changes nothing and another number replaces the earlier one (the graph keeps its history). Works for a model LBB trained and a model that ran outside LBB. 404 when the graph has no such model. Answers how many results were new, replaced or unchanged, and how many the model holds. The numbers are read back with `GET /v1/evals/models/get` as `reported_results`",
         "tags": [
           "system"
         ]

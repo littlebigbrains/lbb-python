@@ -1,4 +1,4 @@
-"""A model that ran outside LBB: the five client methods, the run helper and its journal.
+"""A model that ran outside LBB: the client methods, the run helper and its journal.
 
 The routes are called through ``client.evals``; the run writes each call to a journal file before
 it sends it; a run that cannot reach LBB goes offline and ``sync_model_journal`` sends the journal
@@ -11,6 +11,7 @@ import json
 import re
 import tempfile
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -62,20 +63,35 @@ def external_model(status: str = "running") -> dict[str, Any]:
     }
 
 
+def result_of(label: str = "all", value: float = 0.5, **extra: Any) -> dict[str, Any]:
+    """One reported result, as a caller states it."""
+    return {
+        "test": {"name": "clean-set-160", "reference": "v2b"},
+        "scorer": {"name": "score-a", "version": "v1"},
+        "label": label,
+        "value": value,
+        **extra,
+    }
+
+
 class FakeLbb:
-    """The five routes of an external model, with a model that answers each, and the means to
-    take LBB down or to refuse a route or the nth request."""
+    """The routes of a model that ran outside LBB, with a model that answers each, and the means
+    to take LBB down, to refuse a route or the nth request, or to look at each request."""
 
     def __init__(self) -> None:
         self.seen: list[httpx.Request] = []
         self.down = False
         self.refuse: dict[str, tuple[int, dict[str, Any]]] = {}
         self.refuse_nth: dict[int, tuple[int, dict[str, Any]]] = {}
+        self.on_request: Callable[[httpx.Request], None] | None = None
         self.points = 0
+        self.results = 0
         self.transport = httpx.MockTransport(self.handler)
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         self.seen.append(request)
+        if self.on_request is not None:
+            self.on_request(request)
         if self.down:
             raise httpx.ConnectError("LBB is down", request=request)
         refusal = self.refuse_nth.get(len(self.seen)) or self.refuse.get(request.url.path)
@@ -93,6 +109,20 @@ class FakeLbb:
                     "duplicates": 0,
                     "points": self.points,
                     "names": 1,
+                },
+            )
+        if request.url.path == "/v1/evals/models/results":
+            sent = len(json.loads(request.content)["results"])
+            self.results += sent
+            return httpx.Response(
+                200,
+                json={
+                    "object": "eval_model_results",
+                    "model": request.url.params["id"],
+                    "accepted": sent,
+                    "updated": 0,
+                    "unchanged": 0,
+                    "total": self.results,
                 },
             )
         return httpx.Response(200, json=external_model())
@@ -890,6 +920,214 @@ class CursorOfARunTests(TempDirCase):
         self.assertEqual(result, {"sent": 4, "skipped": 0, "failed": []})
 
 
+class ReportedResultsRunTests(TempDirCase):
+    def start(self, **fields: Any) -> tuple[FakeLbb, lbb.ModelRun]:
+        server = FakeLbb()
+        client = LbbClient("http://h", max_retries=0, transport=server.transport)
+        self.addCleanup(client.close)
+        return server, client.evals.start_run(NAME, journal_dir=self.dir, **fields)
+
+    def test_the_results_are_journaled_before_they_are_sent(self) -> None:
+        server = FakeLbb()
+        journal = self.dir / f"{NAME}.jsonl"
+        in_journal: list[list[str]] = []
+
+        def look(request: httpx.Request) -> None:
+            lines = read_journal(journal)[1:]
+            in_journal.append([line["call"] for line in lines])
+
+        server.on_request = look
+        with LbbClient("http://h", max_retries=0, transport=server.transport) as client:
+            run = client.evals.start_run(NAME, journal_dir=self.dir)
+            run.report_results([result_of(), result_of("dims", 0.25)])
+        # At the start request the journal held the start; at the results request, the results.
+        self.assertEqual(in_journal, [["start"], ["start", "results"]])
+        _, line = read_journal(journal)[1:]
+        self.assertEqual(list(line), ["seq", "at", "call", "body"])
+        self.assertEqual(line["seq"], 2)
+        self.assertEqual(line["call"], "results")
+        self.assertEqual(line["body"], {"results": [result_of(), result_of("dims", 0.25)]})
+        path, body = server.calls()[1]
+        self.assertEqual(path, "/v1/evals/models/results")
+        self.assertEqual(server.seen[1].url.params["id"], MODEL_ID)
+        self.assertEqual(body, line["body"])
+        self.assertEqual(journal.with_suffix(".cursor").read_text(encoding="utf-8"), "2\n")
+
+    def test_a_result_the_run_cannot_write_is_refused_before_anything_is_journaled(self) -> None:
+        server, run = self.start()
+        for results, error in [
+            ([], ValueError),
+            ([result_of(value=float("nan"))], ValueError),
+            ([result_of(value=float("inf"))], ValueError),
+            ([result_of(), "not-a-result"], TypeError),
+            ([result_of(), {"value": object()}], TypeError),
+        ]:
+            with self.assertRaises(error, msg=repr(results)):
+                run.report_results(results)  # type: ignore[arg-type]
+        self.assertEqual(len(read_journal(run.journal_path)), 2)
+        self.assertEqual(len(server.seen), 1)
+
+    def test_more_than_200_results_are_sent_as_calls_of_200_in_order(self) -> None:
+        server, run = self.start()
+        results = [result_of(label=f"label-{index}", value=index / 1000) for index in range(450)]
+        run.report_results(results)
+        run.report_results(results[:200])
+        self.assertEqual(
+            [path.rsplit("/", 1)[-1] for path, _ in server.calls()],
+            ["external", "results", "results", "results", "results"],
+        )
+        sent = [body["results"] for _, body in server.calls()[1:]]
+        self.assertEqual([len(batch) for batch in sent], [200, 200, 50, 200])
+        self.assertEqual(sent[0] + sent[1] + sent[2], results)
+        lines = read_journal(run.journal_path)[1:]
+        self.assertEqual([line["call"] for line in lines][1:], ["results"] * 4)
+        self.assertEqual([line["seq"] for line in lines], [1, 2, 3, 4, 5])
+        self.assertEqual([line["body"]["results"] for line in lines[1:]], sent)
+        self.assertEqual(server.results, 650)
+        self.assertEqual(model_run_module.BATCH_RESULTS, 200)
+
+    def test_a_run_that_cannot_reach_lbb_journals_the_results_and_a_sync_delivers_them(
+        self,
+    ) -> None:
+        down = FakeLbb()
+        down.down = True
+        with LbbClient("http://h", max_retries=0, transport=down.transport) as client:
+            run = client.evals.start_run(NAME, journal_dir=self.dir)
+            self.assertTrue(run.offline)
+            run.report_results([result_of(label=f"label-{index}") for index in range(201)])
+            run.report_results([result_of("dims", 0.25, ci=[0.2, 0.3], n_unit="image")])
+        self.assertEqual(len(down.seen), 1)
+        lines = read_journal(run.journal_path)[1:]
+        self.assertEqual(
+            [line["call"] for line in lines], ["start", "results", "results", "results"]
+        )
+        self.assertEqual([len(line["body"]["results"]) for line in lines[1:]], [200, 1, 1])
+        cursor = run.journal_path.with_suffix(".cursor")
+        self.assertFalse(cursor.exists())
+
+        back = FakeLbb()
+        with LbbClient("http://h", max_retries=0, transport=back.transport) as online:
+            result = lbb.sync_model_journal(online, run.journal_path)
+        self.assertEqual(result, {"sent": 4, "skipped": 0, "failed": []})
+        self.assertEqual(
+            [(path.rsplit("/", 1)[-1], body) for path, body in back.calls()],
+            list(
+                zip(
+                    ["external", "results", "results", "results"],
+                    [line["body"] for line in lines],
+                    strict=True,
+                )
+            ),
+        )
+        self.assertEqual(
+            [request.url.params.get("id") for request in back.seen],
+            [None, MODEL_ID, MODEL_ID, MODEL_ID],
+        )
+        self.assertEqual(cursor.read_text(encoding="utf-8"), "4\n")
+
+        again = FakeLbb()
+        with LbbClient("http://h", max_retries=0, transport=again.transport) as online:
+            second = lbb.sync_model_journal(online, run.journal_path)
+        self.assertEqual(second, {"sent": 0, "skipped": 4, "failed": []})
+        self.assertEqual(again.seen, [])
+
+    def test_a_replay_of_the_results_is_safe(self) -> None:
+        server, run = self.start()
+        run.report_results([result_of()])
+        cursor = run.journal_path.with_suffix(".cursor")
+        cursor.unlink()
+        # The cursor is lost: the sync sends every line again, and none fails.
+        with LbbClient("http://h", max_retries=0, transport=server.transport) as client:
+            result = lbb.sync_model_journal(client, run.journal_path)
+        self.assertEqual(result, {"sent": 2, "skipped": 0, "failed": []})
+        results_calls = [body for path, body in server.calls() if path.endswith("/results")]
+        self.assertEqual(results_calls, [{"results": [result_of()]}] * 2)
+
+    def test_a_journal_written_by_another_sdk_with_results_is_synced(self) -> None:
+        path = self.dir / "other_run.jsonl"
+        results = [{"test": {"name": "t"}, "scorer": {"name": "s"}, "label": "all", "value": 1.5}]
+        lines = [
+            '{"format":"lbb-model-journal/1","name":"other.run","created":"2026-12-12T09:00:00.000Z"}',
+            '{"seq":1,"at":1790000000000,"call":"start","body":{"name":"other.run"}}',
+            json.dumps(
+                {"seq": 2, "at": 1790000000100, "call": "results", "body": {"results": results}}
+            ),
+        ]
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        server = FakeLbb()
+        with LbbClient("http://h", max_retries=0, transport=server.transport) as client:
+            result = lbb.sync_model_journal(client, path)
+        self.assertEqual(result, {"sent": 2, "skipped": 0, "failed": []})
+        self.assertEqual(server.calls()[1], ("/v1/evals/models/results", {"results": results}))
+        self.assertEqual(server.seen[1].url.params["id"], MODEL_ID)
+
+    def test_a_4xx_answer_is_raised_and_the_run_stays_online(self) -> None:
+        server, run = self.start()
+        server.refuse["/v1/evals/models/results"] = (
+            400,
+            {
+                "error": {
+                    "type": "invalid_request_error",
+                    "code": "invalid_request",
+                    "message": "a test needs a name, a release, a dataset or a described dataset",
+                }
+            },
+        )
+        with self.assertRaises(LbbError) as raised:
+            run.report_results([result_of()])
+        self.assertEqual(raised.exception.status_code, 400)
+        self.assertEqual(raised.exception.code, "invalid_request")
+        self.assertFalse(run.offline)
+        # The refused call stays in the journal, and the cursor stays before it.
+        self.assertEqual(
+            [line["call"] for line in read_journal(run.journal_path)[1:]], ["start", "results"]
+        )
+        self.assertEqual(run.journal_path.with_suffix(".cursor").read_text(encoding="utf-8"), "1\n")
+        run.heartbeat()
+        self.assertEqual(len(server.seen), 3)
+        with LbbClient("http://h", max_retries=0, transport=server.transport) as client:
+            result = lbb.sync_model_journal(client, run.journal_path)
+        self.assertEqual(result["sent"], 0)
+        self.assertEqual([failure["seq"] for failure in result["failed"]], [2])
+        self.assertIn("invalid_request", result["failed"][0]["error"])
+
+    def test_a_5xx_answer_takes_the_run_offline_and_the_results_stay_in_the_journal(self) -> None:
+        server, run = self.start()
+        server.refuse["/v1/evals/models/results"] = (503, {"error": {"message": "busy"}})
+        run.report_results([result_of()])
+        self.assertTrue(run.offline)
+        run.report_results([result_of("dims")])
+        self.assertEqual(len(server.seen), 2)
+        self.assertEqual(
+            [line["call"] for line in read_journal(run.journal_path)[1:]],
+            ["start", "results", "results"],
+        )
+
+    def test_a_finished_run_takes_no_more_results(self) -> None:
+        server, run = self.start()
+        run.finish("done")
+        with self.assertRaises(RuntimeError):
+            run.report_results([result_of()])
+        self.assertEqual(len(server.seen), 2)
+
+    def test_a_run_starts_with_data_that_is_not_in_lbb(self) -> None:
+        described = {"name": "public-pool-x", "version": "2024-1", "rows": 1200}
+        datasets = [
+            {"described": described, "role": "train"},
+            {"dataset": "ds_0123456789abcdef01234567", "role": "val"},
+        ]
+        server, run = self.start(datasets=datasets)
+        self.assertEqual(
+            server.calls()[0], ("/v1/evals/models/external", {"name": NAME, "datasets": datasets})
+        )
+        self.assertEqual(
+            read_journal(run.journal_path)[1]["body"], {"name": NAME, "datasets": datasets}
+        )
+        # The body is what the generated start type accepts: exactly one of the two keys.
+        for entry in datasets:
+            models.EvalExternalDataset.model_validate(entry)
+
+
 class ContextManagerTests(TempDirCase):
     def run_with(self, body: Any) -> tuple[FakeLbb, lbb.ModelRun, BaseException | None]:
         server = FakeLbb()
@@ -1040,6 +1278,60 @@ class AsyncModelRunTests(TempDirCase, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(again, {"sent": 0, "skipped": 3, "failed": []})
         self.assertEqual(len(back.seen), 3)
         self.assertEqual(run.journal_path.with_suffix(".cursor").read_text(encoding="utf-8"), "3\n")
+
+    async def test_an_async_run_reports_results_in_batches_through_the_journal(self) -> None:
+        server = FakeLbb()
+        results = [result_of(label=f"label-{index}") for index in range(201)]
+        async with AsyncLbbClient("http://h", max_retries=0, transport=server.transport) as client:
+            run = await client.evals.start_run(NAME, journal_dir=self.dir)
+            await run.report_results(results)
+            with self.assertRaises(ValueError):
+                await run.report_results([])
+            with self.assertRaises(TypeError):
+                await run.report_results(["no"])  # type: ignore[list-item]
+            await run.finish("done")
+            with self.assertRaises(RuntimeError):
+                await run.report_results(results)
+        self.assertEqual(
+            [path.rsplit("/", 1)[-1] for path, _ in server.calls()],
+            ["external", "results", "results", "finish"],
+        )
+        sent = [body["results"] for path, body in server.calls() if path.endswith("/results")]
+        self.assertEqual([len(batch) for batch in sent], [200, 1])
+        self.assertEqual(sent[0] + sent[1], results)
+        self.assertEqual(server.seen[1].url.params["id"], MODEL_ID)
+        self.assertEqual(
+            [line["call"] for line in read_journal(run.journal_path)[1:]],
+            ["start", "results", "results", "finish"],
+        )
+
+    async def test_an_async_offline_run_syncs_its_results(self) -> None:
+        server = FakeLbb()
+        server.down = True
+        async with AsyncLbbClient("http://h", max_retries=0, transport=server.transport) as client:
+            run = await client.evals.start_run(NAME, journal_dir=self.dir)
+            await run.report_results([result_of()])
+        self.assertEqual(len(server.seen), 1)
+        back = FakeLbb()
+        async with AsyncLbbClient("http://h", max_retries=0, transport=back.transport) as client:
+            result = await lbb.sync_model_journal_async(client, run.journal_path)
+            again = await lbb.sync_model_journal_async(client, run.journal_path)
+        self.assertEqual(result, {"sent": 2, "skipped": 0, "failed": []})
+        self.assertEqual(again, {"sent": 0, "skipped": 2, "failed": []})
+        self.assertEqual(back.calls()[1], ("/v1/evals/models/results", {"results": [result_of()]}))
+
+    async def test_an_async_4xx_answer_for_results_is_raised_to_the_caller(self) -> None:
+        server = FakeLbb()
+        server.refuse["/v1/evals/models/results"] = (
+            400,
+            {"error": {"code": "invalid_request", "message": "no"}},
+        )
+        async with AsyncLbbClient("http://h", max_retries=0, transport=server.transport) as client:
+            run = await client.evals.start_run(NAME, journal_dir=self.dir)
+            with self.assertRaises(LbbError) as raised:
+                await run.report_results([result_of()])
+            self.assertEqual(raised.exception.status_code, 400)
+            self.assertFalse(run.offline)
 
     async def test_an_async_param_conflict_is_raised_to_the_caller(self) -> None:
         server = FakeLbb()
