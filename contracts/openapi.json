@@ -11743,6 +11743,457 @@
         ],
         "type": "object"
       },
+      "EvalExternalBase": {
+        "additionalProperties": false,
+        "description": "The base of an external model.",
+        "properties": {
+          "family": {
+            "description": "Its family (`qwen3-vl`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The name of the base weights (`Qwen/Qwen3-VL-8B-Instruct`).",
+            "type": "string"
+          },
+          "params": {
+            "description": "Its parameter count.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "revision": {
+            "description": "Its revision (a commit of the weights repository, or a version).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sha256": {
+            "description": "The SHA-256 of the base weights, when known.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "EvalExternalCost": {
+        "additionalProperties": false,
+        "description": "What an external model's training cost, as the caller reports it.",
+        "properties": {
+          "amount": {
+            "description": "In whole units of `currency`, 0 or more.",
+            "format": "double",
+            "type": "number"
+          },
+          "currency": {
+            "$ref": "#/components/schemas/MoneyCurrency"
+          },
+          "source": {
+            "description": "`reported` (default) or `unknown`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "amount",
+          "currency"
+        ],
+        "type": "object"
+      },
+      "EvalExternalDataset": {
+        "additionalProperties": false,
+        "description": "A dataset an external model used.",
+        "properties": {
+          "dataset": {
+            "description": "A dataset of this graph (`ds_…`).",
+            "type": "string"
+          },
+          "release": {
+            "description": "The frozen version of it the run used (`rel_…`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "description": "`train` or `val`.",
+            "type": "string"
+          },
+          "rows": {
+            "description": "The rows of it the run used.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "weight": {
+            "description": "Its share of the training mix, more than 0.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "dataset",
+          "role"
+        ],
+        "type": "object"
+      },
+      "EvalExternalFigures": {
+        "additionalProperties": false,
+        "description": "The figures of an external model's training. A figure not stated is absent.",
+        "properties": {
+          "epochs": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "images_seen": {
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "steps_done": {
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "steps_planned": {
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "train_seconds": {
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "EvalExternalModelFinishRequest": {
+        "additionalProperties": false,
+        "description": "`POST /v1/evals/models/external/finish?id=`: end the model. The server writes\nthe one curve File of its metrics and drops the chunks. A repeat with the same\nstatus answers the model as it stands.",
+        "properties": {
+          "cost": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalExternalCost"
+              }
+            ]
+          },
+          "figures": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalExternalFigures"
+              }
+            ]
+          },
+          "non_semantic": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "outputs": {
+            "items": {
+              "$ref": "#/components/schemas/EvalModelOutputFile"
+            },
+            "type": "array"
+          },
+          "params": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Params to add, as `update` does.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EvalModelStatus",
+            "description": "`done`, `failed` or `stopped`."
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
+      "EvalExternalModelStartRequest": {
+        "additionalProperties": false,
+        "description": "`POST /v1/evals/models/external`: start an external model, or resume it. The\nname is one model in a graph: the same name is the same model.",
+        "properties": {
+          "architecture": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "base": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalExternalBase"
+              }
+            ]
+          },
+          "code": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalModelCode"
+              }
+            ]
+          },
+          "compute": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalModelCompute"
+              }
+            ]
+          },
+          "control": {
+            "description": "The model this one is meant to differ from: an id or a name of this\ngraph.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "datasets": {
+            "items": {
+              "$ref": "#/components/schemas/EvalExternalDataset"
+            },
+            "type": "array"
+          },
+          "factor_declared": {
+            "description": "The factor families the author means to change against the control.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hypothesis": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "method": {
+            "description": "The method, lower case: `fine-tune`, `lora`, `sft`, `dpo`, `grpo`, …",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The model's name: letters, digits and `. _ : @ -`, as for a trained model.",
+            "type": "string"
+          },
+          "non_semantic": {
+            "description": "The keys of `params` that do not change what the model is.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "params": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The parameters, as strings, at most 200. A parameter does not change once\nit is logged (409 `param_conflict`).",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "parent": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalExternalParent"
+              }
+            ]
+          },
+          "reward": {
+            "items": {
+              "$ref": "#/components/schemas/EvalModelReward"
+            },
+            "type": "array"
+          },
+          "seed": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalModelStatus",
+                "description": "`running` (default) or `planned` (a model of an ablation plan that has\nnot started: a start with `running` later activates it, and until then\na start with other fields replaces the plan)."
+              }
+            ]
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "EvalExternalModelUpdateRequest": {
+        "additionalProperties": false,
+        "description": "`POST /v1/evals/models/external/update?id=`: add to a running model. Every\nfield is optional; a body with none is a heartbeat.",
+        "properties": {
+          "figures": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalExternalFigures"
+              }
+            ]
+          },
+          "non_semantic": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "notes": {
+            "description": "Replaces the model's notes.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outputs": {
+            "description": "Outputs to name: Files of the graph by SHA-256, or objects outside LBB.",
+            "items": {
+              "$ref": "#/components/schemas/EvalModelOutputFile"
+            },
+            "type": "array"
+          },
+          "params": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Parameters to add. A key already logged with another value is 409\n`param_conflict`; with the same value it changes nothing.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "step": {
+            "description": "The step the script has reached.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "tags": {
+            "description": "Tags to add.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "EvalExternalParent": {
+        "additionalProperties": false,
+        "description": "The parent of an external model: a model by id or by name in the same graph.",
+        "properties": {
+          "model": {
+            "description": "The parent's id (`mdl_…`) or its name.",
+            "type": "string"
+          },
+          "relation": {
+            "description": "`finetuned_from` or `continued_from`. Default `finetuned_from`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "model"
+        ],
+        "type": "object"
+      },
       "EvalGradeSource": {
         "description": "The answer that gave a label: its kind, the test (`wtest_…`) or review\nitem (`rev_…`) it was given on, and the time of the answer.",
         "properties": {
@@ -12068,6 +12519,49 @@
         ],
         "type": "string"
       },
+      "EvalMetricPoint": {
+        "additionalProperties": false,
+        "description": "One point of a metric curve.",
+        "properties": {
+          "at": {
+            "description": "When the point was logged, in milliseconds since the Unix epoch.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "context": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "What the point is about (`split`, `release`), at most 8 pairs of strings.\nA point is one per step, name and context.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "name": {
+            "description": "`[a-z0-9_./-]`, 1 to 100 characters (`train/loss`, `reward/mean`).",
+            "type": "string"
+          },
+          "step": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "value": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "step",
+          "name",
+          "value"
+        ],
+        "type": "object"
+      },
       "EvalMode": {
         "description": "Where evals run. `Off` records traces and goldens but never runs them on\nits own; `Advisory` runs them on demand and on the periodic tick. A\nblocking gate is not part of this increment.",
         "enum": [
@@ -12077,10 +12571,61 @@
         "type": "string"
       },
       "EvalModel": {
-        "description": "A trained model: its training run, as the API shows it.",
+        "description": "A model, as the API shows it: a trained model is its training run, and a\nmodel that ran outside LBB (`source` `external`) is its live record. Both\nhave the same shape. An external model has no recipe, no GPU hold and no\nmanifest: `task` is `external`, `recipe` is empty and `run` shows what the\ncaller said of the compute with no price and no limit. The fields after\n`created_by` are the record of the model's factors and its intent\n(experiment tracking); a model of an older release has none of them.",
         "properties": {
+          "architecture": {
+            "description": "The architecture (`rf-detr-large`, `qwen3-vl+lora`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "base": {
             "$ref": "#/components/schemas/EvalModelBase"
+          },
+          "code": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalModelCode",
+                "description": "The code that made the model."
+              }
+            ]
+          },
+          "compute": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalModelCompute",
+                "description": "Where the model was trained."
+              }
+            ]
+          },
+          "control": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalModelRef",
+                "description": "The model this one is meant to differ from in one factor family."
+              }
+            ]
+          },
+          "cost": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalModelCost",
+                "description": "What the training cost, as the caller reported it."
+              }
+            ]
           },
           "created": {
             "description": "RFC 3339.",
@@ -12098,15 +12643,110 @@
             },
             "type": "array"
           },
+          "decided_at": {
+            "description": "RFC 3339.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalModelDecision",
+                "description": "The owner's decision: `keep`, `drop` or `park`. Absent: none yet."
+              }
+            ]
+          },
+          "decision_note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "factor_declared": {
+            "description": "The factor families the author means to change against the control\n(`data`, `base`, `method`, `params`, `seed`, `code`, `compute`).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "factor_digest": {
+            "description": "The blake3 of the model's canonical factors (data, base, method, reward,\nsemantic params, seed), and the same without the seed: two models with\nthe same second digest are one seed group.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "factor_digest_noseed": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "field_sources": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Where each known field of a backfilled model came from.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
           "figures": {
             "$ref": "#/components/schemas/EvalModelFigures"
+          },
+          "group": {
+            "description": "A series the model belongs to (`reader-grpo`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "heartbeat": {
+            "description": "The last time an external model's script was heard from, RFC 3339.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hypothesis": {
+            "description": "What the author expects, at most 2,000 characters.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "id": {
             "description": "`mdl_` and 24 hex characters.",
             "type": "string"
           },
+          "method": {
+            "description": "The method: `fine-tune`, `lora`, `grpo`, `sft`, `dpo`, … (lower case).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "name": {
             "type": "string"
+          },
+          "non_semantic": {
+            "description": "The keys of `params` that do not change what the model is\n(`save_steps`, a worker count): they stay out of the factor digest.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "object": {
             "description": "`eval_model`.",
@@ -12125,6 +12765,17 @@
             },
             "type": "object"
           },
+          "parent": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalModelParent",
+                "description": "The model this one started from or resumed."
+              }
+            ]
+          },
           "reason": {
             "oneOf": [
               {
@@ -12139,6 +12790,20 @@
             "description": "The recipe that trained it.",
             "type": "string"
           },
+          "record_source": {
+            "description": "`lbb_run` (LBB trained it), `external_live` (logged while it ran) or\n`external_backfill` (imported afterwards).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reward": {
+            "description": "The reward functions of a reinforcement-learning model.",
+            "items": {
+              "$ref": "#/components/schemas/EvalModelReward"
+            },
+            "type": "array"
+          },
           "run": {
             "$ref": "#/components/schemas/EvalModelRun"
           },
@@ -12150,15 +12815,36 @@
             ]
           },
           "source": {
-            "description": "`trained`.",
+            "description": "`trained` or `external`.",
             "type": "string"
           },
           "status": {
             "$ref": "#/components/schemas/EvalModelStatus"
           },
+          "stopped_reason": {
+            "description": "Why an external model shows `stopped` with no `finish`: `no_heartbeat`\n(24 hours with no heartbeat).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tags": {
+            "description": "Keywords, at most 20.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "task": {
-            "description": "`detect`: the task of the model that runs the weights.",
+            "description": "`detect`: the task of the model that runs the weights. `external` for a\nmodel that ran outside LBB.",
             "type": "string"
+          },
+          "unknown": {
+            "description": "Fields the record does not know (a backfilled model).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -12181,6 +12867,13 @@
       "EvalModelBase": {
         "description": "Where a model started: the recipe's base weights, or a trained model.",
         "properties": {
+          "family": {
+            "description": "A model that ran outside LBB: the family of the base (`qwen3-vl`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "kind": {
             "description": "`recipe` (the recipe's base weights) or `model` (a trained model).",
             "type": "string"
@@ -12199,6 +12892,22 @@
               "null"
             ]
           },
+          "params": {
+            "description": "A model that ran outside LBB: the parameter count of the base.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "revision": {
+            "description": "A model that ran outside LBB (`kind` `external`): the revision of the\nbase weights, as the caller states it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "sha256": {
             "description": "The SHA-256 of the base weights.",
             "type": [
@@ -12210,6 +12919,83 @@
         "required": [
           "kind"
         ],
+        "type": "object"
+      },
+      "EvalModelCode": {
+        "additionalProperties": false,
+        "description": "The code that made a model. LBB never uploads code unless the caller logs it\nas an output of kind `code`.",
+        "properties": {
+          "command": {
+            "description": "The command line.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "commit": {
+            "description": "The commit.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "diff_digest": {
+            "description": "The digest of the diff of a dirty tree.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "digest": {
+            "description": "The digest of the code tree, when there is no git.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dirty": {
+            "description": "The working tree had changes that the commit does not hold.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "EvalModelCompute": {
+        "additionalProperties": false,
+        "description": "Where a model was trained.",
+        "properties": {
+          "count": {
+            "description": "How many GPUs.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "gpu": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "region": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "supplier": {
+            "description": "`runpod`, `local`, `lbb`, …",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "EvalModelContinueRequest": {
@@ -12234,6 +13020,29 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      },
+      "EvalModelCost": {
+        "description": "What a training cost.",
+        "properties": {
+          "amount": {
+            "description": "In whole units of `currency`, not cents.",
+            "format": "double",
+            "type": "number"
+          },
+          "currency": {
+            "$ref": "#/components/schemas/MoneyCurrency"
+          },
+          "source": {
+            "description": "`charged` (LBB charged it), `reported` (the caller said it) or `unknown`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "currency",
+          "source"
         ],
         "type": "object"
       },
@@ -12299,13 +13108,20 @@
             "type": "string"
           },
           "items": {
-            "description": "The items of the dataset that the manifest holds.",
+            "description": "The items of the dataset that the manifest holds. A model that ran\noutside LBB says `rows` when it logged its data: 0 when it did not.",
             "format": "int32",
             "minimum": 0,
             "type": "integer"
           },
           "name": {
             "description": "The dataset's name when the run was made.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "release": {
+            "description": "A model that ran outside LBB: the frozen version of the dataset it used\n(`rel_…`), when it named one.",
             "type": [
               "string",
               "null"
@@ -12357,6 +13173,15 @@
           "role"
         ],
         "type": "object"
+      },
+      "EvalModelDecision": {
+        "description": "The owner's decision about a model.",
+        "enum": [
+          "keep",
+          "drop",
+          "park"
+        ],
+        "type": "string"
       },
       "EvalModelEstimate": {
         "description": "The estimate of a training run.",
@@ -12552,6 +13377,147 @@
         ],
         "type": "object"
       },
+      "EvalModelMetricsReceipt": {
+        "description": "The answer to a batch of metric points.",
+        "properties": {
+          "accepted": {
+            "description": "Points of this batch that were written.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "duplicates": {
+            "description": "Points of this batch that were already held or sent twice in it.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "last_step": {
+            "description": "The greatest step the model holds.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "model": {
+            "description": "The model's id.",
+            "type": "string"
+          },
+          "names": {
+            "description": "Metric names the model holds.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "object": {
+            "description": "`eval_model_metrics`.",
+            "type": "string"
+          },
+          "points": {
+            "description": "Points the model holds in all.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "object",
+          "model",
+          "accepted",
+          "duplicates",
+          "points",
+          "names"
+        ],
+        "type": "object"
+      },
+      "EvalModelMetricsRequest": {
+        "additionalProperties": false,
+        "description": "`POST /v1/evals/models/metrics?id=`: up to 1,000 points. A point sent twice\n(the same step, name and context) is kept once; the later value wins.",
+        "properties": {
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/EvalMetricPoint"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "points"
+        ],
+        "type": "object"
+      },
+      "EvalModelNoteRequest": {
+        "additionalProperties": false,
+        "description": "`POST /v1/evals/models/note?id=`: the intent and the decision about a model.\nEvery field is optional; a field not sent is not changed.",
+        "properties": {
+          "decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalModelDecision"
+              }
+            ]
+          },
+          "decision_note": {
+            "description": "Replaces the note on the decision.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hypothesis": {
+            "description": "Replaces the hypothesis, at most 2,000 characters.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notes": {
+            "description": "Replaces the model's notes.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tags": {
+            "description": "Tags to add.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "EvalModelOutputFile": {
+        "additionalProperties": false,
+        "description": "An output of an external model: a File of the graph by its SHA-256, or an\nobject outside LBB (`uri`) with the SHA-256 of its bytes.",
+        "properties": {
+          "kind": {
+            "description": "`weights`, `adapter`, `config`, `metrics`, `log`, `samples`, `rewards`,\n`code` or `other`.",
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "uri": {
+            "description": "Where an object outside LBB is, when the file is not a File of the graph\n(weights above the Files limit).",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "sha256"
+        ],
+        "type": "object"
+      },
       "EvalModelOutputs": {
         "description": "The files a run made, by SHA-256. They are Files of the graph.",
         "properties": {
@@ -12561,6 +13527,13 @@
               "string",
               "null"
             ]
+          },
+          "files": {
+            "description": "A model that ran outside LBB: every output it named, of every kind\n(`weights`, `adapter`, `config`, `metrics`, `log`, `samples`, `rewards`,\n`code`, `other`). `weights`, `config` and `metrics` above repeat the files\nof those kinds.",
+            "items": {
+              "$ref": "#/components/schemas/EvalModelOutputFile"
+            },
+            "type": "array"
           },
           "final_metrics": {
             "additionalProperties": {
@@ -12597,6 +13570,30 @@
         },
         "type": "object"
       },
+      "EvalModelParent": {
+        "description": "The model a model started from or resumed: `model` is its id (`mdl_…`).",
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "description": "The parent's name.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "relation": {
+            "description": "`finetuned_from` (it started from the parent's weights) or\n`continued_from` (it resumed the parent's training into a new model).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model",
+          "relation"
+        ],
+        "type": "object"
+      },
       "EvalModelProgress": {
         "description": "How far a training run is, in optimiser steps.",
         "properties": {
@@ -12614,6 +13611,61 @@
         "required": [
           "step",
           "total_steps"
+        ],
+        "type": "object"
+      },
+      "EvalModelRef": {
+        "description": "A model named by its id.",
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "model"
+        ],
+        "type": "object"
+      },
+      "EvalModelReward": {
+        "additionalProperties": false,
+        "description": "One reward function of a reinforcement-learning model.",
+        "properties": {
+          "kind": {
+            "description": "`scorer`, `verifier`, `judge` or `code`.",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Its params, as strings.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "ref": {
+            "description": "What it refers to: `lines#l1` (a scorer by `id#version`),\n`verifier:<digest>`, `judge:<provider/model>@<rubric digest>` or\n`code:<digest>`.",
+            "type": "string"
+          },
+          "weight": {
+            "description": "Its weight in the sum of the rewards. Default 1.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "ref"
         ],
         "type": "object"
       },
@@ -12774,8 +13826,9 @@
         "type": "object"
       },
       "EvalModelStatus": {
-        "description": "Where a training run is.",
+        "description": "Where a training run is. A model that ran outside LBB is `planned` (a\nmodel of an ablation plan, not started), `running`, `done`, `failed` or\n`stopped` (it ended without a verdict, or its script stopped sending\nheartbeats).",
         "enum": [
+          "planned",
           "queued",
           "starting",
           "running",
@@ -12783,7 +13836,8 @@
           "uploading",
           "done",
           "failed",
-          "cancelled"
+          "cancelled",
+          "stopped"
         ],
         "type": "string"
       },
@@ -77697,7 +78751,7 @@
             "bearer": []
           }
         ],
-        "summary": "The models the operator lets people run on a GPU: id, name, task (`detect`), the GPU memory it needs and the contract version it speaks. With training on, it also lists the operator's recipes (task `train`, contract 2, `runs_with` the model that runs what a recipe trains) and the models this graph trained (`source` `trained`, `status`, `runs_with`), the newest first. An entry of the operator's catalog has no `source` and no `status`. 409 `run_not_enabled` when the server runs no GPU runs",
+        "summary": "The models the operator lets people run on a GPU: id, name, task (`detect`), the GPU memory it needs and the contract version it speaks. With training on, it also lists the operator's recipes (task `train`, contract 2, `runs_with` the model that runs what a recipe trains) and the models this graph trained (`source` `trained`, `status`, `runs_with`), the newest first, then the models that ran outside LBB (`source` `external`, task `external`, `status` of `planned`, `running`, `done`, `failed` or `stopped`), the newest first. An entry of the operator's catalog has no `source` and no `status`. 409 `run_not_enabled` when the server runs no GPU runs",
         "tags": [
           "system"
         ]
@@ -78869,6 +79923,894 @@
         ]
       }
     },
+    "/v1/evals/models/external": {
+      "post": {
+        "operationId": "post_v1_evals_models_external",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Stable client-generated key for safely retrying mutations and supervision writes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalExternalModelStartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalModel"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Start a model that ran outside LBB (`source` `external`), or resume it: a training on any GPU logs into LBB and becomes a model with the same id rule, page and lineage as a model LBB trained. The body names the model and its factors: `base` (`name`, `revision`, `family`, `params`), `method`, `params` (strings, at most 200; a parameter does not change once logged), `seed`, `datasets` (`dataset`, `release`, `role`, `weight`, `rows`), `reward` functions, `code` (`commit`, `dirty`, `command`), `compute` (`supplier`, `gpu`, `count`, `region`), its intent (`parent`, `control`, `factor_declared`, `hypothesis`, `group`, `tags`, `notes`) and a `status` of `running` (default) or `planned`. The name is one model in a graph: the same request again answers the model as it stands, a start of a `planned` model with `running` activates it, and a start with another value of a logged param is 409 `param_conflict`. A name that a trained model holds is 409 `model_source_conflict`. Takes `Idempotency-Key`. The facts of the model are written to the graph (`Model`, `ModelParam`, `RewardUse`, `TrainingUse`)",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/evals/models/external/finish": {
+      "post": {
+        "operationId": "post_v1_evals_models_external_finish",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Stable client-generated key for safely retrying mutations and supervision writes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The model's id, `mdl_` and 24 hex characters",
+            "in": "query",
+            "name": "id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalExternalModelFinishRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalModel"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "End an external model with `done`, `failed` or `stopped`, with its final figures, its cost as the caller reports it and its last outputs. The server writes the one curve File of the model's metrics (`<model>.metrics.jsonl`), drops the live chunks and writes the model's facts. A repeat with the same status answers the model as it stands; another status is 409 `model_finished`",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/evals/models/external/update": {
+      "post": {
+        "operationId": "post_v1_evals_models_external_update",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Stable client-generated key for safely retrying mutations and supervision writes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The model's id, `mdl_` and 24 hex characters",
+            "in": "query",
+            "name": "id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalExternalModelUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalModel"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add to a running external model: params (409 `param_conflict` for a key already logged with another value), tags, notes, outputs (Files of the graph by SHA-256 of kind `weights`, `adapter`, `config`, `metrics`, `log`, `samples`, `rewards`, `code` or `other`, or an object outside LBB with its `uri` and SHA-256), figures and the step reached. A body with no field is a heartbeat: a running model that sends none for 24 hours shows `stopped` with `stopped_reason` `no_heartbeat`. 409 `model_finished` when the model has ended. Answers the model",
+        "tags": [
+          "system"
+        ]
+      }
+    },
     "/v1/evals/models/get": {
       "get": {
         "operationId": "get_v1_evals_models_get",
@@ -79143,7 +81085,7 @@
             "bearer": []
           }
         ],
-        "summary": "A model this graph trained, with the live state of its training run: status and reason, the run (GPU, quote, limits, hold, charge, pods used, progress), the recipe, the base, the datasets it used, the params after defaults, the figures and the files it made (by SHA-256). 400 when `id` is not a model id, 404 when the graph has no such model, 409 `run_not_enabled` when training is off",
+        "summary": "A model of this graph: one it trained, or one that ran outside LBB (`source` `external`, with its record of factors, intent and decision and no GPU hold). For a trained model, the live state of its training run: status and reason, the run (GPU, quote, limits, hold, charge, pods used, progress), the recipe, the base, the datasets it used, the params after defaults, the figures and the files it made (by SHA-256). 400 when `id` is not a model id, 404 when the graph has no such model, 409 `run_not_enabled` when training is off and the model is not an external one",
         "tags": [
           "system"
         ]
@@ -79433,6 +81375,604 @@
           }
         ],
         "summary": "The log of a training run, oldest first, 200 lines a page (`source` is `model` or `lbb`). `next_cursor` is set on the last page too: ask again with it to follow a run",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/evals/models/metrics": {
+      "post": {
+        "operationId": "post_v1_evals_models_metrics",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Stable client-generated key for safely retrying mutations and supervision writes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The model's id, `mdl_` and 24 hex characters",
+            "in": "query",
+            "name": "id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalModelMetricsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalModelMetricsReceipt"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A batch of metric points of a running external model: at most 1,000, each `{step, name, value, at?, context?}` with a name of `[a-z0-9_./-]`, 1 to 100 characters. A point sent twice (the same step, name and context) is kept once, the later value winning. A model holds at most 1,000 names, 1,000,000 points and 1,000 batches (400 `metric_points_limit`). 409 `model_finished` when the model has ended. Answers how many points were written, how many were already held and the totals",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/evals/models/note": {
+      "post": {
+        "operationId": "post_v1_evals_models_note",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Stable client-generated key for safely retrying mutations and supervision writes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The model's id, `mdl_` and 24 hex characters",
+            "in": "query",
+            "name": "id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalModelNoteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalModel"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The intent and the decision about an external model: the hypothesis (at most 2,000 characters), the decision (`keep`, `drop` or `park`) with its note, tags to add and the notes. A field not sent is not changed. The facts of the model are written again in the same scope, and the graph keeps the history. Answers the model",
         "tags": [
           "system"
         ]

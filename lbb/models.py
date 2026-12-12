@@ -2907,6 +2907,89 @@ class EvalExperimentWorkflow(BaseModel):
     name: str
 
 
+class EvalExternalBase(BaseModel):
+    """
+    The base of an external model.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    family: Annotated[str | None, Field(description='Its family (`qwen3-vl`).')] = None
+    name: Annotated[
+        str,
+        Field(
+            description='The name of the base weights (`Qwen/Qwen3-VL-8B-Instruct`).'
+        ),
+    ]
+    params: Annotated[int | None, Field(description='Its parameter count.', ge=0)] = (
+        None
+    )
+    revision: Annotated[
+        str | None,
+        Field(
+            description='Its revision (a commit of the weights repository, or a version).'
+        ),
+    ] = None
+    sha256: Annotated[
+        str | None, Field(description='The SHA-256 of the base weights, when known.')
+    ] = None
+
+
+class EvalExternalDataset(BaseModel):
+    """
+    A dataset an external model used.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    dataset: Annotated[str, Field(description='A dataset of this graph (`ds_…`).')]
+    release: Annotated[
+        str | None,
+        Field(description='The frozen version of it the run used (`rel_…`).'),
+    ] = None
+    role: Annotated[str, Field(description='`train` or `val`.')]
+    rows: Annotated[
+        int | None, Field(description='The rows of it the run used.', ge=0)
+    ] = None
+    weight: Annotated[
+        float | None, Field(description='Its share of the training mix, more than 0.')
+    ] = None
+
+
+class EvalExternalFigures(BaseModel):
+    """
+    The figures of an external model's training. A figure not stated is absent.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    epochs: float | None = None
+    images_seen: Annotated[int | None, Field(ge=0)] = None
+    steps_done: Annotated[int | None, Field(ge=0)] = None
+    steps_planned: Annotated[int | None, Field(ge=0)] = None
+    train_seconds: Annotated[int | None, Field(ge=0)] = None
+
+
+class EvalExternalParent(BaseModel):
+    """
+    The parent of an external model: a model by id or by name in the same graph.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    model: Annotated[str, Field(description="The parent's id (`mdl_…`) or its name.")]
+    relation: Annotated[
+        str | None,
+        Field(
+            description='`finetuned_from` or `continued_from`. Default `finetuned_from`.'
+        ),
+    ] = None
+
+
 class EvalGradeSourceKind(Enum):
     """
     The kind of the answer that gave a label.
@@ -3009,6 +3092,36 @@ class EvalLabelSource(Enum):
     judge = 'judge'
 
 
+class EvalMetricPoint(BaseModel):
+    """
+    One point of a metric curve.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    at: Annotated[
+        int | None,
+        Field(
+            description='When the point was logged, in milliseconds since the Unix epoch.'
+        ),
+    ] = None
+    context: Annotated[
+        dict[str, str] | None,
+        Field(
+            description='What the point is about (`split`, `release`), at most 8 pairs of strings.\nA point is one per step, name and context.'
+        ),
+    ] = None
+    name: Annotated[
+        str,
+        Field(
+            description='`[a-z0-9_./-]`, 1 to 100 characters (`train/loss`, `reward/mean`).'
+        ),
+    ]
+    step: Annotated[int, Field(ge=0)]
+    value: float
+
+
 class EvalMode(Enum):
     """
     Where evals run. `Off` records traces and goldens but never runs them on
@@ -3025,6 +3138,12 @@ class EvalModelBase(BaseModel):
     Where a model started: the recipe's base weights, or a trained model.
     """
 
+    family: Annotated[
+        str | None,
+        Field(
+            description='A model that ran outside LBB: the family of the base (`qwen3-vl`).'
+        ),
+    ] = None
     kind: Annotated[
         str,
         Field(
@@ -3037,8 +3156,63 @@ class EvalModelBase(BaseModel):
     name: Annotated[
         str | None, Field(description="The name of the recipe's base weights.")
     ] = None
+    params: Annotated[
+        int | None,
+        Field(
+            description='A model that ran outside LBB: the parameter count of the base.',
+            ge=0,
+        ),
+    ] = None
+    revision: Annotated[
+        str | None,
+        Field(
+            description='A model that ran outside LBB (`kind` `external`): the revision of the\nbase weights, as the caller states it.'
+        ),
+    ] = None
     sha256: Annotated[
         str | None, Field(description='The SHA-256 of the base weights.')
+    ] = None
+
+
+class EvalModelCode(BaseModel):
+    """
+    The code that made a model. LBB never uploads code unless the caller logs it
+    as an output of kind `code`.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    command: Annotated[str | None, Field(description='The command line.')] = None
+    commit: Annotated[str | None, Field(description='The commit.')] = None
+    diff_digest: Annotated[
+        str | None, Field(description='The digest of the diff of a dirty tree.')
+    ] = None
+    digest: Annotated[
+        str | None,
+        Field(description='The digest of the code tree, when there is no git.'),
+    ] = None
+    dirty: Annotated[
+        bool | None,
+        Field(
+            description='The working tree had changes that the commit does not hold.'
+        ),
+    ] = None
+
+
+class EvalModelCompute(BaseModel):
+    """
+    Where a model was trained.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    count: Annotated[int | None, Field(description='How many GPUs.', ge=0)] = None
+    gpu: str | None = None
+    region: str | None = None
+    supplier: Annotated[
+        str | None, Field(description='`runpod`, `local`, `lbb`, …')
     ] = None
 
 
@@ -3050,10 +3224,19 @@ class EvalModelDataset(BaseModel):
     id: str
     items: Annotated[
         int,
-        Field(description='The items of the dataset that the manifest holds.', ge=0),
+        Field(
+            description='The items of the dataset that the manifest holds. A model that ran\noutside LBB says `rows` when it logged its data: 0 when it did not.',
+            ge=0,
+        ),
     ]
     name: Annotated[
         str | None, Field(description="The dataset's name when the run was made.")
+    ] = None
+    release: Annotated[
+        str | None,
+        Field(
+            description='A model that ran outside LBB: the frozen version of the dataset it used\n(`rel_…`), when it named one.'
+        ),
     ] = None
     role: Annotated[str, Field(description='`train` or `val`.')]
     weight: Annotated[
@@ -3082,6 +3265,16 @@ class EvalModelDatasetRequest(BaseModel):
             description="The dataset's share of the training mix, more than 0. Only a `train`\ndataset has one; the shares are relative to each other. Default 1."
         ),
     ] = None
+
+
+class EvalModelDecision(Enum):
+    """
+    The owner's decision about a model.
+    """
+
+    keep = 'keep'
+    drop = 'drop'
+    park = 'park'
 
 
 class EvalModelEstimateRequest(BaseModel):
@@ -3122,12 +3315,101 @@ class EvalModelEvaluateRequest(BaseModel):
     ] = None
 
 
+class EvalModelMetricsReceipt(BaseModel):
+    """
+    The answer to a batch of metric points.
+    """
+
+    accepted: Annotated[
+        int, Field(description='Points of this batch that were written.', ge=0)
+    ]
+    duplicates: Annotated[
+        int,
+        Field(
+            description='Points of this batch that were already held or sent twice in it.',
+            ge=0,
+        ),
+    ]
+    last_step: Annotated[
+        int | None, Field(description='The greatest step the model holds.', ge=0)
+    ] = None
+    model: Annotated[str, Field(description="The model's id.")]
+    names: Annotated[int, Field(description='Metric names the model holds.', ge=0)]
+    object: Annotated[str, Field(description='`eval_model_metrics`.')]
+    points: Annotated[int, Field(description='Points the model holds in all.', ge=0)]
+
+
+class EvalModelMetricsRequest(BaseModel):
+    """
+    `POST /v1/evals/models/metrics?id=`: up to 1,000 points. A point sent twice
+    (the same step, name and context) is kept once; the later value wins.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    points: list[EvalMetricPoint]
+
+
+class EvalModelNoteRequest(BaseModel):
+    """
+    `POST /v1/evals/models/note?id=`: the intent and the decision about a model.
+    Every field is optional; a field not sent is not changed.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    decision: EvalModelDecision | None = None
+    decision_note: Annotated[
+        str | None, Field(description='Replaces the note on the decision.')
+    ] = None
+    hypothesis: Annotated[
+        str | None,
+        Field(description='Replaces the hypothesis, at most 2,000 characters.'),
+    ] = None
+    notes: Annotated[str | None, Field(description="Replaces the model's notes.")] = (
+        None
+    )
+    tags: Annotated[list[str] | None, Field(description='Tags to add.')] = None
+
+
+class EvalModelOutputFile(BaseModel):
+    """
+    An output of an external model: a File of the graph by its SHA-256, or an
+    object outside LBB (`uri`) with the SHA-256 of its bytes.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    kind: Annotated[
+        str,
+        Field(
+            description='`weights`, `adapter`, `config`, `metrics`, `log`, `samples`, `rewards`,\n`code` or `other`.'
+        ),
+    ]
+    sha256: str
+    uri: Annotated[
+        str | None,
+        Field(
+            description='Where an object outside LBB is, when the file is not a File of the graph\n(weights above the Files limit).'
+        ),
+    ] = None
+
+
 class EvalModelOutputs(BaseModel):
     """
     The files a run made, by SHA-256. They are Files of the graph.
     """
 
     config: Annotated[str | None, Field(description='`<model>.config.json`.')] = None
+    files: Annotated[
+        list[EvalModelOutputFile] | None,
+        Field(
+            description='A model that ran outside LBB: every output it named, of every kind\n(`weights`, `adapter`, `config`, `metrics`, `log`, `samples`, `rewards`,\n`code`, `other`). `weights`, `config` and `metrics` above repeat the files\nof those kinds.'
+        ),
+    ] = None
     final_metrics: Annotated[
         dict[str, float] | None, Field(description='The last value of each metric.')
     ] = None
@@ -3141,6 +3423,21 @@ class EvalModelOutputs(BaseModel):
     weights: Annotated[str | None, Field(description='`<model>.safetensors`.')] = None
 
 
+class EvalModelParent(BaseModel):
+    """
+    The model a model started from or resumed: `model` is its id (`mdl_…`).
+    """
+
+    model: str
+    name: Annotated[str | None, Field(description="The parent's name.")] = None
+    relation: Annotated[
+        str,
+        Field(
+            description="`finetuned_from` (it started from the parent's weights) or\n`continued_from` (it resumed the parent's training into a new model)."
+        ),
+    ]
+
+
 class EvalModelProgress(BaseModel):
     """
     How far a training run is, in optimiser steps.
@@ -3148,6 +3445,39 @@ class EvalModelProgress(BaseModel):
 
     step: Annotated[int, Field(ge=0)]
     total_steps: Annotated[int, Field(ge=0)]
+
+
+class EvalModelRef(BaseModel):
+    """
+    A model named by its id.
+    """
+
+    model: str
+    name: str | None = None
+
+
+class EvalModelReward(BaseModel):
+    """
+    One reward function of a reinforcement-learning model.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    kind: Annotated[str, Field(description='`scorer`, `verifier`, `judge` or `code`.')]
+    params: Annotated[
+        dict[str, str] | None, Field(description='Its params, as strings.')
+    ] = None
+    ref: Annotated[
+        str,
+        Field(
+            description='What it refers to: `lines#l1` (a scorer by `id#version`),\n`verifier:<digest>`, `judge:<provider/model>@<rubric digest>` or\n`code:<digest>`.'
+        ),
+    ]
+    weight: Annotated[
+        float | None,
+        Field(description='Its weight in the sum of the rewards. Default 1.'),
+    ] = None
 
 
 class EvalModelRunRequest(BaseModel):
@@ -3177,9 +3507,13 @@ class EvalModelRunRequest(BaseModel):
 
 class EvalModelStatus(Enum):
     """
-    Where a training run is.
+    Where a training run is. A model that ran outside LBB is `planned` (a
+    model of an ablation plan, not started), `running`, `done`, `failed` or
+    `stopped` (it ended without a verdict, or its script stopped sending
+    heartbeats).
     """
 
+    planned = 'planned'
     queued = 'queued'
     starting = 'starting'
     running = 'running'
@@ -3188,6 +3522,7 @@ class EvalModelStatus(Enum):
     done = 'done'
     failed = 'failed'
     cancelled = 'cancelled'
+    stopped = 'stopped'
 
 
 EvalModelStatusOrStr = Annotated[
@@ -16469,6 +16804,135 @@ class EvalExperimentReport(BaseModel):
     ] = None
 
 
+class EvalExternalCost(BaseModel):
+    """
+    What an external model's training cost, as the caller reports it.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    amount: Annotated[
+        float, Field(description='In whole units of `currency`, 0 or more.')
+    ]
+    currency: MoneyCurrency
+    source: Annotated[
+        str | None, Field(description='`reported` (default) or `unknown`.')
+    ] = None
+
+
+class EvalExternalModelFinishRequest(BaseModel):
+    """
+    `POST /v1/evals/models/external/finish?id=`: end the model. The server writes
+    the one curve File of its metrics and drops the chunks. A repeat with the same
+    status answers the model as it stands.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    cost: EvalExternalCost | None = None
+    figures: EvalExternalFigures | None = None
+    non_semantic: list[str] | None = None
+    outputs: list[EvalModelOutputFile] | None = None
+    params: Annotated[
+        dict[str, str] | None, Field(description='Params to add, as `update` does.')
+    ] = None
+    status: Annotated[
+        EvalModelStatus, Field(description='`done`, `failed` or `stopped`.')
+    ]
+
+
+class EvalExternalModelStartRequest(BaseModel):
+    """
+    `POST /v1/evals/models/external`: start an external model, or resume it. The
+    name is one model in a graph: the same name is the same model.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    architecture: str | None = None
+    base: EvalExternalBase | None = None
+    code: EvalModelCode | None = None
+    compute: EvalModelCompute | None = None
+    control: Annotated[
+        str | None,
+        Field(
+            description='The model this one is meant to differ from: an id or a name of this\ngraph.'
+        ),
+    ] = None
+    datasets: list[EvalExternalDataset] | None = None
+    factor_declared: Annotated[
+        list[str] | None,
+        Field(
+            description='The factor families the author means to change against the control.'
+        ),
+    ] = None
+    group: str | None = None
+    hypothesis: str | None = None
+    method: Annotated[
+        str | None,
+        Field(
+            description='The method, lower case: `fine-tune`, `lora`, `sft`, `dpo`, `grpo`, …'
+        ),
+    ] = None
+    name: Annotated[
+        str,
+        Field(
+            description="The model's name: letters, digits and `. _ : @ -`, as for a trained model."
+        ),
+    ]
+    non_semantic: Annotated[
+        list[str] | None,
+        Field(description='The keys of `params` that do not change what the model is.'),
+    ] = None
+    notes: str | None = None
+    params: Annotated[
+        dict[str, str] | None,
+        Field(
+            description='The parameters, as strings, at most 200. A parameter does not change once\nit is logged (409 `param_conflict`).'
+        ),
+    ] = None
+    parent: EvalExternalParent | None = None
+    reward: list[EvalModelReward] | None = None
+    seed: int | None = None
+    status: EvalModelStatus | None = None
+    tags: list[str] | None = None
+
+
+class EvalExternalModelUpdateRequest(BaseModel):
+    """
+    `POST /v1/evals/models/external/update?id=`: add to a running model. Every
+    field is optional; a body with none is a heartbeat.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    figures: EvalExternalFigures | None = None
+    non_semantic: list[str] | None = None
+    notes: Annotated[str | None, Field(description="Replaces the model's notes.")] = (
+        None
+    )
+    outputs: Annotated[
+        list[EvalModelOutputFile] | None,
+        Field(
+            description='Outputs to name: Files of the graph by SHA-256, or objects outside LBB.'
+        ),
+    ] = None
+    params: Annotated[
+        dict[str, str] | None,
+        Field(
+            description='Parameters to add. A key already logged with another value is 409\n`param_conflict`; with the same value it changes nothing.'
+        ),
+    ] = None
+    step: Annotated[
+        int | None, Field(description='The step the script has reached.', ge=0)
+    ] = None
+    tags: Annotated[list[str] | None, Field(description='Tags to add.')] = None
+
+
 class EvalGradeSource(BaseModel):
     """
     The answer that gave a label: its kind, the test (`wtest_…`) or review
@@ -16545,6 +17009,23 @@ class EvalModelContinueRequest(BaseModel):
     )
     name: Annotated[str, Field(description="The new model's name, as for a create.")]
     run: EvalModelRunRequest | None = None
+
+
+class EvalModelCost(BaseModel):
+    """
+    What a training cost.
+    """
+
+    amount: Annotated[
+        float, Field(description='In whole units of `currency`, not cents.')
+    ]
+    currency: MoneyCurrency
+    source: Annotated[
+        str,
+        Field(
+            description='`charged` (LBB charged it), `reported` (the caller said it) or `unknown`.'
+        ),
+    ]
 
 
 class EvalModelCreateRequest(BaseModel):
@@ -28547,32 +29028,117 @@ class EvalLabelResponse(BaseModel):
 
 class EvalModel(BaseModel):
     """
-    A trained model: its training run, as the API shows it.
+    A model, as the API shows it: a trained model is its training run, and a
+    model that ran outside LBB (`source` `external`) is its live record. Both
+    have the same shape. An external model has no recipe, no GPU hold and no
+    manifest: `task` is `external`, `recipe` is empty and `run` shows what the
+    caller said of the compute with no price and no limit. The fields after
+    `created_by` are the record of the model's factors and its intent
+    (experiment tracking); a model of an older release has none of them.
     """
 
+    architecture: Annotated[
+        str | None,
+        Field(description='The architecture (`rf-detr-large`, `qwen3-vl+lora`).'),
+    ] = None
     base: EvalModelBase
+    code: EvalModelCode | None = None
+    compute: EvalModelCompute | None = None
+    control: EvalModelRef | None = None
+    cost: EvalModelCost | None = None
     created: Annotated[str, Field(description='RFC 3339.')]
     created_by: str | None = None
     datasets: list[EvalModelDataset]
+    decided_at: Annotated[str | None, Field(description='RFC 3339.')] = None
+    decision: EvalModelDecision | None = None
+    decision_note: str | None = None
+    factor_declared: Annotated[
+        list[str] | None,
+        Field(
+            description='The factor families the author means to change against the control\n(`data`, `base`, `method`, `params`, `seed`, `code`, `compute`).'
+        ),
+    ] = None
+    factor_digest: Annotated[
+        str | None,
+        Field(
+            description="The blake3 of the model's canonical factors (data, base, method, reward,\nsemantic params, seed), and the same without the seed: two models with\nthe same second digest are one seed group."
+        ),
+    ] = None
+    factor_digest_noseed: str | None = None
+    field_sources: Annotated[
+        dict[str, str] | None,
+        Field(description='Where each known field of a backfilled model came from.'),
+    ] = None
     figures: EvalModelFigures
+    group: Annotated[
+        str | None, Field(description='A series the model belongs to (`reader-grpo`).')
+    ] = None
+    heartbeat: Annotated[
+        str | None,
+        Field(
+            description="The last time an external model's script was heard from, RFC 3339."
+        ),
+    ] = None
+    hypothesis: Annotated[
+        str | None,
+        Field(description='What the author expects, at most 2,000 characters.'),
+    ] = None
     id: Annotated[str, Field(description='`mdl_` and 24 hex characters.')]
+    method: Annotated[
+        str | None,
+        Field(
+            description='The method: `fine-tune`, `lora`, `grpo`, `sft`, `dpo`, … (lower case).'
+        ),
+    ] = None
     name: str
+    non_semantic: Annotated[
+        list[str] | None,
+        Field(
+            description='The keys of `params` that do not change what the model is\n(`save_steps`, a worker count): they stay out of the factor digest.'
+        ),
+    ] = None
+    notes: str | None = None
     object: Annotated[str, Field(description='`eval_model`.')]
     outputs: EvalModelOutputs
     params: Annotated[
         dict[str, str] | None, Field(description='The params after defaults.')
     ] = None
+    parent: EvalModelParent | None = None
     reason: EvalBoxArmReasonOrStr | None = None
     recipe: Annotated[str, Field(description='The recipe that trained it.')]
+    record_source: Annotated[
+        str | None,
+        Field(
+            description='`lbb_run` (LBB trained it), `external_live` (logged while it ran) or\n`external_backfill` (imported afterwards).'
+        ),
+    ] = None
+    reward: Annotated[
+        list[EvalModelReward] | None,
+        Field(description='The reward functions of a reinforcement-learning model.'),
+    ] = None
     run: EvalModelRun
     runs_with: Annotated[
         str | None, Field(description='The detect model that runs the weights.')
     ] = None
-    source: Annotated[str, Field(description='`trained`.')]
-    status: EvalModelStatus
+    source: Annotated[str, Field(description='`trained` or `external`.')]
+    status: EvalModelStatusOrStr
+    stopped_reason: Annotated[
+        str | None,
+        Field(
+            description='Why an external model shows `stopped` with no `finish`: `no_heartbeat`\n(24 hours with no heartbeat).'
+        ),
+    ] = None
+    tags: Annotated[list[str] | None, Field(description='Keywords, at most 20.')] = None
     task: Annotated[
-        str, Field(description='`detect`: the task of the model that runs the weights.')
+        str,
+        Field(
+            description='`detect`: the task of the model that runs the weights. `external` for a\nmodel that ran outside LBB.'
+        ),
     ]
+    unknown: Annotated[
+        list[str] | None,
+        Field(description='Fields the record does not know (a backfilled model).'),
+    ] = None
 
 
 class EvalResults(BaseModel):

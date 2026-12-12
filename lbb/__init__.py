@@ -64,6 +64,7 @@ from .client import (
 )
 from .entities import entity_id_from_iri, entity_ref
 from .local import LbbCommandError, LbbLocalClient, LbbLocalSearchRetiredError
+from .model_run import AsyncModelRun, ModelRun, sync_model_journal, sync_model_journal_async
 
 __all__ = [
     "LbbClient",
@@ -86,6 +87,10 @@ __all__ = [
     "entity_ref",
     "entity_id_from_iri",
     "stable_hash_hex",
+    "ModelRun",
+    "AsyncModelRun",
+    "sync_model_journal",
+    "sync_model_journal_async",
     "LbbLocalClient",
     "LbbCommandError",
     "LbbLocalSearchRetiredError",

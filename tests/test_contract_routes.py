@@ -107,6 +107,17 @@ class ContractRouteCoverage(unittest.TestCase):
         ):
             self.assertIn(route, routes, "a typed `_model_request` route was not parsed")
 
+    def test_the_routes_of_a_model_that_ran_outside_lbb_are_called_and_in_the_contract(self) -> None:
+        routes = {
+            ("POST", "/v1/evals/models/external"),
+            ("POST", "/v1/evals/models/external/update"),
+            ("POST", "/v1/evals/models/external/finish"),
+            ("POST", "/v1/evals/models/metrics"),
+            ("POST", "/v1/evals/models/note"),
+        }
+        self.assertEqual(routes - _client_routes(), set(), "a client method is missing")
+        self.assertEqual(routes - _spec_operations(), set(), "a route is not in the contract")
+
     def test_every_client_route_exists_in_contract(self) -> None:
         spec = _spec_operations() | _NATIVE_PROTOCOL_ROUTES
         missing = sorted(route for route in _client_routes() if route not in spec)
@@ -176,6 +187,7 @@ class ContractRouteCoverage(unittest.TestCase):
             "_NamedWorkflowsNamespace": "_AsyncNamedWorkflowsNamespace",
             "_EvalDatasetsNamespace": "_AsyncEvalDatasetsNamespace",
             "_EvalExamplesNamespace": "_AsyncEvalExamplesNamespace",
+            "_EvalsNamespace": "_AsyncEvalsNamespace",
             "_WorkflowTestsNamespace": "_AsyncWorkflowTestsNamespace",
             "_ModelTrialsNamespace": "_AsyncModelTrialsNamespace",
             "_ModelSwitchesNamespace": "_AsyncModelSwitchesNamespace",

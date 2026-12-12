@@ -155,6 +155,7 @@ from .integrations import (
     _queues_sync,
     _sync_after_request,
 )
+from .model_run import AsyncModelRun
 from .sandboxes import _AsyncSandboxes
 
 AsyncImportItem = Mapping[str, Any] | str | bytes
@@ -2566,6 +2567,43 @@ class _AsyncEvalsNamespace(_EvalsNamespace):
 
     async def continue_model(self, model_id: str, name: str, **kwargs: Any) -> models.EvalModel:
         return cast(models.EvalModel, await super().continue_model(model_id, name, **kwargs))
+
+    async def start_external_model(self, name: str, **kwargs: Any) -> models.EvalModel:
+        return cast(models.EvalModel, await super().start_external_model(name, **kwargs))
+
+    async def update_external_model(self, model_id: str, **kwargs: Any) -> models.EvalModel:
+        return cast(models.EvalModel, await super().update_external_model(model_id, **kwargs))
+
+    async def finish_external_model(
+        self, model_id: str, status: Literal["done", "failed", "stopped"], **kwargs: Any
+    ) -> models.EvalModel:
+        return cast(
+            models.EvalModel,
+            await super().finish_external_model(model_id, status, **kwargs),
+        )
+
+    async def log_model_metrics(
+        self, model_id: str, points: Sequence[Mapping[str, Any]]
+    ) -> models.EvalModelMetricsReceipt:
+        return cast(
+            models.EvalModelMetricsReceipt,
+            await super().log_model_metrics(model_id, points),
+        )
+
+    async def note_model(self, model_id: str, **kwargs: Any) -> models.EvalModel:
+        return cast(models.EvalModel, await super().note_model(model_id, **kwargs))
+
+    async def start_run(
+        self,
+        name: str,
+        *,
+        journal_dir: str | os.PathLike[str] | None = None,
+        **model: Any,
+    ) -> AsyncModelRun:
+        """Start (or resume) a model that runs outside LBB and return a
+        :class:`lbb.AsyncModelRun` to log it. The arguments and the journal are those of
+        ``LbbClient.evals.start_run``; the methods of the run that send are coroutines."""
+        return await AsyncModelRun._begin(self, name, journal_dir, model)
 
 
 class _AsyncComputeNamespace(_ComputeNamespace):

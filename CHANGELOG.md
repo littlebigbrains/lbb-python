@@ -4,6 +4,36 @@ All notable changes to the `littlebigbrain` Python SDK are documented here.
 
 ## Unreleased
 
+- A model that ran outside LBB is a model. A training on any GPU (a rented pod, a laptop, a cluster) logs into
+  LBB through five new methods of `client.evals` (the async client awaits each): `start_external_model(name, ...)`
+  (`POST /v1/evals/models/external`: the same name is the same model, it takes an `idempotency_key` that the client
+  makes when you pass none, and the answer is a `models.EvalModel` with `source` `"external"`),
+  `update_external_model(model_id, ...)` (params, tags, notes, outputs, figures and step; a call with no argument is
+  a heartbeat), `finish_external_model(model_id, status, ...)` (`done`, `failed` or `stopped`, with figures, cost and
+  outputs), `log_model_metrics(model_id, points)` (up to 1,000 step-keyed points; a point sent twice is kept once;
+  the answer is a `models.EvalModelMetricsReceipt`) and `note_model(model_id, ...)` (hypothesis, decision `keep`,
+  `drop` or `park`, tags and notes). The last four are safe to send again, so the client retries them when the
+  connection fails. A parameter that is logged with another value is `LbbError` 409 `param_conflict`; a name that a
+  trained model holds is 409 `model_source_conflict`; a call to a model that has ended is 409 `model_finished`; more
+  than 1,000 points in a call is 400 `metric_points_limit`. The status of a model in `EvalModel` can now be a value
+  that a newer server adds (`models.EvalModelStatusOrStr`). The routes need a server that has them: an older server
+  answers 404.
+- `client.evals.start_run(name, journal_dir=None, **fields)` returns a `lbb.ModelRun` (`await
+  client.evals.start_run(...)` returns a `lbb.AsyncModelRun`) that logs such a model from a script: `log(values,
+  step, context=None)` buffers metric points and sends them in batches of at most 1,000 (or at `flush()` and
+  `finish()`), and `log_params`, `log_tags`, `log_output(kind, sha256, uri=None)`, `note`, `heartbeat` and
+  `finish(status, figures=None, cost=None, outputs=None)` send the other calls. As a context manager it finishes the
+  model `done` on a clean exit, `stopped` on Ctrl-C and `failed` on any other exception, which it raises again. A
+  metric name that is not `[a-z0-9_./-]` or a value that is not finite raises `ValueError` before anything is
+  written. Every call goes into a journal file before it is sent (`.lbb/models/<name>.jsonl` under the working
+  directory, format `lbb-model-journal/1`: a header line, then one line per call with `seq`, `at`, `call` and
+  `body`). When LBB cannot be reached (the connection fails, a call times out, or LBB answers 5xx, 408 or 429 after
+  the client's retries) the run goes `offline` and only journals; an answer of 4xx is raised as `LbbError`.
+  `lbb.sync_model_journal(client, path)` (`sync_model_journal_async` for the async client) sends a journal in order,
+  starting with its `start`, keeps a cursor file next to it (`<name>.cursor`, the last `seq` sent), stops at the first
+  failure and returns `{"sent": ..., "skipped": ..., "failed": [{"seq": ..., "error": ...}]}`. A replay is safe: the
+  server keeps each metric point once. The format is plain text with its version in the header, so other tools and SDKs can read a journal.
+
 - `client.evals.train_model` takes `evaluate`, a list of `{"dataset": ..., "experiment": ...}` (`experiment` is
   optional): the datasets the final weights predict on in the same pod, each becoming an arm of a box experiment. It
   also takes `idempotency_key`, as `cancel_model` and `continue_model` do (the client makes a key when you pass none).
