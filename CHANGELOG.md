@@ -4,6 +4,13 @@ All notable changes to the `littlebigbrain` Python SDK are documented here.
 
 ## Unreleased
 
+- `client.evals.train_model` takes `evaluate`, a list of `{"dataset": ..., "experiment": ...}` (`experiment` is
+  optional): the datasets the final weights predict on in the same pod, each becoming an arm of a box experiment. It
+  also takes `idempotency_key`, as `cancel_model` and `continue_model` do (the client makes a key when you pass none).
+  The async client takes the same. `estimate_model` and `continue_model` take no `evaluate`, because the routes do not:
+  an estimate has no limits and no evaluations, and a continue keeps the datasets, recipe, base and params of the
+  model it continues. The docstrings say so.
+
 - The money of a GPU run names its currency. `eur_per_hour`, `max_eur`, `reserved_eur` and
   `charged_eur` hold an amount of the currency of the account's prepaid balance (`eur` with
   VAT, `usd` before tax), so on a USD account they are dollars. Each has a twin of the new model

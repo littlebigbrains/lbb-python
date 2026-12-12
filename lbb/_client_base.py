@@ -6712,9 +6712,13 @@ class _EvalsNamespace:
         """What a training run would take and cost
         (``POST /v1/evals/models/estimate``): the seconds the GPU is held, a
         quote that holds its price for 5 minutes and ``max_eur`` (``max_cost``:
-        the same amount with its currency). It writes
-        nothing and reserves nothing. ``datasets`` is a list of
-        ``{"id": ..., "role": "train" | "val", "weight": ...}``."""
+        the same amount with its currency; ``quote.per_hour`` is the price an
+        hour in the same way). It writes nothing and reserves nothing, so it
+        carries no idempotency key. ``datasets`` is a list of
+        ``{"id": ..., "role": "train" | "val", "weight": ...}``. An estimate
+        takes no ``evaluate`` and no limits: its figures are those of the
+        defaults (``max_eur`` 10, ``max_minutes`` 120). Show them to the person
+        before :meth:`train_model`, which spends the prepaid balance."""
         return self._client._model_request(
             models.EvalModelEstimate,
             "POST",
@@ -6737,14 +6741,25 @@ class _EvalsNamespace:
         gpu: str,
         region: str,
         params: dict[str, str] | None = None,
+        evaluate: list[dict[str, Any]] | None = None,
         base: str | None = None,
         max_eur: float | None = None,
         max_minutes: int | None = None,
+        idempotency_key: str | None = None,
     ) -> models.EvalModel:
         """Train a model (``POST /v1/evals/models``): a recipe of
-        :meth:`run_models` on public ``boxes`` datasets, on a rented GPU. The run
-        holds its most from the prepaid balance for all its pods. The same
-        request again answers the model as it stands."""
+        :meth:`run_models` on ``boxes`` datasets, on a rented GPU. ``datasets``
+        is a list of ``{"id": ..., "role": "train" | "val", "weight": ...}`` with
+        at least one ``train``. ``evaluate`` is a list of
+        ``{"dataset": ..., "experiment": ...}`` (``experiment`` is optional): the
+        datasets the final weights predict on in the same pod, each becoming an
+        arm of a box experiment; a dataset shares no image with the training
+        datasets. ``max_eur`` (more than 0, at most 1,000, default 10, in the
+        currency of the account's prepaid balance) and ``max_minutes`` (1 to 720,
+        default 120) limit what the run can charge and hold. The run holds its
+        most from the prepaid balance for all its pods. The same request again
+        answers the model as it stands; ``idempotency_key`` is a key of yours, and
+        the client makes one when you pass none."""
         run: dict[str, Any] = {"gpu": gpu, "region": region}
         if max_eur is not None:
             run["max_eur"] = max_eur
@@ -6757,6 +6772,8 @@ class _EvalsNamespace:
             "params": params or {},
             "run": run,
         }
+        if evaluate is not None:
+            body["evaluate"] = evaluate
         if base is not None:
             body["base"] = base
         return self._client._model_request(
@@ -6764,7 +6781,8 @@ class _EvalsNamespace:
             "POST",
             "/v1/evals/models",
             body=body,
-            idempotency_key=self._client.idempotency_key("evals.train-model"),
+            idempotency_key=idempotency_key
+            or self._client.idempotency_key("evals.train-model"),
         )
 
     def model_logs(
@@ -6780,24 +6798,40 @@ class _EvalsNamespace:
             params={"id": model_id, "cursor": cursor},
         )
 
-    def cancel_model(self, model_id: str) -> models.EvalModel:
+    def cancel_model(
+        self, model_id: str, *, idempotency_key: str | None = None
+    ) -> models.EvalModel:
         """Stop a training run (``POST /v1/evals/models/cancel``): the pods are
         terminated, what they used is charged and the rest of the hold is
-        released. A repeat changes nothing."""
+        released. A repeat changes nothing. ``idempotency_key`` is a key of
+        yours; the client makes one when you pass none."""
         return self._client._model_request(
             models.EvalModel,
             "POST",
             "/v1/evals/models/cancel",
             params={"id": model_id},
-            idempotency_key=self._client.idempotency_key("evals.cancel-model"),
+            idempotency_key=idempotency_key
+            or self._client.idempotency_key("evals.cancel-model"),
         )
 
     def continue_model(
-        self, model_id: str, name: str, *, run: dict[str, Any] | None = None
+        self,
+        model_id: str,
+        name: str,
+        *,
+        run: dict[str, Any] | None = None,
+        idempotency_key: str | None = None,
     ) -> models.EvalModel:
         """A new model that starts from the last resume checkpoint of a model
-        whose run ended without weights
-        (``POST /v1/evals/models/continue``)."""
+        whose run ended without weights (``failed`` or ``cancelled``;
+        ``POST /v1/evals/models/continue``). It trains on the same datasets, with
+        the same recipe, base and params, so it takes no ``datasets``, ``params``
+        or ``evaluate``. ``run`` is ``{"gpu": ..., "region": ..., "max_eur": ...,
+        "max_minutes": ...}`` (the last two are optional) and changes the GPU,
+        region and limits; without it the new run has those of the model it
+        continues. It spends the prepaid balance like :meth:`train_model`.
+        ``idempotency_key`` is a key of yours; the client makes one when you
+        pass none."""
         body: dict[str, Any] = {"name": name}
         if run is not None:
             body["run"] = run
@@ -6807,7 +6841,8 @@ class _EvalsNamespace:
             "/v1/evals/models/continue",
             params={"id": model_id},
             body=body,
-            idempotency_key=self._client.idempotency_key("evals.continue-model"),
+            idempotency_key=idempotency_key
+            or self._client.idempotency_key("evals.continue-model"),
         )
 
     def summary(self) -> Any:
