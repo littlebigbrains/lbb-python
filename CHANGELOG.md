@@ -4,6 +4,32 @@ All notable changes to the `littlebigbrain` Python SDK are documented here.
 
 ## Unreleased
 
+- Six reads that compare models, in `client.evals` (all `GET`, read-only, no GPU, no balance; the async client
+  awaits each): `model_table(*, source, status, method, base_family, tag, decision, group, used, created_from,
+  created_to, param, baseline, column, columns, kind, group_by, sort, limit, cursor)` (`/v1/evals/models/table`: one
+  row per model, one column per test), `model_table_pages(**same)` (every page, one after the other; an async
+  generator on the async client), `model_diff(a, b)` (`/diff`: what differs in each factor family, and each shared
+  column with its difference, `a` minus `b`), `model_effects(*, column, metric, label, test, kind, family, limit)`
+  (`/effects`: pairs that differ in one factor), `model_seeds(model_id, *, column, metric, label, test, kind)`
+  (`/seeds`: the seed group and its noise bands), `model_progress(*, column, metric, label, test, kind, color_by)`
+  (`/progress`: one column over time) and `model_best(*, column, metric, label, test, kind)` (`/best`: the best model
+  of each column and what ties with it). The answers are typed in the new module `lbb.model_comparison`
+  (`EvalModelTable`, `EvalModelDiff`, `EvalModelEffects`, `EvalModelSeeds`, `EvalModelProgressSeries`,
+  `EvalModelBest` and the classes under them): tolerant, so a field or an enum value of a newer server still parses.
+  `supports_model_comparison()` reads the capability `model_comparison_reads_v1` of `GET /version`; an older server
+  answers 404 to the six routes, and 404 of `model_diff` or `model_seeds` also means a model the graph does not
+  have, so ask first. A `scored` result (LBB computed it from the predictions of a model) and a `reported` result
+  (the caller stated it) are separate columns and never share a difference. A difference has an interval only when
+  LBB computed one over the same test images (`interval.method` `paired_bootstrap`) or the caller stated one
+  (`stated`); with none, `interval_missing` says why and the `verdict` is `no_paired_interval`. A `verdict` is `finding`,
+  `within_seed_noise`, `not_distinguishable`, `unconfirmed` (an interval that excludes 0 that LBB does not call a
+  finding: no known spread for the control, or several factors differ) or `no_paired_interval`. The client
+  computes no difference, no interval and no verdict. Every answer has `scan`: with `scan.complete` false a bound was reached
+  or a record was skipped, and the figures are those of the part that was read. `warnings` keep the fixed codes of
+  the comparison (`different_test`, `different_scorer`, `reference_changed`, `within_seed_noise`, `single_seed`,
+  `several_factors`, `small_test`, `incomplete`, `train_test_overlap`, `reported_only`, `test_settings_differ`,
+  `compute_differs`). More than 50 column keys in `column` is a `ValueError`. The routes need a server that has them.
+
 ## 0.40.0 (2026-12-12)
 
 - Numbers a caller states of a model, and a backfill of models, through two new methods of `client.evals` (the

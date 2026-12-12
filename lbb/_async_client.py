@@ -155,6 +155,22 @@ from .integrations import (
     _queues_sync,
     _sync_after_request,
 )
+from .model_comparison import (
+    MODEL_COMPARISON_CAPABILITY,
+    EvalModelBest,
+    EvalModelDiff,
+    EvalModelEffects,
+    EvalModelProgressSeries,
+    EvalModelSeeds,
+    EvalModelTable,
+    ModelColorBy,
+    ModelDecisionFilter,
+    ModelEffectFamily,
+    ModelGroupBy,
+    ModelSort,
+    ModelSource,
+    ResultKind,
+)
 from .model_run import AsyncModelRun
 from .sandboxes import _AsyncSandboxes
 
@@ -2539,6 +2555,193 @@ class _AsyncEvalsNamespace(_EvalsNamespace):
         self.datasets = _AsyncEvalDatasetsNamespace(client)
         self.examples = _AsyncEvalExamplesNamespace(client)
         self.experiments = _AsyncEvalExperimentsNamespace(client)
+
+    async def supports_model_comparison(self) -> bool:
+        try:
+            await self._client._require_capability(MODEL_COMPARISON_CAPABILITY)
+        except LbbCapabilityError:
+            return False
+        return True
+
+    async def model_table(
+        self,
+        *,
+        source: ModelSource | None = None,
+        status: str | None = None,
+        method: str | None = None,
+        base_family: str | None = None,
+        tag: str | None = None,
+        decision: ModelDecisionFilter | None = None,
+        group: str | None = None,
+        used: str | None = None,
+        created_from: str | None = None,
+        created_to: str | None = None,
+        param: str | None = None,
+        baseline: str | None = None,
+        column: str | Sequence[str] | None = None,
+        columns: int | None = None,
+        kind: ResultKind | None = None,
+        group_by: ModelGroupBy | None = None,
+        sort: ModelSort | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> EvalModelTable:
+        return cast(
+            EvalModelTable,
+            await super().model_table(
+                source=source,
+                status=status,
+                method=method,
+                base_family=base_family,
+                tag=tag,
+                decision=decision,
+                group=group,
+                used=used,
+                created_from=created_from,
+                created_to=created_to,
+                param=param,
+                baseline=baseline,
+                column=column,
+                columns=columns,
+                kind=kind,
+                group_by=group_by,
+                sort=sort,
+                limit=limit,
+                cursor=cursor,
+            ),
+        )
+
+    async def model_table_pages(
+        self,
+        *,
+        source: ModelSource | None = None,
+        status: str | None = None,
+        method: str | None = None,
+        base_family: str | None = None,
+        tag: str | None = None,
+        decision: ModelDecisionFilter | None = None,
+        group: str | None = None,
+        used: str | None = None,
+        created_from: str | None = None,
+        created_to: str | None = None,
+        param: str | None = None,
+        baseline: str | None = None,
+        column: str | Sequence[str] | None = None,
+        columns: int | None = None,
+        kind: ResultKind | None = None,
+        group_by: ModelGroupBy | None = None,
+        sort: ModelSort | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> AsyncIterator[EvalModelTable]:
+        while True:
+            page = await self.model_table(
+                source=source,
+                status=status,
+                method=method,
+                base_family=base_family,
+                tag=tag,
+                decision=decision,
+                group=group,
+                used=used,
+                created_from=created_from,
+                created_to=created_to,
+                param=param,
+                baseline=baseline,
+                column=column,
+                columns=columns,
+                kind=kind,
+                group_by=group_by,
+                sort=sort,
+                limit=limit,
+                cursor=cursor,
+            )
+            yield page
+            if not page.has_more or not page.next_cursor:
+                return
+            cursor = page.next_cursor
+
+    async def model_diff(self, a: str, b: str) -> EvalModelDiff:
+        return cast(EvalModelDiff, await super().model_diff(a, b))
+
+    async def model_effects(
+        self,
+        *,
+        column: str | None = None,
+        metric: str | None = None,
+        label: str | None = None,
+        test: str | None = None,
+        kind: ResultKind | None = None,
+        family: ModelEffectFamily | None = None,
+        limit: int | None = None,
+    ) -> EvalModelEffects:
+        return cast(
+            EvalModelEffects,
+            await super().model_effects(
+                column=column,
+                metric=metric,
+                label=label,
+                test=test,
+                kind=kind,
+                family=family,
+                limit=limit,
+            ),
+        )
+
+    async def model_seeds(
+        self,
+        model_id: str,
+        *,
+        column: str | None = None,
+        metric: str | None = None,
+        label: str | None = None,
+        test: str | None = None,
+        kind: ResultKind | None = None,
+    ) -> EvalModelSeeds:
+        return cast(
+            EvalModelSeeds,
+            await super().model_seeds(
+                model_id, column=column, metric=metric, label=label, test=test, kind=kind
+            ),
+        )
+
+    async def model_progress(
+        self,
+        *,
+        column: str | None = None,
+        metric: str | None = None,
+        label: str | None = None,
+        test: str | None = None,
+        kind: ResultKind | None = None,
+        color_by: ModelColorBy | None = None,
+    ) -> EvalModelProgressSeries:
+        return cast(
+            EvalModelProgressSeries,
+            await super().model_progress(
+                column=column,
+                metric=metric,
+                label=label,
+                test=test,
+                kind=kind,
+                color_by=color_by,
+            ),
+        )
+
+    async def model_best(
+        self,
+        *,
+        column: str | None = None,
+        metric: str | None = None,
+        label: str | None = None,
+        test: str | None = None,
+        kind: ResultKind | None = None,
+    ) -> EvalModelBest:
+        return cast(
+            EvalModelBest,
+            await super().model_best(
+                column=column, metric=metric, label=label, test=test, kind=kind
+            ),
+        )
 
     async def run_models(self) -> models.EvalRunModelList:
         return cast(models.EvalRunModelList, await super().run_models())

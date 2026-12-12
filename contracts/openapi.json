@@ -7242,6 +7242,65 @@
         },
         "type": "object"
       },
+      "EvalBestEntry": {
+        "description": "The best model of one column.",
+        "properties": {
+          "best": {
+            "$ref": "#/components/schemas/EvalCompareCell"
+          },
+          "candidates": {
+            "description": "Models with a result on the column, the best one included.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "column": {
+            "type": "string"
+          },
+          "tied": {
+            "description": "The models whose delta to the best has a paired interval that includes 0 (or\na stated interval that does): they are tied with it. A model with no\ninterval to the best is in `unresolved`, not here.",
+            "items": {
+              "$ref": "#/components/schemas/EvalBestTie"
+            },
+            "type": "array"
+          },
+          "unresolved": {
+            "description": "Models with no paired interval to the best one: LBB cannot say they are\nbehind it.",
+            "items": {
+              "$ref": "#/components/schemas/EvalBestTie"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "column",
+          "best",
+          "candidates"
+        ],
+        "type": "object"
+      },
+      "EvalBestTie": {
+        "description": "A model that ties with the best one on a column.",
+        "properties": {
+          "delta": {
+            "$ref": "#/components/schemas/EvalCompareDelta",
+            "description": "`best` minus this model's value."
+          },
+          "model": {
+            "type": "string"
+          },
+          "value": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "model",
+          "value",
+          "delta"
+        ],
+        "type": "object"
+      },
       "EvalBox": {
         "description": "A labelled box on an item's image: `[x0, y0, x1, y1]` in pixels of the\nimage, with `x0 < x1` and `y0 < y1`, inside the image.",
         "properties": {
@@ -8879,6 +8938,1020 @@
         ],
         "type": "object"
       },
+      "EvalCompareBand": {
+        "description": "The spread of a metric over runs that should give one number: the models of a\nseed group, or the re-runs of one model.",
+        "properties": {
+          "max": {
+            "format": "double",
+            "type": "number"
+          },
+          "mean": {
+            "description": "With three or more values.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "min": {
+            "format": "double",
+            "type": "number"
+          },
+          "n": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "sd": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "source": {
+            "description": "`seeds` (the models of a seed group), `reruns` (one model tested again on the\nsame column with other predictions) or `borrowed` (a hint from a sibling\ngroup of the same `group`, never used by the rule).",
+            "type": "string"
+          },
+          "spread": {
+            "description": "`max - min`.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "source",
+          "n",
+          "min",
+          "max",
+          "spread"
+        ],
+        "type": "object"
+      },
+      "EvalCompareBase": {
+        "description": "The base of a model.",
+        "properties": {
+          "family": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "params": {
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "revision": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "EvalCompareCell": {
+        "description": "One model's result on one column. A model tested more than once on a column\nshows the latest run (by the arm's `added`, or by `reported_at`); the others are\ncounted in `runs`, and their spread is `rerun_band`.",
+        "properties": {
+          "column": {
+            "type": "string"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/EvalCompareEvidence"
+          },
+          "figures": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalCompareFigures",
+                "description": "Scored: the counts behind `value`."
+              }
+            ]
+          },
+          "model": {
+            "type": "string"
+          },
+          "overlap": {
+            "description": "Scored: how many of the scored images were in the model's training data.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rerun_band": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalCompareBand"
+              }
+            ]
+          },
+          "runs": {
+            "description": "Distinct runs of this model on this column (distinct predictions files).",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "stated_ci": {
+            "description": "Reported: the interval the caller stated of `value`. Not a paired interval.",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "value": {
+            "format": "double",
+            "type": "number"
+          },
+          "vs_baseline": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalCompareDelta",
+                "description": "The table of a read with `baseline`: the difference to the baseline model's\ncell on this column. Absent for the baseline row, and when it has no cell."
+              }
+            ]
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/EvalCompareWarning"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "column",
+          "model",
+          "value",
+          "evidence",
+          "runs"
+        ],
+        "type": "object"
+      },
+      "EvalCompareChange": {
+        "description": "What one model has of an item of a family.",
+        "properties": {
+          "a": {
+            "description": "The value for `a` and for `b`; absent when the model has no such item.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "b": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "item": {
+            "description": "A parameter key, a dataset, `base`, `method`, a reward ref, `seed`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item"
+        ],
+        "type": "object"
+      },
+      "EvalCompareColumn": {
+        "description": "One column: an exact fingerprint of a result. Two results are on one column\nonly when every field here is equal. A field a reported result does not state\nis absent, and absent equals nothing: the results of two models that both leave\nthe reference out are still on different columns of the same name.",
+        "properties": {
+          "key": {
+            "description": "`col_` and 24 hex characters of the blake3 of the fingerprint. Stable while\nthe fingerprint is (for a scored column the fingerprint holds the labels'\nstamp, so editing the dataset's labels makes a new column).",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EvalResultKind"
+          },
+          "label": {
+            "description": "A label of the test, or `all`.",
+            "type": "string"
+          },
+          "metric": {
+            "description": "What is measured: `f1` for a scored column, the scorer's name for a reported\none.",
+            "type": "string"
+          },
+          "models": {
+            "description": "How many models have a result on this column.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "scorer": {
+            "$ref": "#/components/schemas/EvalCompareScorer"
+          },
+          "settings": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "How the test was run: the arm's params (scored) or the result's\n`test_settings` (reported).",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "task": {
+            "description": "`detect` for a scored column.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "test": {
+            "$ref": "#/components/schemas/EvalCompareTest"
+          }
+        },
+        "required": [
+          "key",
+          "kind",
+          "metric",
+          "label",
+          "test",
+          "scorer",
+          "models"
+        ],
+        "type": "object"
+      },
+      "EvalCompareDelta": {
+        "description": "The difference of two models on one column: `value` is `a` minus `b`, and `b` is\nthe baseline (a control, the model of the older run, or the model a read names).",
+        "properties": {
+          "a": {
+            "type": "string"
+          },
+          "a_value": {
+            "format": "double",
+            "type": "number"
+          },
+          "b": {
+            "type": "string"
+          },
+          "b_value": {
+            "format": "double",
+            "type": "number"
+          },
+          "band": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalCompareBand",
+                "description": "The noise band the rule used: the larger of the control's seed spread and\nits re-run spread."
+              }
+            ]
+          },
+          "column": {
+            "type": "string"
+          },
+          "interval": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalCompareInterval"
+              }
+            ]
+          },
+          "interval_missing": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalIntervalMissing"
+              }
+            ]
+          },
+          "value": {
+            "format": "double",
+            "type": "number"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/EvalCompareVerdict"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/EvalCompareWarning"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "column",
+          "a",
+          "b",
+          "a_value",
+          "b_value",
+          "value",
+          "verdict"
+        ],
+        "type": "object"
+      },
+      "EvalCompareEvidence": {
+        "description": "The evidence behind a cell: where the number comes from.",
+        "properties": {
+          "arm": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "at": {
+            "description": "Scored: when the arm was added. Reported: when it was reported (RFC 3339).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "basis": {
+            "$ref": "#/components/schemas/EvalCompareEvidenceBasis"
+          },
+          "by": {
+            "description": "Reported: who reported it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "experiment": {
+            "description": "Scored: the box experiment and the arm.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file": {
+            "description": "Reported: the File (SHA-256) and the place in it that the number was read\nfrom.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "location": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "predictions": {
+            "description": "Scored: the SHA-256 of the predictions file that was scored.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "basis"
+        ],
+        "type": "object"
+      },
+      "EvalCompareEvidenceBasis": {
+        "description": "Where a cell's evidence comes from.",
+        "enum": [
+          "same_pod_evaluation",
+          "gpu_run_arm",
+          "reported"
+        ],
+        "type": "string"
+      },
+      "EvalCompareFamily": {
+        "description": "One factor family of the diff of two models.",
+        "properties": {
+          "changes": {
+            "description": "The items that differ.",
+            "items": {
+              "$ref": "#/components/schemas/EvalCompareChange"
+            },
+            "type": "array"
+          },
+          "counted": {
+            "description": "`true` for the five families that the factor digest holds. `code`, `compute`\nand `parent` are shown and are not counted in `several_factors`.",
+            "type": "boolean"
+          },
+          "differs": {
+            "description": "`true`, `false`, or absent when a model does not know its value (see\n`unknown_for`).",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "family": {
+            "description": "`data`, `base`, `method`, `params`, `seed`, `code`, `compute` or `parent`.",
+            "type": "string"
+          },
+          "same": {
+            "description": "A short list of what is the same (at most 20 items).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "unknown_for": {
+            "description": "Models whose record lists this family as unknown.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "family",
+          "counted"
+        ],
+        "type": "object"
+      },
+      "EvalCompareFigures": {
+        "description": "The counts behind a scored value, at the experiment's confidence threshold.",
+        "properties": {
+          "fn": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "fp": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "precision": {
+            "format": "double",
+            "type": "number"
+          },
+          "recall": {
+            "format": "double",
+            "type": "number"
+          },
+          "tp": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "precision",
+          "recall",
+          "tp",
+          "fp",
+          "fn"
+        ],
+        "type": "object"
+      },
+      "EvalCompareGap": {
+        "description": "A model with no cell on a column, when the reason is not plain `not_tested`.",
+        "properties": {
+          "column": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/EvalCompareGapReason"
+          }
+        },
+        "required": [
+          "column",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "EvalCompareGapReason": {
+        "description": "Why a model has no cell on a column. A column with no entry for a model is\n`not_tested`.",
+        "enum": [
+          "not_tested",
+          "predictions_deleted",
+          "predictions_unreadable",
+          "run_not_finished",
+          "run_failed",
+          "reported_only"
+        ],
+        "type": "string"
+      },
+      "EvalCompareInterval": {
+        "description": "The interval of a delta.",
+        "properties": {
+          "draws": {
+            "description": "A paired bootstrap: its draws (1,000) and the images it resampled.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "high": {
+            "format": "double",
+            "type": "number"
+          },
+          "low": {
+            "format": "double",
+            "type": "number"
+          },
+          "method": {
+            "$ref": "#/components/schemas/EvalIntervalMethod"
+          },
+          "units": {
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "low",
+          "high",
+          "method"
+        ],
+        "type": "object"
+      },
+      "EvalCompareLimit": {
+        "description": "A bound a read hit.",
+        "properties": {
+          "limit": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total": {
+            "description": "What there was beyond the limit, when it is known.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "what": {
+            "description": "`models`, `experiments`, `reports`, `arms`, `columns`, `intervals`, `pairs`,\n`points` or `time`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "what",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "EvalCompareModel": {
+        "description": "A model as the comparison reads name it.",
+        "properties": {
+          "base": {
+            "$ref": "#/components/schemas/EvalCompareBase"
+          },
+          "control": {
+            "description": "The model this one is meant to differ from in one family (`mdl_…`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cost": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalModelCost"
+              }
+            ]
+          },
+          "created": {
+            "description": "RFC 3339. For an imported model, when it ran.",
+            "type": "string"
+          },
+          "decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalModelDecision"
+              }
+            ]
+          },
+          "factor_declared": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "gpu": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gpu_seconds": {
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "method": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "parent": {
+            "description": "The model this one started from or resumed (`mdl_…`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "record_source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rows": {
+            "description": "The rows the model trained on in all, when the data states them.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seed": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seed_group": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalCompareSeedGroupRef"
+              }
+            ]
+          },
+          "source": {
+            "description": "`trained` or `external`.",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EvalModelStatus"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "unknown": {
+            "description": "Fields of the record that are not known: a factor that is listed here is\nnever read as equal to the same factor of another model.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "source",
+          "status",
+          "created",
+          "base"
+        ],
+        "type": "object"
+      },
+      "EvalCompareNotComparable": {
+        "description": "Results of the two models that are on different columns of the same kind of\nmeasure, with why they cannot share a delta, or on a column of one side only.",
+        "properties": {
+          "a": {
+            "description": "The column of `a` and the column of `b`; one is absent when the model has no\nresult on a near column.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "b": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/EvalCompareWarning"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "EvalCompareResultLine": {
+        "description": "The two results of a model pair on one shared column, and their delta.",
+        "properties": {
+          "a": {
+            "$ref": "#/components/schemas/EvalCompareCell"
+          },
+          "b": {
+            "$ref": "#/components/schemas/EvalCompareCell"
+          },
+          "column": {
+            "type": "string"
+          },
+          "delta": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalCompareDelta",
+                "description": "Absent when a warning withholds it (`warnings` says which)."
+              }
+            ]
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/EvalCompareWarning"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "column",
+          "a",
+          "b"
+        ],
+        "type": "object"
+      },
+      "EvalCompareScan": {
+        "description": "What a read looked at, and what it left. A read that hit a bound says so here:\nthe figures of the answer are then the figures of the part that was read.",
+        "properties": {
+          "arms": {
+            "$ref": "#/components/schemas/EvalCompareScanCount",
+            "description": "Arms of the experiments that were read: `read` the ones that joined a model,\n`skipped` the others (see `arms_not_joined`)."
+          },
+          "arms_not_joined": {
+            "additionalProperties": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "description": "Why arms did not join a model, by reason: `no_model`, `unknown_model`,\n`external_model`, `no_evidence`, `conflicting_model`, `no_predictions`,\n`dataset_gone`.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "complete": {
+            "description": "`false` when any bound was hit or any record was skipped.",
+            "type": "boolean"
+          },
+          "experiments": {
+            "$ref": "#/components/schemas/EvalCompareScanCount"
+          },
+          "limits": {
+            "items": {
+              "$ref": "#/components/schemas/EvalCompareLimit"
+            },
+            "type": "array"
+          },
+          "models": {
+            "$ref": "#/components/schemas/EvalCompareScanCount"
+          },
+          "reports": {
+            "$ref": "#/components/schemas/EvalCompareScanCount",
+            "description": "Experiment reports the read needed: `total` the ones with an arm that could\njoin, `read` the ones it took, `skipped` the ones that failed."
+          }
+        },
+        "required": [
+          "complete",
+          "models",
+          "experiments",
+          "reports",
+          "arms"
+        ],
+        "type": "object"
+      },
+      "EvalCompareScanCount": {
+        "description": "A count of what a read looked at. `total` is what the graph holds, `read` what\nthe read took, `skipped` what it could not use.",
+        "properties": {
+          "read": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "skipped": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "read",
+          "skipped"
+        ],
+        "type": "object"
+      },
+      "EvalCompareScorer": {
+        "description": "The scorer of a column.",
+        "properties": {
+          "name": {
+            "description": "`box_f1` for a box experiment's arm; the caller's name for a reported\nresult.",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "A box experiment's matching rule (`iou`, `centre_scale`, `confidence`), as\ntext. Empty for a reported result.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "version": {
+            "description": "`b1` for a box experiment; reported: absent when the caller did not state it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "EvalCompareSeedGroupRef": {
+        "description": "The seed group a model is in: the models with the same factors but the seed.",
+        "properties": {
+          "key": {
+            "description": "A stable key of the group: the first 16 hex characters of the blake3 of the\ncanonical factors without the seed (data, base, method and reward, semantic\nparameters).",
+            "type": "string"
+          },
+          "size": {
+            "description": "Models in the group in the part of the graph this read took.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "size"
+        ],
+        "type": "object"
+      },
+      "EvalCompareTest": {
+        "description": "The test of a column.",
+        "properties": {
+          "dataset": {
+            "description": "The dataset of this graph (`ds_…`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "examples": {
+            "description": "Scored: the images that count. Reported: the examples the caller states.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "gold": {
+            "description": "The gold items of this column's label, when the source states them.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "n_unit": {
+            "description": "What `examples` counts (reported only).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "What a person calls the test: a dataset's name, or the name a caller reported.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reference": {
+            "description": "Scored: the stamp of the labels the arm was scored against (the dataset's\nitems etag, `#` and the scorer's version). Reported: the reference version\nas the caller states it; absent when it is not stated.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "release": {
+            "description": "A frozen version (`rel_…`) a reported result names.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "EvalCompareVerdict": {
+        "description": "What a delta can be called.",
+        "enum": [
+          "finding",
+          "within_seed_noise",
+          "not_distinguishable",
+          "unconfirmed",
+          "no_paired_interval"
+        ],
+        "type": "string"
+      },
+      "EvalCompareWarning": {
+        "description": "One warning: a code of the fixed list and a short plain sentence that names\nwhat differs.",
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/EvalCompareWarningCode"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ],
+        "type": "object"
+      },
+      "EvalCompareWarningCode": {
+        "description": "The fixed list of warnings of a comparison (TF12). The effect of each is fixed\ntoo: `different_test`, `different_scorer`, `reference_changed`,\n`test_settings_differ` and `incomplete` give no delta; `within_seed_noise`,\n`single_seed`, `several_factors`, `small_test`, `train_test_overlap` and\n`reported_only` show the delta with the warning; `compute_differs` is\ninformation.",
+        "enum": [
+          "different_test",
+          "different_scorer",
+          "reference_changed",
+          "within_seed_noise",
+          "single_seed",
+          "several_factors",
+          "small_test",
+          "incomplete",
+          "train_test_overlap",
+          "reported_only",
+          "test_settings_differ",
+          "compute_differs"
+        ],
+        "type": "string"
+      },
       "EvalDataset": {
         "description": "An Evals dataset: a name, a kind, the settings it is graded with, and\nits items. It belongs to a graph and is erased with it.",
         "properties": {
@@ -9259,7 +10332,8 @@
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/EvalItemStatus"
+                "$ref": "#/components/schemas/EvalItemStatus",
+                "description": "`boxes` and `values`: where a person is with the item; absent reads as `done`. An\nitem that is `todo` or `skipped` is left out of scores and experiments."
               }
             ]
           },
@@ -9544,7 +10618,7 @@
         "type": "string"
       },
       "EvalDatasetSummary": {
-        "description": "`GET /v1/evals/datasets/summary?id=`: a dataset's counts, read from the\ngraph without its items. A `boxes` dataset in the graph answers its items by\nstatus and its boxes by label; any other dataset answers `id`, `kind` and\n`item_count` only.",
+        "description": "`GET /v1/evals/datasets/summary?id=`: a dataset's counts, read without its\npages of items. A `boxes` dataset in the graph answers its items by status and\nits boxes by label; a `values` dataset answers its items by status; any other\ndataset answers `id`, `kind` and `item_count` only.",
         "properties": {
           "boxes": {
             "description": "A `boxes` dataset in the graph: the boxes over all items, without the\nignore regions.",
@@ -9569,7 +10643,7 @@
             "type": "string"
           },
           "item_count": {
-            "description": "Items the dataset holds. For a `boxes` dataset in the graph, the sum of\n`status`.",
+            "description": "Items the dataset holds. For a dataset with a `status`, the sum of it.",
             "minimum": 0,
             "type": "integer"
           },
@@ -9597,7 +10671,7 @@
               },
               {
                 "$ref": "#/components/schemas/EvalDatasetSummaryStatus",
-                "description": "A `boxes` dataset in the graph: its items by status."
+                "description": "A `boxes` dataset in the graph, or a `values` dataset: its items by status."
               }
             ]
           }
@@ -9705,6 +10779,74 @@
         "required": [
           "name",
           "version"
+        ],
+        "type": "object"
+      },
+      "EvalEffectBasis": {
+        "description": "How a pair was found.",
+        "enum": [
+          "one_factor",
+          "declared_control"
+        ],
+        "type": "string"
+      },
+      "EvalEffectGroup": {
+        "description": "The pairs of one family, the largest delta first.",
+        "properties": {
+          "family": {
+            "description": "`data`, `base`, `method`, `params` or `seed`; a `declared_control` pair that\ndiffers in several families is in `several`, and one that differs in none is in\n`none`.",
+            "type": "string"
+          },
+          "pairs": {
+            "items": {
+              "$ref": "#/components/schemas/EvalEffectPair"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "family",
+          "pairs"
+        ],
+        "type": "object"
+      },
+      "EvalEffectPair": {
+        "description": "One pair of models and the effect of the factor that differs.",
+        "properties": {
+          "a": {
+            "description": "The newer model of a `one_factor` pair is `a`; of a `declared_control` pair,\nthe model that names the control.",
+            "type": "string"
+          },
+          "b": {
+            "type": "string"
+          },
+          "basis": {
+            "$ref": "#/components/schemas/EvalEffectBasis"
+          },
+          "delta": {
+            "$ref": "#/components/schemas/EvalCompareDelta"
+          },
+          "families": {
+            "description": "The counted families that differ (one for `one_factor`).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "warnings": {
+            "description": "The warnings of the pair itself (`several_factors`, `compute_differs`); the\nwarnings of the delta are in `delta`.",
+            "items": {
+              "$ref": "#/components/schemas/EvalCompareWarning"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "basis",
+          "families",
+          "a",
+          "b",
+          "delta"
         ],
         "type": "object"
       },
@@ -12715,6 +13857,24 @@
         ],
         "type": "object"
       },
+      "EvalIntervalMethod": {
+        "description": "How an interval was made.",
+        "enum": [
+          "paired_bootstrap",
+          "stated"
+        ],
+        "type": "string"
+      },
+      "EvalIntervalMissing": {
+        "description": "Why a delta has no interval.",
+        "enum": [
+          "reported",
+          "not_paired",
+          "too_few_units",
+          "not_computed"
+        ],
+        "type": "string"
+      },
       "EvalItem": {
         "description": "One result of a query: a hit of a search, or a row of a SPARQL query.",
         "properties": {
@@ -12775,7 +13935,7 @@
         "type": "object"
       },
       "EvalItemStatus": {
-        "description": "Where a person is with an item of a `boxes` dataset (`status`): `todo`\nand `skipped` items are left out of scores; an item without a status\ncounts as `done`.",
+        "description": "Where a person is with an item of a `boxes` or a `values` dataset (`status`):\n`todo` and `skipped` items are left out of scores and experiments; an item\nwithout a status counts as `done`.",
         "enum": [
           "todo",
           "done",
@@ -13420,6 +14580,44 @@
         ],
         "type": "object"
       },
+      "EvalModelBest": {
+        "description": "`GET /v1/evals/models/best`",
+        "properties": {
+          "best": {
+            "items": {
+              "$ref": "#/components/schemas/EvalBestEntry"
+            },
+            "type": "array"
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/EvalCompareColumn"
+            },
+            "type": "array"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/EvalCompareModel"
+            },
+            "type": "array"
+          },
+          "object": {
+            "description": "`eval_model_best`.",
+            "type": "string"
+          },
+          "scan": {
+            "$ref": "#/components/schemas/EvalCompareScan"
+          }
+        },
+        "required": [
+          "object",
+          "columns",
+          "models",
+          "best",
+          "scan"
+        ],
+        "type": "object"
+      },
       "EvalModelCode": {
         "additionalProperties": false,
         "description": "The code that made a model. LBB never uploads code unless the caller logs it\nas an output of kind `code`.",
@@ -13692,6 +14890,139 @@
           "park"
         ],
         "type": "string"
+      },
+      "EvalModelDiff": {
+        "description": "`GET /v1/evals/models/diff?a=&b=`",
+        "properties": {
+          "a": {
+            "$ref": "#/components/schemas/EvalCompareModel"
+          },
+          "b": {
+            "$ref": "#/components/schemas/EvalCompareModel"
+          },
+          "columns": {
+            "description": "Every column both models have a result on, scored columns first.",
+            "items": {
+              "$ref": "#/components/schemas/EvalCompareColumn"
+            },
+            "type": "array"
+          },
+          "declared_control": {
+            "description": "`true` when `a` is the control of `b`, or `b` of `a`, as the author declared.",
+            "type": "boolean"
+          },
+          "families": {
+            "description": "Every factor family: the five of the digest, then `code`, `compute` and\n`parent`.",
+            "items": {
+              "$ref": "#/components/schemas/EvalCompareFamily"
+            },
+            "type": "array"
+          },
+          "families_differing": {
+            "description": "The counted families that differ.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "not_comparable": {
+            "items": {
+              "$ref": "#/components/schemas/EvalCompareNotComparable"
+            },
+            "type": "array"
+          },
+          "object": {
+            "description": "`eval_model_diff`.",
+            "type": "string"
+          },
+          "only_a": {
+            "description": "The columns that only `a` has a result on, and those only `b` has.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "only_b": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/EvalCompareResultLine"
+            },
+            "type": "array"
+          },
+          "scan": {
+            "$ref": "#/components/schemas/EvalCompareScan"
+          },
+          "warnings": {
+            "description": "The pair-level warnings: `several_factors`, `compute_differs`.",
+            "items": {
+              "$ref": "#/components/schemas/EvalCompareWarning"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "object",
+          "a",
+          "b",
+          "families",
+          "families_differing",
+          "declared_control",
+          "columns",
+          "results",
+          "scan"
+        ],
+        "type": "object"
+      },
+      "EvalModelEffects": {
+        "description": "`GET /v1/evals/models/effects`",
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/EvalCompareColumn"
+            },
+            "type": "array"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/EvalEffectGroup"
+            },
+            "type": "array"
+          },
+          "models": {
+            "description": "The models that the pairs name.",
+            "items": {
+              "$ref": "#/components/schemas/EvalCompareModel"
+            },
+            "type": "array"
+          },
+          "object": {
+            "description": "`eval_model_effects`.",
+            "type": "string"
+          },
+          "pairs_total": {
+            "description": "Pairs that matched, in all, before the bound on listed pairs.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "scan": {
+            "$ref": "#/components/schemas/EvalCompareScan"
+          }
+        },
+        "required": [
+          "object",
+          "columns",
+          "models",
+          "groups",
+          "pairs_total",
+          "scan"
+        ],
+        "type": "object"
       },
       "EvalModelEstimate": {
         "description": "The estimate of a training run.",
@@ -14235,6 +15566,48 @@
         ],
         "type": "object"
       },
+      "EvalModelProgressSeries": {
+        "description": "`GET /v1/evals/models/progress`",
+        "properties": {
+          "color_by": {
+            "description": "`method` or `base_family`.",
+            "type": "string"
+          },
+          "colors": {
+            "description": "The colour keys that points use: at most five, then `other`.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "column": {
+            "$ref": "#/components/schemas/EvalCompareColumn"
+          },
+          "object": {
+            "description": "`eval_model_progress`.",
+            "type": "string"
+          },
+          "points": {
+            "description": "Oldest first. A model with more than one run on the column shows its latest.",
+            "items": {
+              "$ref": "#/components/schemas/EvalProgressPoint"
+            },
+            "type": "array"
+          },
+          "scan": {
+            "$ref": "#/components/schemas/EvalCompareScan"
+          }
+        },
+        "required": [
+          "object",
+          "column",
+          "color_by",
+          "colors",
+          "points",
+          "scan"
+        ],
+        "type": "object"
+      },
       "EvalModelRef": {
         "description": "A model named by its id.",
         "properties": {
@@ -14508,6 +15881,60 @@
         ],
         "type": "object"
       },
+      "EvalModelSeeds": {
+        "description": "`GET /v1/evals/models/seeds?id=`",
+        "properties": {
+          "bands": {
+            "items": {
+              "$ref": "#/components/schemas/EvalSeedBand"
+            },
+            "type": "array"
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/EvalCompareColumn"
+            },
+            "type": "array"
+          },
+          "members": {
+            "description": "The group's models, the model that was asked for included, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/EvalCompareModel"
+            },
+            "type": "array"
+          },
+          "model": {
+            "$ref": "#/components/schemas/EvalCompareModel",
+            "description": "The model that was asked for."
+          },
+          "object": {
+            "description": "`eval_model_seeds`.",
+            "type": "string"
+          },
+          "scan": {
+            "$ref": "#/components/schemas/EvalCompareScan"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EvalSeedStatus"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/EvalCompareWarning"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "object",
+          "status",
+          "model",
+          "members",
+          "columns",
+          "bands",
+          "scan"
+        ],
+        "type": "object"
+      },
       "EvalModelStatus": {
         "description": "Where a training run is. A model that ran outside LBB is `planned` (a\nmodel of an ablation plan, not started), `running`, `done`, `failed` or\n`stopped` (it ended without a verdict, or its script stopped sending\nheartbeats).",
         "enum": [
@@ -14531,6 +15958,200 @@
           "max_minutes"
         ],
         "type": "string"
+      },
+      "EvalModelTable": {
+        "description": "`GET /v1/evals/models/table`",
+        "properties": {
+          "baseline": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalCompareModel",
+                "description": "The baseline model of the read, when `baseline` was given."
+              }
+            ]
+          },
+          "columns": {
+            "description": "The columns shown, the ones with the most models first. Cells and gaps name\nthem by `key`.",
+            "items": {
+              "$ref": "#/components/schemas/EvalCompareColumn"
+            },
+            "type": "array"
+          },
+          "columns_total": {
+            "description": "Columns that exist for the models of the filter.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "group_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "has_more": {
+            "type": "boolean"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "object": {
+            "description": "`eval_model_table`.",
+            "type": "string"
+          },
+          "param_columns": {
+            "description": "The parameter keys whose value differs between the rows of the page.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/EvalModelTableRow"
+            },
+            "type": "array"
+          },
+          "scan": {
+            "$ref": "#/components/schemas/EvalCompareScan"
+          },
+          "total": {
+            "description": "Models that match the filter, in all.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "object",
+          "columns",
+          "columns_total",
+          "param_columns",
+          "rows",
+          "total",
+          "has_more",
+          "scan"
+        ],
+        "type": "object"
+      },
+      "EvalModelTableRow": {
+        "description": "A row of the table: a model, its factors and its results.",
+        "properties": {
+          "cells": {
+            "description": "One cell for each of the answer's columns that the model has a result on.",
+            "items": {
+              "$ref": "#/components/schemas/EvalCompareCell"
+            },
+            "type": "array"
+          },
+          "data": {
+            "description": "The datasets the model used, with weights and rows.",
+            "items": {
+              "$ref": "#/components/schemas/EvalModelDataset"
+            },
+            "type": "array"
+          },
+          "gaps": {
+            "description": "Columns the model has no cell on, with a reason that is more than\n`not_tested`. A column in neither `cells` nor `gaps` is `not_tested`.",
+            "items": {
+              "$ref": "#/components/schemas/EvalCompareGap"
+            },
+            "type": "array"
+          },
+          "group_key": {
+            "description": "The key of a `group_by` read: the value the row is grouped under.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "$ref": "#/components/schemas/EvalCompareModel"
+          },
+          "params": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Only the keys of `param_columns`: the parameters whose value differs between\nthe rows of the page.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "reward": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "model",
+          "cells"
+        ],
+        "type": "object"
+      },
+      "EvalProgressPoint": {
+        "description": "One model on the progress of a column.",
+        "properties": {
+          "at": {
+            "description": "The model's creation time, RFC 3339.",
+            "type": "string"
+          },
+          "best_so_far": {
+            "description": "The point sets a new best.",
+            "type": "boolean"
+          },
+          "color": {
+            "description": "The colour key of the point: its method or its base family, or `other`.",
+            "type": "string"
+          },
+          "decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalModelDecision"
+              }
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EvalResultKind"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "format": "double",
+            "type": "number"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/EvalCompareWarning"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "model",
+          "name",
+          "at",
+          "value",
+          "color",
+          "best_so_far",
+          "kind"
+        ],
+        "type": "object"
       },
       "EvalQueryCheck": {
         "description": "The query check of an `ask` golden: the rows of the query Ask wrote\nagainst the rows of the golden query, both read at the same commit. It\npasses when `missing` and `extra` are 0.",
@@ -14890,6 +16511,14 @@
           "model"
         ],
         "type": "object"
+      },
+      "EvalResultKind": {
+        "description": "What kind of result a column or a cell is.",
+        "enum": [
+          "scored",
+          "reported"
+        ],
+        "type": "string"
       },
       "EvalResults": {
         "description": "One run of the suite at one commit of the graph. One object per commit.",
@@ -15754,6 +17383,74 @@
           "failed",
           "regression",
           "ran_at"
+        ],
+        "type": "object"
+      },
+      "EvalSeedBand": {
+        "description": "The noise band of a seed group on one column.",
+        "properties": {
+          "column": {
+            "type": "string"
+          },
+          "reruns": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalCompareBand",
+                "description": "The widest re-run band of a model of the group on this column."
+              }
+            ]
+          },
+          "seeds": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalCompareBand",
+                "description": "The band over the group's models, when two or more have a cell on the column."
+              }
+            ]
+          },
+          "values": {
+            "description": "The value of each model of the group that has a cell, in the order of\n`members`.",
+            "items": {
+              "$ref": "#/components/schemas/EvalSeedValue"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "column",
+          "values"
+        ],
+        "type": "object"
+      },
+      "EvalSeedStatus": {
+        "description": "How far a seed group can be read.",
+        "enum": [
+          "group",
+          "single_seed",
+          "unknown_factors"
+        ],
+        "type": "string"
+      },
+      "EvalSeedValue": {
+        "description": "One model's value in a band.",
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "value": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "model",
+          "value"
         ],
         "type": "object"
       },
@@ -80052,6 +81749,322 @@
         ]
       }
     },
+    "/v1/evals/models/best": {
+      "get": {
+        "operationId": "get_v1_evals_models_best",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A column key of the table",
+            "in": "query",
+            "name": "column",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`f1` for a scored column, or the scorer's name of a reported one",
+            "in": "query",
+            "name": "metric",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A label of the test, or `all`",
+            "in": "query",
+            "name": "label",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The test's name or its dataset id",
+            "in": "query",
+            "name": "test",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`scored` or `reported`",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalModelBest"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The best model of each column, and the models that tie with it. A model is tied when its delta to the best has a paired interval that includes 0; a model with no paired interval to the best is `unresolved`, because LBB cannot say it is behind. Columns come from `column`, or `metric`, `label`, `test` and `kind`, at most 50. Needs the capability `model_comparison_reads_v1`",
+        "tags": [
+          "system"
+        ]
+      }
+    },
     "/v1/evals/models/cancel": {
       "post": {
         "operationId": "post_v1_evals_models_cancel",
@@ -80635,6 +82648,629 @@
           }
         ],
         "summary": "A new model that starts from the last resume checkpoint of a model whose run ended without weights (`failed` or `cancelled`). It trains on the same manifest with the same recipe, base and params, and holds money of its own. Another run limit, GPU or region may be given. 400 when the model has weights, has not ended or has no checkpoint",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/evals/models/diff": {
+      "get": {
+        "operationId": "get_v1_evals_models_diff",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A model, by id (`mdl_…`) or name. The delta is `a` minus `b`",
+            "in": "query",
+            "name": "a",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The baseline model, by id or name",
+            "in": "query",
+            "name": "b",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalModelDiff"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The difference of two models: every factor family (data, base, method with its reward, parameters with the non-semantic ones folded, seed, code, compute, and the parent), what differs in each, the warnings of the pair (`several_factors`, `compute_differs`), and each column both models have a result on with its delta. A delta has a paired interval only when LBB computed one over the same test images (both results scored on the same labels), or the caller stated one of a reported result; else `interval_missing` says why and the verdict is `no_paired_interval`. Results that cannot share a delta are listed in `not_comparable` with the fixed warning codes (`different_test`, `different_scorer`, `reference_changed`, `test_settings_differ`, `incomplete`, `reported_only`); a field that is not stated never equals another. 404 for a model the graph does not have. Needs the capability `model_comparison_reads_v1`",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/evals/models/effects": {
+      "get": {
+        "operationId": "get_v1_evals_models_effects",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A column key of the table",
+            "in": "query",
+            "name": "column",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`f1` for a scored column, or the scorer's name of a reported one",
+            "in": "query",
+            "name": "metric",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A label of the test, or `all`",
+            "in": "query",
+            "name": "label",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The test's name or its dataset id",
+            "in": "query",
+            "name": "test",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`scored` or `reported`",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only pairs that differ in this family",
+            "in": "query",
+            "name": "family",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Pairs to list, 1 to 200 (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalModelEffects"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Pairs of models that differ in one factor, with the effect on one measure. A pair is two models that differ in exactly one of the counted families (data, base, method, parameters, seed) with the other four equal and known, or a model and its declared control. `column`, or `metric` with `label`, `test` and `kind`, chooses the measure; at most 10 columns. Pairs are grouped by family, the largest delta first. Each delta has a verdict: a `finding` needs a paired interval that excludes 0, a known seed or re-run spread of the control that the delta exceeds, and exactly one differing counted family with every counted family known; a single seed, several factors or an unknown factor give `unconfirmed`, never a finding. It never fits a model across runs. Needs the capability `model_comparison_reads_v1`",
         "tags": [
           "system"
         ]
@@ -83275,6 +85911,331 @@
         ]
       }
     },
+    "/v1/evals/models/progress": {
+      "get": {
+        "operationId": "get_v1_evals_models_progress",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A column key of the table",
+            "in": "query",
+            "name": "column",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`f1` for a scored column, or the scorer's name of a reported one",
+            "in": "query",
+            "name": "metric",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A label of the test, or `all`",
+            "in": "query",
+            "name": "label",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The test's name or its dataset id",
+            "in": "query",
+            "name": "test",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`scored` or `reported`",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`method` (default) or `base_family`",
+            "in": "query",
+            "name": "color_by",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalModelProgressSeries"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "One column over time: a point for each model at its creation time, oldest first, and which points set a new best. Points are coloured by method or by base family (at most five colours, then `other`) and carry the owner's decision. The column must be one: name it with `column`, or with `metric`, `label`, `test` and `kind` such that exactly one column matches (400 otherwise, naming the candidates). Needs the capability `model_comparison_reads_v1`",
+        "tags": [
+          "system"
+        ]
+      }
+    },
     "/v1/evals/models/results": {
       "post": {
         "operationId": "post_v1_evals_models_results",
@@ -83569,6 +86530,773 @@
           }
         ],
         "summary": "State numbers a model got on a test that ran outside LBB (reported results): at most 200 a call, a model holds at most 500. Each is `{test, scorer, label, value, ci?, n_unit?, vs?, test_settings?, source?, notes?}`: the `test` is named by `name`, `release` (`rel_…`), `dataset` (`ds_…`) or `described` (data outside LBB, found or made), with its `reference` version, `examples` and `gold` counts; the `scorer` is named as the caller names it; `vs` states a difference against another model of the graph. A reported result is never a result LBB scored: it has `kind` `reported`, it is kept apart in the graph (class `ResultReport`, relation `REPORT_OF` the model) and it never joins a scored delta. A result is one for each test, reference, scorer (name and version), label and `test_settings`: the same again changes nothing and another number replaces the earlier one (the graph keeps its history). Works for a model LBB trained and a model that ran outside LBB. 404 when the graph has no such model. Answers how many results were new, replaced or unchanged, and how many the model holds. The numbers are read back with `GET /v1/evals/models/get` as `reported_results`",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/evals/models/seeds": {
+      "get": {
+        "operationId": "get_v1_evals_models_seeds",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A model, by id (`mdl_…`) or name",
+            "in": "query",
+            "name": "id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A column key",
+            "in": "query",
+            "name": "column",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`f1` for a scored column, or the scorer's name of a reported one",
+            "in": "query",
+            "name": "metric",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A label of the test, or `all`",
+            "in": "query",
+            "name": "label",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The test's name or its dataset id",
+            "in": "query",
+            "name": "test",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`scored` or `reported`",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalModelSeeds"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The seed group of a model: the models with the same data, base, method, reward and parameters, and another seed. For each column the group has results on, the band (minimum, maximum, spread, and with three or more models the mean and standard deviation) and the re-run band of a model tested again with other predictions. `status` is `single_seed` when no other model shares the factors, and `unknown_factors` when a factor of the model is unknown, so no group can be formed. 404 for a model the graph does not have. Needs the capability `model_comparison_reads_v1`",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/evals/models/table": {
+      "get": {
+        "operationId": "get_v1_evals_models_table",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`trained` or `external`",
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A status of a model, such as `done`",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The method, such as `lora` or `grpo`",
+            "in": "query",
+            "name": "method",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The family of the base, such as `qwen3-vl`",
+            "in": "query",
+            "name": "base_family",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A tag the model has",
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`keep`, `drop`, `park` or `none`",
+            "in": "query",
+            "name": "decision",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The series the model belongs to",
+            "in": "query",
+            "name": "group",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A dataset id (`ds_…`) or a release id (`rel_…`) the model trained on",
+            "in": "query",
+            "name": "used",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The earliest creation time, RFC 3339 or `YYYY-MM-DD`",
+            "in": "query",
+            "name": "created_from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The latest creation time, RFC 3339 or `YYYY-MM-DD`",
+            "in": "query",
+            "name": "created_to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A parameter and its value, `key=value`",
+            "in": "query",
+            "name": "param",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A model, by id or name: every cell shows its difference to this model",
+            "in": "query",
+            "name": "baseline",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated column keys to show, at most 50. Default: the columns with the most models",
+            "in": "query",
+            "name": "column",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many columns to show, 1 to 50 (default 20)",
+            "in": "query",
+            "name": "columns",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`scored` or `reported`: only columns of this kind",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`group`, `base_family`, `method` or `param:<key>`: rows are ordered by this value and carry it as `group_key`",
+            "in": "query",
+            "name": "group_by",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`created_desc` (default), `created_asc` or `name`",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Rows a page holds, 1 to 100 (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the page before",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalModelTable"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The models of the graph, one row each, with one column for each test: a column is one exact fingerprint (the test, its reference or labels, the scorer and its version, the label, the settings), and a cell is a model's result on it. A `scored` cell is a number LBB computed from predictions that the model's own training pod made (the arm of a box experiment, joined by the training run's record, never by the arm's text) or from a GPU run of the model; a `reported` cell is a number the caller stated. The two kinds are separate columns and never share a delta. Filters: `source`, `status`, `method`, `base_family`, `tag`, `decision`, `group`, `used`, `created_from`, `created_to`, `param`. Columns are chosen with `column` (column keys of an earlier answer), `columns` (how many) and `kind` only: `metric`, `label` and `test` are 400 here (they choose columns on `effects`, `seeds`, `progress` and `best`). `baseline` adds to each cell its difference to the baseline model's cell on the same column. Rows are newest first, `limit` a page (at most 100). The answer says what it read (`scan`), whether a bound cut it (500 models, 200 experiments, 20 reports, 200 arms), and why arms of the experiments it read were not joined to a model (`scan.arms_not_joined`: `no_model`, `unknown_model`, `external_model`, `no_evidence`, `conflicting_model`, `no_predictions`, `dataset_gone`). A model with no result on a column has no cell there: `gaps` says why when it is more than not tested. Needs the capability `model_comparison_reads_v1` of `GET /version`",
         "tags": [
           "system"
         ]
