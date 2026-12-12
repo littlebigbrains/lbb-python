@@ -4,6 +4,24 @@ All notable changes to the `littlebigbrain` Python SDK are documented here.
 
 ## Unreleased
 
+- Numbers a caller states of a model, and a backfill of models, through two new methods of `client.evals` (the
+  async client awaits each). `report_model_results(model_id, results)` (`POST /v1/evals/models/results`) takes 1 to
+  200 results of a test that ran outside LBB, `{"test": ..., "scorer": ..., "label": ..., "value": ...}` and the
+  optional `ci`, `n_unit`, `vs`, `test_settings`, `source` and `notes`, and answers a
+  `models.EvalModelResultsReceipt` (`accepted`, `updated`, `unchanged`, `total`). A reported result is never one LBB
+  scored: the model shows it in `reported_results` with `kind` `"reported"`. The same result again changes nothing
+  and another number replaces it, so the client retries the call when the connection fails. `import_models(*,
+  dry_run, datasets=None, models=None, results=None)` (`POST /v1/evals/models/import`) brings described datasets,
+  models that ran outside LBB and results in one call and answers a `models.EvalModelImportReport`. `dry_run` has no
+  default: `True` writes nothing and reports; `False` checks everything first and writes nothing when any item is
+  refused. It is safe to send again, so the client retries it. The `datasets` of `start_external_model` (and of
+  `start_run`) take `{"described": {"name": ..., "version": ...}, "role": ...}` for data that is not in LBB, in
+  place of `dataset` (exactly one of the two); the error codes are `described_dataset_not_trainable` (400) and
+  `described_dataset_conflict` (409). `ModelRun.report_results(results)` (and the async twin) journals each batch
+  of at most 200 under the new call name `results` before it sends it; `lbb.sync_model_journal` replays it. The
+  journal format stays `lbb-model-journal/1`, because a new call name is additive: an older SDK stops at a
+  `results` line with `unknown call`. The routes need a server that has them: an older server answers 404.
+
 - A model that ran outside LBB is a model. A training on any GPU (a rented pod, a laptop, a cluster) logs into
   LBB through five new methods of `client.evals` (the async client awaits each): `start_external_model(name, ...)`
   (`POST /v1/evals/models/external`: the same name is the same model, it takes an `idempotency_key` that the client

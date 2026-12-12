@@ -2321,6 +2321,7 @@ class EvalDatasetStorage(Enum):
 
     object = 'object'
     graph = 'graph'
+    described = 'described'
 
 
 class EvalDatasetSummaryLabel(BaseModel):
@@ -2350,6 +2351,41 @@ class EvalDatasetSummaryStatus(BaseModel):
     ]
     skipped: Annotated[int, Field(description='Items left out on purpose.', ge=0)]
     todo: Annotated[int, Field(description='Items not labelled yet.', ge=0)]
+
+
+class EvalDescribedDataset(BaseModel):
+    """
+    Data that is not in LBB, described so that models can name it. The dataset is
+    found or made by its `name` and `version`. A field that is not stated is
+    not known; a field stated again with another value is 409
+    `described_dataset_conflict`.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    digest: Annotated[
+        str | None,
+        Field(
+            description='A digest of the data, as `<algorithm>:<hex>` (`sha256:ab12…`).'
+        ),
+    ] = None
+    name: Annotated[
+        str, Field(description='What the data is called, 1 to 200 characters.')
+    ]
+    notes: Annotated[
+        str | None, Field(description='A note on the data, at most 2,000 characters.')
+    ] = None
+    rows: Annotated[
+        int | None, Field(description='How many rows (items) it holds.', ge=0)
+    ] = None
+    url: Annotated[str | None, Field(description='Where the data can be found.')] = None
+    version: Annotated[
+        str,
+        Field(
+            description='Its version (a date, a tag, a release name), 1 to 100 characters. Another\ncontent is another version.'
+        ),
+    ]
 
 
 class EvalExampleAdjudicateRequest(BaseModel):
@@ -2472,6 +2508,7 @@ class EvalExampleOriginKind(Enum):
     public_unknown = 'public_unknown'
     upload = 'upload'
     restricted = 'restricted'
+    described = 'described'
 
 
 class EvalExampleOutcome(Enum):
@@ -2938,16 +2975,25 @@ class EvalExternalBase(BaseModel):
 
 class EvalExternalDataset(BaseModel):
     """
-    A dataset an external model used.
+    A dataset an external model used: one of this graph (`dataset`), or data that
+    is not in LBB (`described`). Exactly one of the two.
     """
 
     model_config = ConfigDict(
         extra='forbid',
     )
-    dataset: Annotated[str, Field(description='A dataset of this graph (`ds_…`).')]
+    dataset: Annotated[
+        str | None,
+        Field(
+            description='A dataset of this graph (`ds_…`): a dataset in LBB, or a described one.'
+        ),
+    ] = None
+    described: EvalDescribedDataset | None = None
     release: Annotated[
         str | None,
-        Field(description='The frozen version of it the run used (`rel_…`).'),
+        Field(
+            description='The frozen version of it the run used (`rel_…`). Only for a dataset in\nLBB.'
+        ),
     ] = None
     role: Annotated[str, Field(description='`train` or `val`.')]
     rows: Annotated[
@@ -2997,6 +3043,76 @@ class EvalGradeSourceKind(Enum):
 
     test = 'test'
     review = 'review'
+
+
+class EvalImportEntry(BaseModel):
+    """
+    What an import does with one dataset or model.
+    """
+
+    action: Annotated[
+        str,
+        Field(
+            description='`create` (new), `exists` (there already, as stated) or `conflict` (see\n`issues`).'
+        ),
+    ]
+    id: Annotated[str, Field(description='Its id.')]
+    known: Annotated[
+        list[str] | None,
+        Field(
+            description='A model: the fields the import states, and the fields it says it does not\nknow.'
+        ),
+    ] = None
+    name: Annotated[str, Field(description="The dataset's or model's name.")]
+    unknown: list[str] | None = None
+    version: Annotated[
+        str | None, Field(description="A dataset's version. Absent for a model.")
+    ] = None
+
+
+class EvalImportFieldCount(BaseModel):
+    """
+    How many models state a field, and how many say they do not know it.
+    """
+
+    conflicts: Annotated[int, Field(ge=0)]
+    known: Annotated[int, Field(ge=0)]
+    unknown: Annotated[int, Field(ge=0)]
+
+
+class EvalImportIssue(BaseModel):
+    """
+    An item an import refuses.
+    """
+
+    code: Annotated[
+        str,
+        Field(
+            description='The error code the item would get on its own route (`invalid_request`,\n`model_source_conflict`, `param_conflict`, `described_dataset_conflict`).'
+        ),
+    ]
+    item: Annotated[str, Field(description='`dataset`, `model` or `result`.')]
+    message: str
+    name: Annotated[
+        str,
+        Field(description="The dataset's or model's name, or the model of a result."),
+    ]
+    param: Annotated[
+        str | None,
+        Field(description='The field, as a path (`control`, `datasets[1].described`).'),
+    ] = None
+
+
+class EvalImportResultCounts(BaseModel):
+    """
+    What an import does with the reported results of one model.
+    """
+
+    create: Annotated[int, Field(ge=0)]
+    model: Annotated[str, Field(description="The model's id.")]
+    name: str
+    unchanged: Annotated[int, Field(ge=0)]
+    update: Annotated[int, Field(ge=0)]
 
 
 class EvalItem(BaseModel):
@@ -3221,6 +3337,7 @@ class EvalModelDataset(BaseModel):
     What a model used of one dataset.
     """
 
+    described: EvalDescribedDataset | None = None
     id: str
     items: Annotated[
         int,
@@ -3315,6 +3432,41 @@ class EvalModelEvaluateRequest(BaseModel):
     ] = None
 
 
+class EvalModelImportReport(BaseModel):
+    """
+    The answer of an import.
+    """
+
+    applied: Annotated[
+        bool, Field(description='`true` when the import wrote what it reports.')
+    ]
+    datasets: list[EvalImportEntry]
+    dry_run: bool
+    fields: Annotated[
+        dict[str, EvalImportFieldCount],
+        Field(
+            description='For each field a model states: how many models know it, how many say they do\nnot, how many conflict.'
+        ),
+    ]
+    issues: Annotated[
+        list[EvalImportIssue],
+        Field(
+            description='Items the import refuses, at most 100. An import with an issue writes nothing.'
+        ),
+    ]
+    issues_more: Annotated[
+        int | None, Field(description='Issues beyond the 100 listed.', ge=0)
+    ] = None
+    models: Annotated[
+        list[EvalImportEntry],
+        Field(
+            description='In the order they are written: a parent or a control before the model.'
+        ),
+    ]
+    object: Annotated[str, Field(description='`eval_model_import`.')]
+    results: list[EvalImportResultCounts]
+
+
 class EvalModelMetricsReceipt(BaseModel):
     """
     The answer to a batch of metric points.
@@ -3404,6 +3556,12 @@ class EvalModelOutputs(BaseModel):
     """
 
     config: Annotated[str | None, Field(description='`<model>.config.json`.')] = None
+    deleted: Annotated[
+        str | None,
+        Field(
+            description='A model that was imported: when its outputs were deleted, RFC 3339.'
+        ),
+    ] = None
     files: Annotated[
         list[EvalModelOutputFile] | None,
         Field(
@@ -3454,6 +3612,30 @@ class EvalModelRef(BaseModel):
 
     model: str
     name: str | None = None
+
+
+class EvalModelResultsReceipt(BaseModel):
+    """
+    The answer to a batch of reported results.
+    """
+
+    accepted: Annotated[
+        int, Field(description='Results of the batch that are new.', ge=0)
+    ]
+    model: Annotated[str, Field(description="The model's id.")]
+    object: Annotated[str, Field(description='`eval_model_results`.')]
+    total: Annotated[int, Field(description='Results the model holds in all.', ge=0)]
+    unchanged: Annotated[
+        int,
+        Field(description='Results that the model held already, as they are.', ge=0),
+    ]
+    updated: Annotated[
+        int,
+        Field(
+            description='Results that replaced an earlier number of the same test, scorer and label.',
+            ge=0,
+        ),
+    ]
 
 
 class EvalModelReward(BaseModel):
@@ -3563,6 +3745,115 @@ class EvalQueryType(Enum):
     sparql = 'sparql'
     hybrid = 'hybrid'
     search = 'search'
+
+
+class EvalReportedScorer(BaseModel):
+    """
+    The scorer that made a reported number, as the caller names it. It is not an
+    LBB scorer: a reported result never joins a result another scorer made.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: str
+    version: Annotated[
+        str | None,
+        Field(description='Its version (`metrics.py@a396bdeef`). Absent: not known.'),
+    ] = None
+
+
+class EvalReportedSource(BaseModel):
+    """
+    Where a reported number is written down.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    file: Annotated[
+        str | None,
+        Field(
+            description='A File of the graph by its SHA-256 (a snapshot of the note or the report),\n64 lower-case hex characters; a `sha256:` prefix is taken off.'
+        ),
+    ] = None
+    location: Annotated[
+        str | None, Field(description='Where in it: a heading, a line, a page.')
+    ] = None
+
+
+class EvalReportedTest(BaseModel):
+    """
+    The test a reported number was got on. At least one of `name`, `release`,
+    `dataset` and `described` names it.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    dataset: Annotated[
+        str | None,
+        Field(
+            description='A dataset of this graph (`ds_…`): a dataset in LBB, or a described one.'
+        ),
+    ] = None
+    described: EvalDescribedDataset | None = None
+    examples: Annotated[
+        int | None, Field(description='How many examples the test has.', ge=0)
+    ] = None
+    gold: Annotated[
+        dict[str, int] | None,
+        Field(description='How many gold items each label has, at most 64 labels.'),
+    ] = None
+    name: Annotated[
+        str | None,
+        Field(description='What the caller calls the test set (`clean-set-160`).'),
+    ] = None
+    reference: Annotated[
+        str | None,
+        Field(
+            description='The version of the reference the test is scored against (`v2b`). A number\non another reference is another result.'
+        ),
+    ] = None
+    release: Annotated[
+        str | None,
+        Field(
+            description='The frozen version (`rel_…`) of an LBB dataset, when the test set is one but\nits predictions are not here.'
+        ),
+    ] = None
+
+
+class EvalReportedVs(BaseModel):
+    """
+    What a reported number is stated against: another model and the difference the
+    caller states. LBB does not compute it.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    ci: Annotated[
+        list[float] | None,
+        Field(description='The stated interval of the difference, `[low, high]`.'),
+    ] = None
+    delta: Annotated[
+        float | None,
+        Field(
+            description="The stated difference, `value` minus the other model's value."
+        ),
+    ] = None
+    model: Annotated[
+        str,
+        Field(
+            description='A model of this graph, by id (`mdl_…`) or by name. A response shows its id.'
+        ),
+    ]
+    name: Annotated[
+        str | None,
+        Field(
+            description="The model's name. Set by the server; a value in a request is ignored."
+        ),
+    ] = None
 
 
 class Type(Enum):
@@ -16375,13 +16666,35 @@ class EvalCocoImage(BaseModel):
 class EvalDatasetOrigin(BaseModel):
     """
     The origin of an examples dataset: `{kind}`. Set when the dataset is
-    created.
+    created. A described dataset (`kind` `described`) says what it is: its
+    `name` and `version`, and where it can be found.
     """
 
     model_config = ConfigDict(
         extra='forbid',
     )
+    digest: Annotated[
+        str | None,
+        Field(description='`described`: a digest of the data, as `<algorithm>:<hex>`.'),
+    ] = None
     kind: EvalExampleOriginKind
+    name: Annotated[
+        str | None, Field(description="`described`: the dataset's name.")
+    ] = None
+    notes: Annotated[
+        str | None, Field(description='`described`: a note on the data.')
+    ] = None
+    rows: Annotated[
+        int | None,
+        Field(description='`described`: how many rows (items) it holds.', ge=0),
+    ] = None
+    url: Annotated[
+        str | None, Field(description='`described`: where the data can be found.')
+    ] = None
+    version: Annotated[
+        str | None,
+        Field(description='`described`: its version (a date, a tag, a release name).'),
+    ] = None
 
 
 class EvalDatasetSource(BaseModel):
@@ -16944,6 +17257,71 @@ class EvalGradeSource(BaseModel):
     kind: EvalGradeSourceKind
 
 
+class EvalImportModel(BaseModel):
+    """
+    A model of an import: what a start states, with the facts of a training that
+    ended.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    architecture: str | None = None
+    base: EvalExternalBase | None = None
+    code: EvalModelCode | None = None
+    compute: EvalModelCompute | None = None
+    control: Annotated[
+        str | None,
+        Field(description='A model of the graph or of this import, by id or by name.'),
+    ] = None
+    cost: EvalExternalCost | None = None
+    datasets: list[EvalExternalDataset] | None = None
+    decision: EvalModelDecision | None = None
+    decision_note: str | None = None
+    ended: Annotated[
+        str | None, Field(description='When it ended (RFC 3339 or `YYYY-MM-DD`).')
+    ] = None
+    factor_declared: list[str] | None = None
+    field_sources: Annotated[
+        dict[str, str] | None,
+        Field(
+            description='Where each stated field came from (`base`: `ABLATIONS.md, run table`).'
+        ),
+    ] = None
+    figures: EvalExternalFigures | None = None
+    group: str | None = None
+    hypothesis: str | None = None
+    method: str | None = None
+    name: str
+    non_semantic: list[str] | None = None
+    notes: str | None = None
+    outputs: list[EvalModelOutputFile] | None = None
+    outputs_deleted: Annotated[
+        str | None,
+        Field(
+            description="The date the model's outputs were deleted (RFC 3339 or `YYYY-MM-DD`): a\ndelete is a date, not silence."
+        ),
+    ] = None
+    params: dict[str, str] | None = None
+    parent: EvalExternalParent | None = None
+    reward: list[EvalModelReward] | None = None
+    seed: int | None = None
+    started: Annotated[
+        str | None,
+        Field(
+            description="When the training started (RFC 3339 or `YYYY-MM-DD`). The model's creation\ntime is the start, so the models list shows when it ran."
+        ),
+    ] = None
+    status: EvalModelStatus | None = None
+    tags: list[str] | None = None
+    unknown: Annotated[
+        list[str] | None,
+        Field(
+            description='Fields of the record that the source does not state. Never guessed.'
+        ),
+    ] = None
+
+
 class EvalLabel(BaseModel):
     """
     A label on one result.
@@ -17102,6 +17480,67 @@ class EvalModelLogs(BaseModel):
     ] = None
     object: Annotated[str, Field(description='`list`.')]
     status: EvalModelStatus
+
+
+class EvalReportedResult(BaseModel):
+    """
+    A reported result as a model holds it.
+    """
+
+    ci: list[float] | None = None
+    kind: Annotated[
+        str,
+        Field(
+            description='`reported`: a number the caller stated, never one LBB scored.'
+        ),
+    ]
+    label: str
+    n_unit: str | None = None
+    notes: str | None = None
+    reported_at: Annotated[str, Field(description='When it was reported, RFC 3339.')]
+    reported_by: Annotated[str | None, Field(description='Who reported it.')] = None
+    scorer: EvalReportedScorer
+    source: EvalReportedSource | None = None
+    test: EvalReportedTest
+    test_settings: dict[str, str] | None = None
+    value: float
+    vs: EvalReportedVs | None = None
+
+
+class EvalReportedResultInput(BaseModel):
+    """
+    One reported result, as a caller states it.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    ci: Annotated[
+        list[float] | None, Field(description='Its stated interval, `[low, high]`.')
+    ] = None
+    label: Annotated[
+        str,
+        Field(
+            description='What the number measures: a label of the test (`dims`), or `all`.'
+        ),
+    ]
+    n_unit: Annotated[
+        str | None, Field(description='What `examples` counts (`image`, `office`).')
+    ] = None
+    notes: Annotated[
+        str | None, Field(description='A note, at most 2,000 characters.')
+    ] = None
+    scorer: EvalReportedScorer
+    source: EvalReportedSource | None = None
+    test: EvalReportedTest
+    test_settings: Annotated[
+        dict[str, str] | None,
+        Field(
+            description='How the test was run when that changes the number (`zoom`, `loop_guard`),\nas strings, at most 20. Another setting is another result.'
+        ),
+    ] = None
+    value: Annotated[float, Field(description='The number. Finite.')]
+    vs: EvalReportedVs | None = None
 
 
 class EvalRouteCheck(BaseModel):
@@ -24915,6 +25354,66 @@ class EvalExperimentList(BaseModel):
     object: Annotated[str, Field(description='`list`.')]
 
 
+class EvalImportResult(BaseModel):
+    """
+    A reported result of an import: the model it is about, by id or by name (a
+    model of the graph or of this import), and the result.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    model: str
+    result: EvalReportedResultInput
+
+
+class EvalModelImportRequest(BaseModel):
+    """
+    `POST /v1/evals/models/import`: models that ran outside LBB, the datasets they
+    used and the numbers reported of them, in one call. With `dry_run: true` nothing
+    is written and the answer says what a call without it would do. A call without
+    it checks everything first and writes nothing when any item is refused. The
+    models are written in creation order (a parent or a control first), then the
+    results; every write is idempotent, so a call sent again completes.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    datasets: Annotated[
+        list[EvalDescribedDataset] | None,
+        Field(
+            description="Described datasets to find or make, at most 200. A model's `datasets[]` may\nalso describe one inline."
+        ),
+    ] = None
+    dry_run: Annotated[
+        bool,
+        Field(
+            description='`true`: check and report only. Always stated, so a call never writes by\ndefault.'
+        ),
+    ]
+    models: Annotated[
+        list[EvalImportModel] | None, Field(description='At most 100.')
+    ] = None
+    results: Annotated[
+        list[EvalImportResult] | None, Field(description='At most 2,000.')
+    ] = None
+
+
+class EvalModelResultsRequest(BaseModel):
+    """
+    `POST /v1/evals/models/results?id=`: reported results of a model, at most 200. A
+    result is one for each test, reference, scorer (name and version), label and
+    test settings: the same again changes nothing, and another number replaces the
+    earlier one (the graph keeps its history).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    results: list[EvalReportedResultInput]
+
+
 class EvalRunQuote(BaseModel):
     """
     The price a run is billed at.
@@ -29110,6 +29609,12 @@ class EvalModel(BaseModel):
         str | None,
         Field(
             description='`lbb_run` (LBB trained it), `external_live` (logged while it ran) or\n`external_backfill` (imported afterwards).'
+        ),
+    ] = None
+    reported_results: Annotated[
+        list[EvalReportedResult] | None,
+        Field(
+            description='The numbers reported of the model (`POST /v1/evals/models/results`), each\nwith `kind` `reported`. They are never results LBB scored.'
         ),
     ] = None
     reward: Annotated[

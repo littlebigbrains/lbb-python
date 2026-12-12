@@ -118,6 +118,16 @@ class ContractRouteCoverage(unittest.TestCase):
         self.assertEqual(routes - _client_routes(), set(), "a client method is missing")
         self.assertEqual(routes - _spec_operations(), set(), "a route is not in the contract")
 
+    def test_the_routes_of_reported_results_and_import_are_called_and_in_the_contract(
+        self,
+    ) -> None:
+        routes = {
+            ("POST", "/v1/evals/models/results"),
+            ("POST", "/v1/evals/models/import"),
+        }
+        self.assertEqual(routes - _client_routes(), set(), "a client method is missing")
+        self.assertEqual(routes - _spec_operations(), set(), "a route is not in the contract")
+
     def test_every_client_route_exists_in_contract(self) -> None:
         spec = _spec_operations() | _NATIVE_PROTOCOL_ROUTES
         missing = sorted(route for route in _client_routes() if route not in spec)
