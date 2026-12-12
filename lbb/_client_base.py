@@ -6504,7 +6504,8 @@ class _EvalBoxExperimentsNamespace:
         (``POST /v1/evals/experiments/boxes/estimate``): ``seconds`` (start-up
         is billed), a ``quote`` that locks the price for 5 minutes (a run created
         in that time with the same GPU and region is billed at it), and
-        ``max_eur``, the most a run with the default limits charges. It writes no
+        ``max_eur``, the most a run with the default limits charges (``max_cost``:
+        the same amount with its currency). It writes no
         run and holds nothing. 403 ``run_plan_unavailable`` without the Pro plan,
         409 ``run_gpu_unavailable`` when the region has no stock. Any ``boxes``
         dataset can run."""
@@ -6534,7 +6535,8 @@ class _EvalBoxExperimentsNamespace:
         its own predictions and the arm is scored when its ``status`` is
         ``done``. ``model`` is a model of :meth:`~lbb.client._EvalsNamespace.run_models`,
         ``gpu`` and ``region`` come from ``client.compute.gpus()``. ``max_eur``
-        (default 10, more than 0, two decimals) and ``max_minutes`` (default 120,
+        (default 10, more than 0, two decimals, in the currency of the account's
+        prepaid balance) and ``max_minutes`` (default 120,
         at most 720) limit it: the run holds what it can charge from the prepaid
         balance and stops at either. The name of the arm uses letters, digits and
         ``. _ : @ -``. One run at a time per environment. 402
@@ -6617,7 +6619,9 @@ class _ComputeNamespace:
 
     def gpus(self) -> models.ComputeGpuList:
         """The GPU types a run can use (``GET /v1/compute/gpus``), in Europe: the
-        id to pass as ``gpu``, the memory, the price in EUR an hour with VAT, and
+        id to pass as ``gpu``, the memory, the price an hour in the currency of
+        the account's prepaid balance (``price.eur_per_hour``, and
+        ``price.per_hour``: the same number with its currency), and
         per region its id and the stock (``high``, ``medium``, ``low`` or
         ``none``). The price follows the supplier's live price; an estimate
         (``client.evals.experiments.boxes.estimate``) holds it for 5 minutes."""
@@ -6707,7 +6711,8 @@ class _EvalsNamespace:
     ) -> models.EvalModelEstimate:
         """What a training run would take and cost
         (``POST /v1/evals/models/estimate``): the seconds the GPU is held, a
-        quote that holds its price for 5 minutes and ``max_eur``. It writes
+        quote that holds its price for 5 minutes and ``max_eur`` (``max_cost``:
+        the same amount with its currency). It writes
         nothing and reserves nothing. ``datasets`` is a list of
         ``{"id": ..., "role": "train" | "val", "weight": ...}``."""
         return self._client._model_request(

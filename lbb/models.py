@@ -785,19 +785,6 @@ class CommitSeq(RootModel[int]):
     root: Annotated[int, Field(ge=0)]
 
 
-class ComputePrice(BaseModel):
-    """
-    The price of a GPU, with VAT.
-    """
-
-    eur_per_hour: Annotated[
-        float,
-        Field(
-            description="EUR an hour, VAT included. The live price of the GPU times the\nservice's markup, in euro, rounded to 4 decimals. It moves with the live\nprice; a quote (`POST …/boxes/estimate`) holds it for 5 minutes."
-        ),
-    ]
-
-
 class ComputeRunEvaluation(BaseModel):
     """
     A dataset a training run evaluates its model on, and the box experiment that
@@ -2095,7 +2082,7 @@ class EvalBoxRunRequest(BaseModel):
     max_eur: Annotated[
         float | None,
         Field(
-            description='The most the run can charge, in EUR with VAT, more than 0 and at most\n1,000, two decimals. The same amount is reserved from the prepaid\nbalance, and the run stops when its cost reaches it. Default 10.'
+            description="The most the run can charge, more than 0 and at most 1,000, two\ndecimals, in the currency of the account's prepaid balance (euros with\nVAT included, or US dollars with tax not included). The same amount is\nreserved from the prepaid balance, and the run stops when its cost\nreaches it. Default 10."
         ),
     ] = None
     max_minutes: Annotated[
@@ -3175,7 +3162,7 @@ class EvalModelRunRequest(BaseModel):
     max_eur: Annotated[
         float | None,
         Field(
-            description='The most the run can charge for all its pods, in EUR with VAT, more\nthan 0 and at most 1,000, two decimals. The same amount is reserved from\nthe prepaid balance. Default 10.'
+            description="The most the run can charge for all its pods, more than 0 and at most\n1,000, two decimals, in the currency of the account's prepaid balance\n(euros with VAT included, or US dollars with tax not included). The same\namount is reserved from the prepaid balance. Default 10."
         ),
     ] = None
     max_minutes: Annotated[
@@ -3471,20 +3458,6 @@ class EvalRunModelList(BaseModel):
 
     data: list[EvalRunModel]
     object: Annotated[str, Field(description='`list`.')]
-
-
-class EvalRunQuote(BaseModel):
-    """
-    The price a run is billed at.
-    """
-
-    eur_per_hour: Annotated[float, Field(description='EUR an hour, VAT included.')]
-    locked_until: Annotated[
-        str,
-        Field(
-            description='RFC 3339: the quote holds this price until then. A run that starts\nby then is billed at it, and the run keeps it.'
-        ),
-    ]
 
 
 class EvalRunResultReceipt(BaseModel):
@@ -6816,6 +6789,22 @@ class ModelUse(Enum):
 
 ModelUseOrStr = Annotated[
     ModelUse | str, Field(union_mode='left_to_right')
+]
+
+
+class MoneyCurrency(Enum):
+    """
+    The currency of an amount: the currency of the account's prepaid balance. The
+    currency of a balance is fixed when it is first used, so the currency of the
+    amounts of an account never changes.
+    """
+
+    eur = 'eur'
+    usd = 'usd'
+
+
+MoneyCurrencyOrStr = Annotated[
+    MoneyCurrency | str, Field(union_mode='left_to_right')
 ]
 
 
@@ -15908,71 +15897,6 @@ class EvalBoxPredictionList(BaseModel):
     object: Annotated[str, Field(description='`list`.')]
 
 
-class EvalBoxRun(BaseModel):
-    """
-    The run of an arm: what it was asked to do and what it cost.
-    """
-
-    charged_eur: Annotated[
-        float | None,
-        Field(
-            description='What the run charged, EUR with VAT, at most `reserved_eur`. Set when\nthe run ends.'
-        ),
-    ] = None
-    ended: Annotated[str | None, Field(description='When the run ended, RFC 3339.')] = (
-        None
-    )
-    gpu: str
-    gpu_seconds: Annotated[
-        int | None,
-        Field(
-            description='How long the GPU was held, in seconds, start-up included. Set when the\nrun ends.',
-            ge=0,
-        ),
-    ] = None
-    max_eur: Annotated[float, Field(description="The run's limits.")]
-    max_minutes: Annotated[int, Field(ge=0)]
-    model: str
-    progress: EvalBoxRunProgress | None = None
-    quote: Annotated[
-        EvalRunQuote,
-        Field(
-            description='The price the run is billed at, fixed when the run was created.'
-        ),
-    ]
-    region: str
-    reserved_eur: Annotated[
-        float,
-        Field(
-            description='What the run holds back from the prepaid balance, EUR with VAT.'
-        ),
-    ]
-    started: Annotated[
-        str | None, Field(description='When the GPU was asked for, RFC 3339.')
-    ] = None
-
-
-class EvalBoxRunEstimate(BaseModel):
-    """
-    The estimate of a run.
-    """
-
-    max_eur: Annotated[
-        float,
-        Field(
-            description='The most a run with the default limits charges, in EUR with VAT: what\nit reserves from the prepaid balance.'
-        ),
-    ]
-    quote: EvalRunQuote
-    seconds: Annotated[
-        int,
-        Field(
-            description='About how long the GPU is held, in seconds: the start-up and the\nimages. Start-up seconds are billed.',
-            ge=0,
-        ),
-    ]
-
-
 class EvalBoxScore(BaseModel):
     """
     One arm's figures: of one label, or (`label` absent) of all labels
@@ -16667,27 +16591,6 @@ class EvalModelCreateRequest(BaseModel):
     run: EvalModelRunRequest
 
 
-class EvalModelEstimate(BaseModel):
-    """
-    The estimate of a training run.
-    """
-
-    max_eur: Annotated[
-        float,
-        Field(
-            description='The most a run with the default limits charges: what it reserves from the\nprepaid balance.'
-        ),
-    ]
-    quote: EvalRunQuote
-    seconds: Annotated[
-        int,
-        Field(
-            description='About how long the GPU is held, in seconds: the start-up, the staging of\nthe images, the steps and the upload. Start-up seconds are billed.',
-            ge=0,
-        ),
-    ]
-
-
 class EvalModelFigures(BaseModel):
     """
     The figures of a model's training. A figure the run has not reached is
@@ -16718,50 +16621,6 @@ class EvalModelLogs(BaseModel):
     ] = None
     object: Annotated[str, Field(description='`list`.')]
     status: EvalModelStatus
-
-
-class EvalModelRun(BaseModel):
-    """
-    The run of a model: what it was asked to do and what it cost.
-    """
-
-    attempts: Annotated[int, Field(description='The pods the run used (1 to 3).', ge=0)]
-    charged_eur: Annotated[
-        float | None,
-        Field(
-            description='What the run charged, at most `reserved_eur`. Set when the run ends.'
-        ),
-    ] = None
-    ended: Annotated[str | None, Field(description='When the run ended, RFC 3339.')] = (
-        None
-    )
-    gpu: str
-    gpu_seconds: Annotated[
-        int | None,
-        Field(
-            description='How long the GPUs were held in all, in seconds, start-up included.',
-            ge=0,
-        ),
-    ] = None
-    max_eur: Annotated[float, Field(description="The run's limits.")]
-    max_minutes: Annotated[int, Field(ge=0)]
-    progress: EvalModelProgress | None = None
-    quote: Annotated[
-        EvalRunQuote,
-        Field(
-            description='The price the run is billed at, fixed when the run was created.'
-        ),
-    ]
-    region: str
-    reserved_eur: Annotated[
-        float,
-        Field(
-            description='What the run holds back from the prepaid balance, for all its pods.'
-        ),
-    ]
-    started: Annotated[
-        str | None, Field(description='When the first pod was asked for, RFC 3339.')
-    ] = None
 
 
 class EvalRouteCheck(BaseModel):
@@ -19173,6 +19032,20 @@ class ModelTrialReport(BaseModel):
             description="The candidate meets the quality threshold: at least 20 calls, `ci_low`\nat or above −0.05, a failure share at most 0.05 above the current\nmodel's, and cheaper per call or `better`."
         ),
     ]
+
+
+class Money(BaseModel):
+    """
+    An amount of money with its currency.
+    """
+
+    amount: Annotated[
+        float,
+        Field(
+            description='The amount in whole units of `currency` (euros or dollars, not cents),\nthe same number as the `*_eur` field it comes with.'
+        ),
+    ]
+    currency: MoneyCurrencyOrStr
 
 
 class NamedWorkflowFanIn(BaseModel):
@@ -23878,30 +23751,18 @@ class CapturedSignal(BaseModel):
     seq: Annotated[int, Field(ge=0)]
 
 
-class ComputeGpu(BaseModel):
+class ComputePrice(BaseModel):
     """
-    One GPU type.
+    The price of a GPU.
     """
 
-    available: Annotated[bool, Field(description='A region has stock.')]
-    id: Annotated[str, Field(description='The id to pass as `gpu`.')]
-    memory_gb: Annotated[int, Field(description='The memory of one GPU, in GB.', ge=0)]
-    name: str
-    price: ComputePrice
-    regions: Annotated[
-        list[ComputeRegion],
-        Field(description='The regions it is offered in. Europe only.'),
+    eur_per_hour: Annotated[
+        float,
+        Field(
+            description="An hour of the GPU, in the currency of the account's prepaid balance:\neuros with VAT included, or US dollars with tax not included. The live\nprice of the GPU times the service's markup, rounded to 4 decimals. The\nname says EUR and stays for the clients that read it: `per_hour` is the\nsame number with its currency. It moves with the live price; a quote\n(`POST …/boxes/estimate`) holds it for 5 minutes."
+        ),
     ]
-
-
-class ComputeGpuList(BaseModel):
-    """
-    `GET /v1/compute/gpus`: the GPU types a run can use, with the live price
-    and the stock of each region.
-    """
-
-    data: list[ComputeGpu]
-    object: Annotated[str, Field(description='`list`.')]
+    per_hour: Money | None = None
 
 
 class ComputeRun(BaseModel):
@@ -23909,6 +23770,7 @@ class ComputeRun(BaseModel):
     One GPU run of the environment.
     """
 
+    charged: Money | None = None
     charged_eur: Annotated[
         float | None, Field(description='Set when the run ends.')
     ] = None
@@ -23953,10 +23815,11 @@ class ComputeRun(BaseModel):
             description="`mdl_…` for a training run (the model's id), `run_…` for an arm."
         ),
     ]
+    max_cost: Money | None = None
     max_eur: Annotated[
         float,
         Field(
-            description="The limit, the hold and the charge, in the currency of the account's\nprepaid balance (the names say EUR as on the run routes)."
+            description="The limit, the hold and the charge, in the currency of the account's\nprepaid balance (euros with VAT included, or US dollars with tax not\nincluded). The names say EUR as on the run routes and stay for the\nclients that read them: `max_cost`, `reserved` and `charged` are the same\nnumbers with their currency."
         ),
     ]
     model: Annotated[
@@ -23973,6 +23836,7 @@ class ComputeRun(BaseModel):
     reason: EvalBoxArmReasonOrStr | None = None
     recipe: Annotated[str | None, Field(description='`train`: the recipe.')] = None
     region: str
+    reserved: Money | None = None
     reserved_eur: float
     started: Annotated[
         str | None, Field(description='When the GPU was asked for, RFC 3339.')
@@ -24263,38 +24127,6 @@ class ErasureCreateResponse(RootModel[Erasure | ErasurePreview]):
             description='The answer to `POST /v1/erasures`: the erasure, or its preview for a dry\nrun.'
         ),
     ]
-
-
-class EvalBoxArm(BaseModel):
-    """
-    One arm: a model's predictions.
-    """
-
-    added: Annotated[str, Field(description='When the arm was added, RFC 3339.')]
-    categories: Annotated[
-        dict[str, int] | None,
-        Field(
-            description="What the file's labels meant when the arm was added: the file's label\ntoken (a `coco_results` `category_id`, a JSONL label name) to the stable\nid of the dataset's label. The report reads the arm through it, so a\nrename, a reorder or a removal of a label never changes what the arm\nmeans. An arm added before this field has none and is read with the\ndataset's current labels."
-        ),
-    ] = None
-    format: EvalBoxPredictionsFormatOrStr
-    model: Annotated[
-        str | None, Field(description='The model and its checkpoint, free text.')
-    ] = None
-    name: Annotated[str, Field(description="The arm's name, unique in the experiment.")]
-    params: Annotated[
-        dict[str, str] | None,
-        Field(description='The settings the predictions were made with, free text.'),
-    ] = None
-    predictions: Annotated[
-        str | None,
-        Field(
-            description="The SHA-256 of the graph's file that holds the predictions\n(`POST /v1/files`). An arm that runs a model has none until its run is\n`done`: the run uploads the file."
-        ),
-    ] = None
-    reason: EvalBoxArmReasonOrStr | None = None
-    run: EvalBoxRun | None = None
-    status: EvalBoxArmStatusOrStr | None = None
 
 
 class EvalBoxArmReport(BaseModel):
@@ -24602,34 +24434,24 @@ class EvalExperimentList(BaseModel):
     object: Annotated[str, Field(description='`list`.')]
 
 
-class EvalModel(BaseModel):
+class EvalRunQuote(BaseModel):
     """
-    A trained model: its training run, as the API shows it.
+    The price a run is billed at.
     """
 
-    base: EvalModelBase
-    created: Annotated[str, Field(description='RFC 3339.')]
-    created_by: str | None = None
-    datasets: list[EvalModelDataset]
-    figures: EvalModelFigures
-    id: Annotated[str, Field(description='`mdl_` and 24 hex characters.')]
-    name: str
-    object: Annotated[str, Field(description='`eval_model`.')]
-    outputs: EvalModelOutputs
-    params: Annotated[
-        dict[str, str] | None, Field(description='The params after defaults.')
-    ] = None
-    reason: EvalBoxArmReasonOrStr | None = None
-    recipe: Annotated[str, Field(description='The recipe that trained it.')]
-    run: EvalModelRun
-    runs_with: Annotated[
-        str | None, Field(description='The detect model that runs the weights.')
-    ] = None
-    source: Annotated[str, Field(description='`trained`.')]
-    status: EvalModelStatus
-    task: Annotated[
-        str, Field(description='`detect`: the task of the model that runs the weights.')
+    eur_per_hour: Annotated[
+        float,
+        Field(
+            description="An hour of the GPU, in the currency of the account's prepaid balance\n(euros with VAT included, or US dollars with tax not included). The\nname says EUR and stays for the clients that read it: `per_hour` is the\nsame number with its currency."
+        ),
     ]
+    locked_until: Annotated[
+        str,
+        Field(
+            description='RFC 3339: the quote holds this price until then. A run that starts\nby then is billed at it, and the run keeps it.'
+        ),
+    ]
+    per_hour: Money | None = None
 
 
 class ExtractorDatasetResponse(BaseModel):
@@ -27220,6 +27042,32 @@ class CommitResponse(BaseModel):
     ] = None
 
 
+class ComputeGpu(BaseModel):
+    """
+    One GPU type.
+    """
+
+    available: Annotated[bool, Field(description='A region has stock.')]
+    id: Annotated[str, Field(description='The id to pass as `gpu`.')]
+    memory_gb: Annotated[int, Field(description='The memory of one GPU, in GB.', ge=0)]
+    name: str
+    price: ComputePrice
+    regions: Annotated[
+        list[ComputeRegion],
+        Field(description='The regions it is offered in. Europe only.'),
+    ]
+
+
+class ComputeGpuList(BaseModel):
+    """
+    `GET /v1/compute/gpus`: the GPU types a run can use, with the live price
+    and the stock of each region.
+    """
+
+    data: list[ComputeGpu]
+    object: Annotated[str, Field(description='`list`.')]
+
+
 class CurrentGraphStatus(BaseModel):
     """
     RDF and class observations from one graph incarnation. Their commit observations
@@ -27345,44 +27193,78 @@ class EntityPropertiesInput(BaseModel):
     type: str
 
 
-class EvalBoxExperiment(BaseModel):
+class EvalBoxRun(BaseModel):
     """
-    A box experiment. `get` returns it with its report; a list and the
-    writes leave the report out.
-    """
-
-    arms: Annotated[
-        list[EvalBoxArm], Field(description='The arms, in the order they were added.')
-    ]
-    created: Annotated[str, Field(description='When it was created, RFC 3339.')]
-    created_by: str | None = None
-    dataset: EvalExperimentDataset
-    id: Annotated[str, Field(description='`exp_` and an opaque suffix.')]
-    kind: Annotated[
-        EvalDatasetKindOrStr,
-        Field(description='Always `boxes`: the kind of the dataset it runs on.'),
-    ]
-    matching: EvalBoxMatching
-    name: str
-    object: Annotated[str, Field(description='`eval_experiment`.')]
-    report: EvalBoxReport | None = None
-
-
-class EvalBoxExperimentList(BaseModel):
-    """
-    `GET /v1/evals/experiments/boxes`: the graph's box experiments, newest
-    first, without their reports.
+    The run of an arm: what it was asked to do and what it cost.
     """
 
-    data: list[EvalBoxExperiment]
-    has_more: bool
-    next_cursor: Annotated[
-        str | None,
+    charged: Money | None = None
+    charged_eur: Annotated[
+        float | None,
         Field(
-            description='Pass as `cursor` for the next page; absent on the last page.'
+            description='What the run charged, in the currency of the prepaid balance, at most\n`reserved_eur`. Set when the run ends. `charged` is the same number with\nits currency.'
         ),
     ] = None
-    object: Annotated[str, Field(description='`list`.')]
+    ended: Annotated[str | None, Field(description='When the run ended, RFC 3339.')] = (
+        None
+    )
+    gpu: str
+    gpu_seconds: Annotated[
+        int | None,
+        Field(
+            description='How long the GPU was held, in seconds, start-up included. Set when the\nrun ends.',
+            ge=0,
+        ),
+    ] = None
+    max_cost: Money | None = None
+    max_eur: Annotated[
+        float,
+        Field(
+            description="The most the run can charge, in the currency of the account's prepaid\nbalance (euros with VAT included, or US dollars with tax not included).\nThe name says EUR and stays for the clients that read it: `max_cost` is\nthe same number with its currency."
+        ),
+    ]
+    max_minutes: Annotated[int, Field(ge=0)]
+    model: str
+    progress: EvalBoxRunProgress | None = None
+    quote: Annotated[
+        EvalRunQuote,
+        Field(
+            description='The price the run is billed at, fixed when the run was created.'
+        ),
+    ]
+    region: str
+    reserved: Money | None = None
+    reserved_eur: Annotated[
+        float,
+        Field(
+            description='What the run holds back from the prepaid balance, in the currency of\nthat balance. `reserved` is the same number with its currency.'
+        ),
+    ]
+    started: Annotated[
+        str | None, Field(description='When the GPU was asked for, RFC 3339.')
+    ] = None
+
+
+class EvalBoxRunEstimate(BaseModel):
+    """
+    The estimate of a run.
+    """
+
+    max_cost: Money | None = None
+    max_eur: Annotated[
+        float,
+        Field(
+            description='The most a run with the default limits charges: what it reserves from\nthe prepaid balance, in the currency of that balance (euros with VAT\nincluded, or US dollars with tax not included). The name says EUR and\nstays for the clients that read it: `max_cost` is the same number with\nits currency.'
+        ),
+    ]
+    quote: EvalRunQuote
+    seconds: Annotated[
+        int,
+        Field(
+            description='About how long the GPU is held, in seconds: the start-up and the\nimages. Start-up seconds are billed.',
+            ge=0,
+        ),
+    ]
 
 
 class EvalDatasetItem(BaseModel):
@@ -27478,6 +27360,80 @@ class EvalDatasetItemsRequest(BaseModel):
     )
     id: str
     items: list[EvalDatasetItem]
+
+
+class EvalModelEstimate(BaseModel):
+    """
+    The estimate of a training run.
+    """
+
+    max_cost: Money | None = None
+    max_eur: Annotated[
+        float,
+        Field(
+            description='The most a run with the default limits charges: what it reserves from the\nprepaid balance, in the currency of that balance (euros with VAT\nincluded, or US dollars with tax not included). The name says EUR and\nstays for the clients that read it: `max_cost` is the same number with\nits currency.'
+        ),
+    ]
+    quote: EvalRunQuote
+    seconds: Annotated[
+        int,
+        Field(
+            description='About how long the GPU is held, in seconds: the start-up, the staging of\nthe images, the steps and the upload. Start-up seconds are billed.',
+            ge=0,
+        ),
+    ]
+
+
+class EvalModelRun(BaseModel):
+    """
+    The run of a model: what it was asked to do and what it cost.
+    """
+
+    attempts: Annotated[int, Field(description='The pods the run used (1 to 3).', ge=0)]
+    charged: Money | None = None
+    charged_eur: Annotated[
+        float | None,
+        Field(
+            description='What the run charged, in the currency of the prepaid balance, at most\n`reserved_eur`. Set when the run ends. `charged` is the same number with\nits currency.'
+        ),
+    ] = None
+    ended: Annotated[str | None, Field(description='When the run ended, RFC 3339.')] = (
+        None
+    )
+    gpu: str
+    gpu_seconds: Annotated[
+        int | None,
+        Field(
+            description='How long the GPUs were held in all, in seconds, start-up included.',
+            ge=0,
+        ),
+    ] = None
+    max_cost: Money | None = None
+    max_eur: Annotated[
+        float,
+        Field(
+            description="The most the run can charge, in the currency of the account's prepaid\nbalance (euros with VAT included, or US dollars with tax not included).\nThe name says EUR and stays for the clients that read it: `max_cost` is\nthe same number with its currency."
+        ),
+    ]
+    max_minutes: Annotated[int, Field(ge=0)]
+    progress: EvalModelProgress | None = None
+    quote: Annotated[
+        EvalRunQuote,
+        Field(
+            description='The price the run is billed at, fixed when the run was created.'
+        ),
+    ]
+    region: str
+    reserved: Money | None = None
+    reserved_eur: Annotated[
+        float,
+        Field(
+            description='What the run holds back from the prepaid balance, for all its pods, in\nthe currency of that balance. `reserved` is the same number with its\ncurrency.'
+        ),
+    ]
+    started: Annotated[
+        str | None, Field(description='When the first pod was asked for, RFC 3339.')
+    ] = None
 
 
 class EvalRunAnswer(BaseModel):
@@ -28356,6 +28312,78 @@ class WorkflowTurnClaimResponse(BaseModel):
     task: WorkflowTurnTask | None = None
 
 
+class EvalBoxArm(BaseModel):
+    """
+    One arm: a model's predictions.
+    """
+
+    added: Annotated[str, Field(description='When the arm was added, RFC 3339.')]
+    categories: Annotated[
+        dict[str, int] | None,
+        Field(
+            description="What the file's labels meant when the arm was added: the file's label\ntoken (a `coco_results` `category_id`, a JSONL label name) to the stable\nid of the dataset's label. The report reads the arm through it, so a\nrename, a reorder or a removal of a label never changes what the arm\nmeans. An arm added before this field has none and is read with the\ndataset's current labels."
+        ),
+    ] = None
+    format: EvalBoxPredictionsFormatOrStr
+    model: Annotated[
+        str | None, Field(description='The model and its checkpoint, free text.')
+    ] = None
+    name: Annotated[str, Field(description="The arm's name, unique in the experiment.")]
+    params: Annotated[
+        dict[str, str] | None,
+        Field(description='The settings the predictions were made with, free text.'),
+    ] = None
+    predictions: Annotated[
+        str | None,
+        Field(
+            description="The SHA-256 of the graph's file that holds the predictions\n(`POST /v1/files`). An arm that runs a model has none until its run is\n`done`: the run uploads the file."
+        ),
+    ] = None
+    reason: EvalBoxArmReasonOrStr | None = None
+    run: EvalBoxRun | None = None
+    status: EvalBoxArmStatusOrStr | None = None
+
+
+class EvalBoxExperiment(BaseModel):
+    """
+    A box experiment. `get` returns it with its report; a list and the
+    writes leave the report out.
+    """
+
+    arms: Annotated[
+        list[EvalBoxArm], Field(description='The arms, in the order they were added.')
+    ]
+    created: Annotated[str, Field(description='When it was created, RFC 3339.')]
+    created_by: str | None = None
+    dataset: EvalExperimentDataset
+    id: Annotated[str, Field(description='`exp_` and an opaque suffix.')]
+    kind: Annotated[
+        EvalDatasetKindOrStr,
+        Field(description='Always `boxes`: the kind of the dataset it runs on.'),
+    ]
+    matching: EvalBoxMatching
+    name: str
+    object: Annotated[str, Field(description='`eval_experiment`.')]
+    report: EvalBoxReport | None = None
+
+
+class EvalBoxExperimentList(BaseModel):
+    """
+    `GET /v1/evals/experiments/boxes`: the graph's box experiments, newest
+    first, without their reports.
+    """
+
+    data: list[EvalBoxExperiment]
+    has_more: bool
+    next_cursor: Annotated[
+        str | None,
+        Field(
+            description='Pass as `cursor` for the next page; absent on the last page.'
+        ),
+    ] = None
+    object: Annotated[str, Field(description='`list`.')]
+
+
 class EvalDataset(BaseModel):
     """
     An Evals dataset: a name, a kind, the settings it is graded with, and
@@ -28515,6 +28543,36 @@ class EvalLabelResponse(BaseModel):
         int | None, Field(description='Results labeled by this call.', ge=0)
     ] = None
     trace: EvalTrace
+
+
+class EvalModel(BaseModel):
+    """
+    A trained model: its training run, as the API shows it.
+    """
+
+    base: EvalModelBase
+    created: Annotated[str, Field(description='RFC 3339.')]
+    created_by: str | None = None
+    datasets: list[EvalModelDataset]
+    figures: EvalModelFigures
+    id: Annotated[str, Field(description='`mdl_` and 24 hex characters.')]
+    name: str
+    object: Annotated[str, Field(description='`eval_model`.')]
+    outputs: EvalModelOutputs
+    params: Annotated[
+        dict[str, str] | None, Field(description='The params after defaults.')
+    ] = None
+    reason: EvalBoxArmReasonOrStr | None = None
+    recipe: Annotated[str, Field(description='The recipe that trained it.')]
+    run: EvalModelRun
+    runs_with: Annotated[
+        str | None, Field(description='The detect model that runs the weights.')
+    ] = None
+    source: Annotated[str, Field(description='`trained`.')]
+    status: EvalModelStatus
+    task: Annotated[
+        str, Field(description='`detect`: the task of the model that runs the weights.')
+    ]
 
 
 class EvalResults(BaseModel):
