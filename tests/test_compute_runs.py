@@ -153,3 +153,34 @@ def test_a_status_a_reason_and_a_unit_of_a_newer_server_do_not_fail_the_page() -
     assert row.reason == "gpu_on_fire"
     assert row.progress is not None and row.progress.unit == "tiles"
     assert page.incomplete[0].reason == "moved"
+
+
+def test_a_row_names_the_currency_of_its_money_and_a_newer_currency_does_not_fail_the_page() -> None:
+    usd = {
+        **ARM_ROW,
+        "max_cost": {"amount": 5.0, "currency": "usd"},
+        "reserved": {"amount": 1.43, "currency": "usd"},
+        "charged_eur": 0.12,
+        "charged": {"amount": 0.12, "currency": "usd"},
+    }
+    newer = {**TRAIN_ROW, "max_cost": {"amount": 3.0, "currency": "gbp"}}
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"object": "list", "data": [usd, newer, ARM_ROW], "has_more": False, "incomplete": []},
+        )
+
+    with LbbClient("http://h", graph="main", transport=httpx.MockTransport(handler)) as client:
+        page = client.compute.runs()
+    row, later, bare = page.data
+    # `max_eur` keeps its number; on a USD account it is a dollar amount, and `max_cost` says so.
+    assert row.max_eur == 5.0
+    assert row.max_cost is not None
+    assert (row.max_cost.amount, row.max_cost.currency) == (5.0, models.MoneyCurrency.usd)
+    assert row.reserved is not None and row.reserved.amount == 1.43
+    assert row.charged is not None and row.charged.currency == models.MoneyCurrency.usd
+    # A currency that this SDK does not know stays a plain string.
+    assert later.max_cost is not None and later.max_cost.currency == "gbp"
+    # A server that does not name the currency leaves the new fields out.
+    assert bare.max_cost is None and bare.reserved is None and bare.charged is None
