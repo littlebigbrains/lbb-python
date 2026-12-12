@@ -2556,8 +2556,13 @@ class _AsyncEvalsNamespace(_EvalsNamespace):
     ) -> models.EvalModelLogs:
         return cast(models.EvalModelLogs, await super().model_logs(model_id, cursor=cursor))
 
-    async def cancel_model(self, model_id: str) -> models.EvalModel:
-        return cast(models.EvalModel, await super().cancel_model(model_id))
+    async def cancel_model(
+        self, model_id: str, *, idempotency_key: str | None = None
+    ) -> models.EvalModel:
+        return cast(
+            models.EvalModel,
+            await super().cancel_model(model_id, idempotency_key=idempotency_key),
+        )
 
     async def continue_model(self, model_id: str, name: str, **kwargs: Any) -> models.EvalModel:
         return cast(models.EvalModel, await super().continue_model(model_id, name, **kwargs))

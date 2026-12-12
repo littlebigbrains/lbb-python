@@ -767,5 +767,341 @@ class TrainingRunTests(unittest.TestCase):
         self.assertEqual(seen[2].url.params["cursor"], "c0.0")
 
 
+MODEL_ID = "mdl_0123456789abcdef01234567"
+QUOTE = {
+    "eur_per_hour": 0.7134,
+    "per_hour": {"amount": 0.7134, "currency": "usd"},
+    "locked_until": "2026-12-12T10:05:00Z",
+}
+TRAINED: dict[str, Any] = {
+    "id": MODEL_ID,
+    "object": "eval_model",
+    "name": "d4c-s1",
+    "source": "trained",
+    "task": "detect",
+    "status": "queued",
+    "run": {
+        "gpu": "fake-gpu-24",
+        "region": "EU-RO-1",
+        "quote": QUOTE,
+        "max_eur": 5,
+        "max_cost": {"amount": 5, "currency": "usd"},
+        "max_minutes": 60,
+        "reserved_eur": 5,
+        "reserved": {"amount": 5, "currency": "usd"},
+        "attempts": 1,
+    },
+    "recipe": "train-a",
+    "base": {"kind": "recipe"},
+    "datasets": [{"id": "ds_1", "role": "train", "items": 4}],
+    "params": {"epochs": "20"},
+    "figures": {},
+    "outputs": {},
+    "created": "2026-12-12T09:00:00Z",
+}
+
+
+class TrainingRunParameterTests(unittest.TestCase):
+    """The wrappers send what the routes take: evaluations, params, limits and a key."""
+
+    def test_train_model_sends_the_evaluations_the_params_and_the_limits(self) -> None:
+        seen: list[httpx.Request] = []
+        datasets: list[dict[str, Any]] = [
+            {"id": "ds_1", "role": "train", "weight": 2},
+            {"id": "ds_2", "role": "val"},
+        ]
+        evaluate: list[dict[str, Any]] = [
+            {"dataset": "ds_eval"},
+            {"dataset": "ds_eval2", "experiment": "exp_1"},
+        ]
+        with LbbClient(
+            "http://h", graph="drawings", transport=capturing_transport(seen, [{"json": TRAINED}])
+        ) as client:
+            trained = client.evals.train_model(
+                "d4c-s1",
+                recipe="train-a",
+                datasets=datasets,
+                gpu="fake-gpu-24",
+                region="EU-RO-1",
+                params={"epochs": "20"},
+                evaluate=evaluate,
+                max_eur=5,
+                max_minutes=60,
+                idempotency_key="train-d4c-s1-1",
+            )
+        self.assertEqual(seen[0].method, "POST")
+        self.assertEqual(seen[0].url.path, "/v1/evals/models")
+        self.assertEqual(
+            json.loads(seen[0].content),
+            {
+                "name": "d4c-s1",
+                "recipe": "train-a",
+                "datasets": datasets,
+                "params": {"epochs": "20"},
+                "evaluate": evaluate,
+                "run": {
+                    "gpu": "fake-gpu-24",
+                    "region": "EU-RO-1",
+                    "max_eur": 5,
+                    "max_minutes": 60,
+                },
+            },
+        )
+        self.assertEqual(seen[0].headers["idempotency-key"], "train-d4c-s1-1")
+        # The money of the run has its currency next to the old fields.
+        self.assertEqual(trained.run.max_eur, 5)
+        assert trained.run.max_cost is not None
+        assert trained.run.reserved is not None
+        assert trained.run.quote.per_hour is not None
+        self.assertEqual(trained.run.max_cost.amount, 5)
+        self.assertEqual(trained.run.reserved.currency, models.MoneyCurrency.usd)
+        self.assertEqual(trained.run.quote.per_hour.amount, 0.7134)
+        self.assertIsNone(trained.run.charged)
+
+    def test_train_model_without_evaluations_sends_none_and_the_client_makes_the_key(self) -> None:
+        seen: list[httpx.Request] = []
+        with LbbClient(
+            "http://h", graph="drawings", transport=capturing_transport(seen, [{"json": TRAINED}])
+        ) as client:
+            client.evals.train_model(
+                "d4c-s1",
+                recipe="train-a",
+                datasets=[{"id": "ds_1", "role": "train"}],
+                gpu="fake-gpu-24",
+                region="EU-RO-1",
+            )
+        body = json.loads(seen[0].content)
+        self.assertEqual(
+            body,
+            {
+                "name": "d4c-s1",
+                "recipe": "train-a",
+                "datasets": [{"id": "ds_1", "role": "train"}],
+                "params": {},
+                "run": {"gpu": "fake-gpu-24", "region": "EU-RO-1"},
+            },
+        )
+        self.assertNotIn("evaluate", body)
+        self.assertTrue(seen[0].headers["idempotency-key"].startswith("evals.train-model:"))
+
+    def test_estimate_model_writes_nothing_and_shows_the_money_with_its_currency(self) -> None:
+        seen: list[httpx.Request] = []
+        responses: list[dict[str, Any]] = [
+            {
+                "json": {
+                    "seconds": 860,
+                    "quote": QUOTE,
+                    "max_eur": 10,
+                    "max_cost": {"amount": 10, "currency": "usd"},
+                }
+            },
+            {
+                "json": {
+                    "seconds": 192,
+                    "quote": {"eur_per_hour": 0.7134, "locked_until": "2026-12-12T10:05:00Z"},
+                    "max_eur": 1.43,
+                }
+            },
+        ]
+        with LbbClient(
+            "http://h", graph="drawings", transport=capturing_transport(seen, responses)
+        ) as client:
+            estimate = client.evals.estimate_model(
+                recipe="train-a",
+                datasets=[{"id": "ds_1", "role": "train"}],
+                gpu="fake-gpu-24",
+                region="EU-RO-1",
+                params={"epochs": "20"},
+            )
+            old = client.evals.estimate_model(
+                recipe="train-a",
+                datasets=[{"id": "ds_1", "role": "train"}],
+                gpu="fake-gpu-24",
+                region="EU-RO-1",
+            )
+        self.assertEqual(seen[0].url.path, "/v1/evals/models/estimate")
+        self.assertEqual(
+            json.loads(seen[0].content),
+            {
+                "recipe": "train-a",
+                "datasets": [{"id": "ds_1", "role": "train"}],
+                "gpu": "fake-gpu-24",
+                "region": "EU-RO-1",
+                "params": {"epochs": "20"},
+            },
+        )
+        # An estimate writes nothing: no key of its own.
+        self.assertNotIn("idempotency-key", seen[0].headers)
+        assert estimate.max_cost is not None
+        assert estimate.quote.per_hour is not None
+        self.assertEqual(estimate.seconds, 860)
+        self.assertEqual(estimate.max_eur, 10)
+        self.assertEqual(estimate.max_cost.amount, 10)
+        self.assertEqual(estimate.quote.per_hour.amount, 0.7134)
+        # A reply without the twins has the old fields.
+        self.assertIsNone(old.max_cost)
+        self.assertIsNone(old.quote.per_hour)
+        self.assertEqual(old.max_eur, 1.43)
+
+    def test_continue_and_cancel_keep_the_callers_key_and_send_the_run_only_when_it_changes(
+        self,
+    ) -> None:
+        seen: list[httpx.Request] = []
+        responses: list[dict[str, Any]] = [
+            {"json": {**TRAINED, "name": "d4c-s2"}},
+            {"json": {**TRAINED, "name": "d4c-s2"}},
+            {"json": {**TRAINED, "status": "cancelled"}},
+            {"json": {**TRAINED, "status": "cancelled"}},
+        ]
+        run = {"gpu": "fake-gpu-48", "region": "EU-DE-1", "max_eur": 20, "max_minutes": 90}
+        with LbbClient(
+            "http://h", graph="drawings", transport=capturing_transport(seen, responses)
+        ) as client:
+            client.evals.continue_model(MODEL_ID, "d4c-s2")
+            client.evals.continue_model(
+                MODEL_ID,
+                "d4c-s2",
+                run=run,
+                idempotency_key="continue-1",
+            )
+            cancelled = client.evals.cancel_model(
+                MODEL_ID,
+                idempotency_key="stop-1",
+            )
+            client.evals.cancel_model(MODEL_ID)
+        self.assertEqual(seen[0].url.path, "/v1/evals/models/continue")
+        self.assertEqual(seen[0].url.params["id"], MODEL_ID)
+        self.assertEqual(json.loads(seen[0].content), {"name": "d4c-s2"})
+        self.assertTrue(seen[0].headers["idempotency-key"].startswith("evals.continue-model:"))
+        self.assertEqual(json.loads(seen[1].content), {"name": "d4c-s2", "run": run})
+        self.assertEqual(seen[1].headers["idempotency-key"], "continue-1")
+        self.assertEqual(seen[2].url.path, "/v1/evals/models/cancel")
+        self.assertEqual(seen[2].url.params["id"], MODEL_ID)
+        self.assertEqual(seen[2].headers["idempotency-key"], "stop-1")
+        self.assertEqual(cancelled.status, models.EvalModelStatus.cancelled)
+        self.assertTrue(seen[3].headers["idempotency-key"].startswith("evals.cancel-model:"))
+
+    def test_model_logs_passes_the_cursor_and_the_last_page_has_one_too(self) -> None:
+        seen: list[httpx.Request] = []
+        line = {
+            "at": "2026-12-12T09:00:00Z",
+            "level": "info",
+            "source": "model",
+            "text": "step",
+        }
+        responses: list[dict[str, Any]] = [
+            {
+                "json": {
+                    "object": "list",
+                    "data": [line, line],
+                    "has_more": True,
+                    "next_cursor": "c0.2",
+                    "status": "running",
+                }
+            },
+            {
+                "json": {
+                    "object": "list",
+                    "data": [line],
+                    "has_more": False,
+                    "next_cursor": "c0.3",
+                    "status": "done",
+                }
+            },
+        ]
+        with LbbClient(
+            "http://h", graph="drawings", transport=capturing_transport(seen, responses)
+        ) as client:
+            first = client.evals.model_logs(MODEL_ID)
+            second = client.evals.model_logs(
+                MODEL_ID,
+                cursor=first.next_cursor,
+            )
+        self.assertNotIn("cursor", seen[0].url.params)
+        self.assertEqual(seen[1].url.params["cursor"], "c0.2")
+        self.assertTrue(first.has_more)
+        self.assertFalse(second.has_more)
+        self.assertEqual(second.next_cursor, "c0.3")
+        self.assertEqual(second.status, models.EvalModelStatus.done)
+
+    def test_add_run_keeps_the_params_and_the_arms_model_on_the_arm(self) -> None:
+        seen: list[httpx.Request] = []
+        with LbbClient(
+            "http://h", graph="drawings", transport=capturing_transport(seen, [{"json": with_run_arm()}])
+        ) as client:
+            client.evals.experiments.boxes.add_run(
+                EXPERIMENT_ID,
+                "rf-1",
+                model="detector-a",
+                gpu="fake-gpu-24",
+                region="EU-RO-1",
+                max_eur=5,
+                arm_model="detector-a checkpoint 3",
+                params={"imgsz": "1280"},
+                idempotency_key="arm-1",
+            )
+        self.assertEqual(
+            json.loads(seen[0].content),
+            {
+                "name": "rf-1",
+                "run": {
+                    "model": "detector-a",
+                    "gpu": "fake-gpu-24",
+                    "region": "EU-RO-1",
+                    "max_eur": 5,
+                },
+                "model": "detector-a checkpoint 3",
+                "params": {"imgsz": "1280"},
+            },
+        )
+        self.assertEqual(seen[0].headers["idempotency-key"], "arm-1")
+
+
+class AsyncTrainingRunParameterTests(unittest.IsolatedAsyncioTestCase):
+    async def test_the_async_wrappers_send_the_same_parameters(self) -> None:
+        seen: list[httpx.Request] = []
+        responses: list[dict[str, Any]] = [
+            {"json": TRAINED},
+            {"json": {**TRAINED, "name": "d4c-s2"}},
+            {"json": {**TRAINED, "status": "cancelled"}},
+        ]
+        async with AsyncLbbClient(
+            "http://h", graph="drawings", transport=capturing_transport(seen, responses)
+        ) as client:
+            await client.evals.train_model(
+                "d4c-s1",
+                recipe="train-a",
+                datasets=[{"id": "ds_1", "role": "train"}],
+                gpu="fake-gpu-24",
+                region="EU-RO-1",
+                evaluate=[{"dataset": "ds_eval"}],
+                max_eur=5,
+                max_minutes=60,
+                idempotency_key="train-1",
+            )
+            await client.evals.continue_model(
+                MODEL_ID,
+                "d4c-s2",
+                run={"gpu": "fake-gpu-48", "region": "EU-DE-1"},
+                idempotency_key="continue-1",
+            )
+            cancelled = await client.evals.cancel_model(
+                MODEL_ID,
+                idempotency_key="stop-1",
+            )
+        body = json.loads(seen[0].content)
+        self.assertEqual(body["evaluate"], [{"dataset": "ds_eval"}])
+        self.assertEqual(body["run"]["max_eur"], 5)
+        self.assertEqual(body["run"]["max_minutes"], 60)
+        self.assertEqual(seen[0].headers["idempotency-key"], "train-1")
+        self.assertEqual(
+            json.loads(seen[1].content),
+            {"name": "d4c-s2", "run": {"gpu": "fake-gpu-48", "region": "EU-DE-1"}},
+        )
+        self.assertEqual(seen[1].headers["idempotency-key"], "continue-1")
+        self.assertEqual(seen[2].headers["idempotency-key"], "stop-1")
+        self.assertEqual(cancelled.status, models.EvalModelStatus.cancelled)
+
+
 if __name__ == "__main__":
     unittest.main()
