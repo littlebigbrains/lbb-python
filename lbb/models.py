@@ -2199,6 +2199,284 @@ class EvalCocoInfo(BaseModel):
     name: str
 
 
+class EvalCompareBand(BaseModel):
+    """
+    The spread of a metric over runs that should give one number: the models of a
+    seed group, or the re-runs of one model.
+    """
+
+    max: float
+    mean: Annotated[float | None, Field(description='With three or more values.')] = (
+        None
+    )
+    min: float
+    n: Annotated[int, Field(ge=0)]
+    sd: float | None = None
+    source: Annotated[
+        str,
+        Field(
+            description='`seeds` (the models of a seed group), `reruns` (one model tested again on the\nsame column with other predictions) or `borrowed` (a hint from a sibling\ngroup of the same `group`, never used by the rule).'
+        ),
+    ]
+    spread: Annotated[float, Field(description='`max - min`.')]
+
+
+class EvalCompareBase(BaseModel):
+    """
+    The base of a model.
+    """
+
+    family: str | None = None
+    name: str | None = None
+    params: Annotated[int | None, Field(ge=0)] = None
+    revision: str | None = None
+
+
+class EvalCompareChange(BaseModel):
+    """
+    What one model has of an item of a family.
+    """
+
+    a: Annotated[
+        str | None,
+        Field(
+            description='The value for `a` and for `b`; absent when the model has no such item.'
+        ),
+    ] = None
+    b: str | None = None
+    item: Annotated[
+        str,
+        Field(
+            description='A parameter key, a dataset, `base`, `method`, a reward ref, `seed`.'
+        ),
+    ]
+
+
+class EvalCompareEvidenceBasis(Enum):
+    """
+    Where a cell's evidence comes from.
+    """
+
+    same_pod_evaluation = 'same_pod_evaluation'
+    gpu_run_arm = 'gpu_run_arm'
+    reported = 'reported'
+
+
+class EvalCompareFamily(BaseModel):
+    """
+    One factor family of the diff of two models.
+    """
+
+    changes: Annotated[
+        list[EvalCompareChange] | None, Field(description='The items that differ.')
+    ] = None
+    counted: Annotated[
+        bool,
+        Field(
+            description='`true` for the five families that the factor digest holds. `code`, `compute`\nand `parent` are shown and are not counted in `several_factors`.'
+        ),
+    ]
+    differs: Annotated[
+        bool | None,
+        Field(
+            description='`true`, `false`, or absent when a model does not know its value (see\n`unknown_for`).'
+        ),
+    ] = None
+    family: Annotated[
+        str,
+        Field(
+            description='`data`, `base`, `method`, `params`, `seed`, `code`, `compute` or `parent`.'
+        ),
+    ]
+    same: Annotated[
+        list[str] | None,
+        Field(description='A short list of what is the same (at most 20 items).'),
+    ] = None
+    unknown_for: Annotated[
+        list[str] | None,
+        Field(description='Models whose record lists this family as unknown.'),
+    ] = None
+
+
+class EvalCompareFigures(BaseModel):
+    """
+    The counts behind a scored value, at the experiment's confidence threshold.
+    """
+
+    fn: Annotated[int, Field(ge=0)]
+    fp: Annotated[int, Field(ge=0)]
+    precision: float
+    recall: float
+    tp: Annotated[int, Field(ge=0)]
+
+
+class EvalCompareGapReason(Enum):
+    """
+    Why a model has no cell on a column. A column with no entry for a model is
+    `not_tested`.
+    """
+
+    not_tested = 'not_tested'
+    predictions_deleted = 'predictions_deleted'
+    predictions_unreadable = 'predictions_unreadable'
+    run_not_finished = 'run_not_finished'
+    run_failed = 'run_failed'
+    reported_only = 'reported_only'
+
+
+class EvalCompareLimit(BaseModel):
+    """
+    A bound a read hit.
+    """
+
+    limit: Annotated[int, Field(ge=0)]
+    total: Annotated[
+        int | None,
+        Field(description='What there was beyond the limit, when it is known.', ge=0),
+    ] = None
+    what: Annotated[
+        str,
+        Field(
+            description='`models`, `experiments`, `reports`, `arms`, `columns`, `intervals`, `pairs`,\n`points` or `time`.'
+        ),
+    ]
+
+
+class EvalCompareScanCount(BaseModel):
+    """
+    A count of what a read looked at. `total` is what the graph holds, `read` what
+    the read took, `skipped` what it could not use.
+    """
+
+    read: Annotated[int, Field(ge=0)]
+    skipped: Annotated[int, Field(ge=0)]
+    total: Annotated[int, Field(ge=0)]
+
+
+class EvalCompareScorer(BaseModel):
+    """
+    The scorer of a column.
+    """
+
+    name: Annotated[
+        str,
+        Field(
+            description="`box_f1` for a box experiment's arm; the caller's name for a reported\nresult."
+        ),
+    ]
+    params: Annotated[
+        dict[str, str] | None,
+        Field(
+            description="A box experiment's matching rule (`iou`, `centre_scale`, `confidence`), as\ntext. Empty for a reported result."
+        ),
+    ] = None
+    version: Annotated[
+        str | None,
+        Field(
+            description='`b1` for a box experiment; reported: absent when the caller did not state it.'
+        ),
+    ] = None
+
+
+class EvalCompareSeedGroupRef(BaseModel):
+    """
+    The seed group a model is in: the models with the same factors but the seed.
+    """
+
+    key: Annotated[
+        str,
+        Field(
+            description='A stable key of the group: the first 16 hex characters of the blake3 of the\ncanonical factors without the seed (data, base, method and reward, semantic\nparameters).'
+        ),
+    ]
+    size: Annotated[
+        int,
+        Field(
+            description='Models in the group in the part of the graph this read took.',
+            ge=0,
+        ),
+    ]
+
+
+class EvalCompareTest(BaseModel):
+    """
+    The test of a column.
+    """
+
+    dataset: Annotated[
+        str | None, Field(description='The dataset of this graph (`ds_…`).')
+    ] = None
+    examples: Annotated[
+        int | None,
+        Field(
+            description='Scored: the images that count. Reported: the examples the caller states.',
+            ge=0,
+        ),
+    ] = None
+    gold: Annotated[
+        int | None,
+        Field(
+            description="The gold items of this column's label, when the source states them.",
+            ge=0,
+        ),
+    ] = None
+    n_unit: Annotated[
+        str | None, Field(description='What `examples` counts (reported only).')
+    ] = None
+    name: Annotated[
+        str | None,
+        Field(
+            description="What a person calls the test: a dataset's name, or the name a caller reported."
+        ),
+    ] = None
+    reference: Annotated[
+        str | None,
+        Field(
+            description="Scored: the stamp of the labels the arm was scored against (the dataset's\nitems etag, `#` and the scorer's version). Reported: the reference version\nas the caller states it; absent when it is not stated."
+        ),
+    ] = None
+    release: Annotated[
+        str | None,
+        Field(description='A frozen version (`rel_…`) a reported result names.'),
+    ] = None
+
+
+class EvalCompareVerdict(Enum):
+    """
+    What a delta can be called.
+    """
+
+    finding = 'finding'
+    within_seed_noise = 'within_seed_noise'
+    not_distinguishable = 'not_distinguishable'
+    unconfirmed = 'unconfirmed'
+    no_paired_interval = 'no_paired_interval'
+
+
+class EvalCompareWarningCode(Enum):
+    """
+    The fixed list of warnings of a comparison (TF12). The effect of each is fixed
+    too: `different_test`, `different_scorer`, `reference_changed`,
+    `test_settings_differ` and `incomplete` give no delta; `within_seed_noise`,
+    `single_seed`, `several_factors`, `small_test`, `train_test_overlap` and
+    `reported_only` show the delta with the warning; `compute_differs` is
+    information.
+    """
+
+    different_test = 'different_test'
+    different_scorer = 'different_scorer'
+    reference_changed = 'reference_changed'
+    within_seed_noise = 'within_seed_noise'
+    single_seed = 'single_seed'
+    several_factors = 'several_factors'
+    small_test = 'small_test'
+    incomplete = 'incomplete'
+    train_test_overlap = 'train_test_overlap'
+    reported_only = 'reported_only'
+    test_settings_differ = 'test_settings_differ'
+    compute_differs = 'compute_differs'
+
+
 class EvalDatasetDeleted(BaseModel):
     """
     `DELETE /v1/evals/datasets?id=`: the dataset was deleted. A delete
@@ -2386,6 +2664,15 @@ class EvalDescribedDataset(BaseModel):
             description='Its version (a date, a tag, a release name), 1 to 100 characters. Another\ncontent is another version.'
         ),
     ]
+
+
+class EvalEffectBasis(Enum):
+    """
+    How a pair was found.
+    """
+
+    one_factor = 'one_factor'
+    declared_control = 'declared_control'
 
 
 class EvalExampleAdjudicateRequest(BaseModel):
@@ -3115,6 +3402,26 @@ class EvalImportResultCounts(BaseModel):
     update: Annotated[int, Field(ge=0)]
 
 
+class EvalIntervalMethod(Enum):
+    """
+    How an interval was made.
+    """
+
+    paired_bootstrap = 'paired_bootstrap'
+    stated = 'stated'
+
+
+class EvalIntervalMissing(Enum):
+    """
+    Why a delta has no interval.
+    """
+
+    reported = 'reported'
+    not_paired = 'not_paired'
+    too_few_units = 'too_few_units'
+    not_computed = 'not_computed'
+
+
 class EvalItem(BaseModel):
     """
     One result of a query: a hit of a search, or a row of a SPARQL query.
@@ -3160,9 +3467,9 @@ class EvalItemLabelInput(BaseModel):
 
 class EvalItemStatus(Enum):
     """
-    Where a person is with an item of a `boxes` dataset (`status`): `todo`
-    and `skipped` items are left out of scores; an item without a status
-    counts as `done`.
+    Where a person is with an item of a `boxes` or a `values` dataset (`status`):
+    `todo` and `skipped` items are left out of scores and experiments; an item
+    without a status counts as `done`.
     """
 
     todo = 'todo'
@@ -3856,6 +4163,15 @@ class EvalReportedVs(BaseModel):
     ] = None
 
 
+class EvalResultKind(Enum):
+    """
+    What kind of result a column or a cell is.
+    """
+
+    scored = 'scored'
+    reported = 'reported'
+
+
 class Type(Enum):
     log = 'log'
 
@@ -4123,6 +4439,25 @@ class EvalScorePoint(BaseModel):
     score: float
     served_at_seq: Annotated[int, Field(ge=0)]
     total: Annotated[int | None, Field(ge=0)] = None
+
+
+class EvalSeedStatus(Enum):
+    """
+    How far a seed group can be read.
+    """
+
+    group = 'group'
+    single_seed = 'single_seed'
+    unknown_factors = 'unknown_factors'
+
+
+class EvalSeedValue(BaseModel):
+    """
+    One model's value in a band.
+    """
+
+    model: str
+    value: float
 
 
 class EvalSettings(BaseModel):
@@ -16663,6 +16998,146 @@ class EvalCocoImage(BaseModel):
     width: Annotated[int, Field(ge=0)]
 
 
+class EvalCompareColumn(BaseModel):
+    """
+    One column: an exact fingerprint of a result. Two results are on one column
+    only when every field here is equal. A field a reported result does not state
+    is absent, and absent equals nothing: the results of two models that both leave
+    the reference out are still on different columns of the same name.
+    """
+
+    key: Annotated[
+        str,
+        Field(
+            description="`col_` and 24 hex characters of the blake3 of the fingerprint. Stable while\nthe fingerprint is (for a scored column the fingerprint holds the labels'\nstamp, so editing the dataset's labels makes a new column)."
+        ),
+    ]
+    kind: EvalResultKind
+    label: Annotated[str, Field(description='A label of the test, or `all`.')]
+    metric: Annotated[
+        str,
+        Field(
+            description="What is measured: `f1` for a scored column, the scorer's name for a reported\none."
+        ),
+    ]
+    models: Annotated[
+        int, Field(description='How many models have a result on this column.', ge=0)
+    ]
+    scorer: EvalCompareScorer
+    settings: Annotated[
+        dict[str, str] | None,
+        Field(
+            description="How the test was run: the arm's params (scored) or the result's\n`test_settings` (reported)."
+        ),
+    ] = None
+    task: Annotated[str | None, Field(description='`detect` for a scored column.')] = (
+        None
+    )
+    test: EvalCompareTest
+
+
+class EvalCompareEvidence(BaseModel):
+    """
+    The evidence behind a cell: where the number comes from.
+    """
+
+    arm: str | None = None
+    at: Annotated[
+        str | None,
+        Field(
+            description='Scored: when the arm was added. Reported: when it was reported (RFC 3339).'
+        ),
+    ] = None
+    basis: EvalCompareEvidenceBasis
+    by: Annotated[str | None, Field(description='Reported: who reported it.')] = None
+    experiment: Annotated[
+        str | None, Field(description='Scored: the box experiment and the arm.')
+    ] = None
+    file: Annotated[
+        str | None,
+        Field(
+            description='Reported: the File (SHA-256) and the place in it that the number was read\nfrom.'
+        ),
+    ] = None
+    location: str | None = None
+    predictions: Annotated[
+        str | None,
+        Field(
+            description='Scored: the SHA-256 of the predictions file that was scored.'
+        ),
+    ] = None
+
+
+class EvalCompareGap(BaseModel):
+    """
+    A model with no cell on a column, when the reason is not plain `not_tested`.
+    """
+
+    column: str
+    reason: EvalCompareGapReason
+
+
+class EvalCompareInterval(BaseModel):
+    """
+    The interval of a delta.
+    """
+
+    draws: Annotated[
+        int | None,
+        Field(
+            description='A paired bootstrap: its draws (1,000) and the images it resampled.',
+            ge=0,
+        ),
+    ] = None
+    high: float
+    low: float
+    method: EvalIntervalMethod
+    units: Annotated[int | None, Field(ge=0)] = None
+
+
+class EvalCompareScan(BaseModel):
+    """
+    What a read looked at, and what it left. A read that hit a bound says so here:
+    the figures of the answer are then the figures of the part that was read.
+    """
+
+    arms: Annotated[
+        EvalCompareScanCount,
+        Field(
+            description='Arms of the experiments that were read: `read` the ones that joined a model,\n`skipped` the others (see `arms_not_joined`).'
+        ),
+    ]
+    arms_not_joined: Annotated[
+        dict[str, int] | None,
+        Field(
+            description='Why arms did not join a model, by reason: `no_model`, `unknown_model`,\n`external_model`, `no_evidence`, `conflicting_model`, `no_predictions`,\n`dataset_gone`.'
+        ),
+    ] = None
+    complete: Annotated[
+        bool,
+        Field(description='`false` when any bound was hit or any record was skipped.'),
+    ]
+    experiments: EvalCompareScanCount
+    limits: list[EvalCompareLimit] | None = None
+    models: EvalCompareScanCount
+    reports: Annotated[
+        EvalCompareScanCount,
+        Field(
+            description='Experiment reports the read needed: `total` the ones with an arm that could\njoin, `read` the ones it took, `skipped` the ones that failed.'
+        ),
+    ]
+
+
+class EvalCompareWarning(BaseModel):
+    """
+    One warning: a code of the fixed list and a short plain sentence that names
+    what differs.
+    """
+
+    code: EvalCompareWarningCode
+    detail: str
+
+
 class EvalDatasetOrigin(BaseModel):
     """
     The origin of an examples dataset: `{kind}`. Set when the dataset is
@@ -16709,10 +17184,10 @@ class EvalDatasetSource(BaseModel):
 
 class EvalDatasetSummary(BaseModel):
     """
-    `GET /v1/evals/datasets/summary?id=`: a dataset's counts, read from the
-    graph without its items. A `boxes` dataset in the graph answers its items by
-    status and its boxes by label; any other dataset answers `id`, `kind` and
-    `item_count` only.
+    `GET /v1/evals/datasets/summary?id=`: a dataset's counts, read without its
+    pages of items. A `boxes` dataset in the graph answers its items by status and
+    its boxes by label; a `values` dataset answers its items by status; any other
+    dataset answers `id`, `kind` and `item_count` only.
     """
 
     boxes: Annotated[
@@ -16733,7 +17208,7 @@ class EvalDatasetSummary(BaseModel):
     item_count: Annotated[
         int,
         Field(
-            description='Items the dataset holds. For a `boxes` dataset in the graph, the sum of\n`status`.',
+            description='Items the dataset holds. For a dataset with a `status`, the sum of it.',
             ge=0,
         ),
     ]
@@ -17482,6 +17957,27 @@ class EvalModelLogs(BaseModel):
     status: EvalModelStatus
 
 
+class EvalProgressPoint(BaseModel):
+    """
+    One model on the progress of a column.
+    """
+
+    at: Annotated[str, Field(description="The model's creation time, RFC 3339.")]
+    best_so_far: Annotated[bool, Field(description='The point sets a new best.')]
+    color: Annotated[
+        str,
+        Field(
+            description='The colour key of the point: its method or its base family, or `other`.'
+        ),
+    ]
+    decision: EvalModelDecision | None = None
+    kind: EvalResultKind
+    model: str
+    name: str
+    value: float
+    warnings: list[EvalCompareWarning] | None = None
+
+
 class EvalReportedResult(BaseModel):
     """
     A reported result as a model holds it.
@@ -17581,6 +18077,22 @@ class EvalRunInput(BaseModel):
     task: Annotated[str, Field(description='`detect`.')]
     upload: EvalRunInputUpload
     weights: EvalRunInputWeights | None = None
+
+
+class EvalSeedBand(BaseModel):
+    """
+    The noise band of a seed group on one column.
+    """
+
+    column: str
+    reruns: EvalCompareBand | None = None
+    seeds: EvalCompareBand | None = None
+    values: Annotated[
+        list[EvalSeedValue],
+        Field(
+            description='The value of each model of the group that has a cell, in the order of\n`members`.'
+        ),
+    ]
 
 
 class EvalShown(BaseModel):
@@ -25117,6 +25629,116 @@ class EvalCocoExport(BaseModel):
     info: EvalCocoInfo
 
 
+class EvalCompareDelta(BaseModel):
+    """
+    The difference of two models on one column: `value` is `a` minus `b`, and `b` is
+    the baseline (a control, the model of the older run, or the model a read names).
+    """
+
+    a: str
+    a_value: float
+    b: str
+    b_value: float
+    band: EvalCompareBand | None = None
+    column: str
+    interval: EvalCompareInterval | None = None
+    interval_missing: EvalIntervalMissing | None = None
+    value: float
+    verdict: EvalCompareVerdict
+    warnings: list[EvalCompareWarning] | None = None
+
+
+class EvalCompareModel(BaseModel):
+    """
+    A model as the comparison reads name it.
+    """
+
+    base: EvalCompareBase
+    control: Annotated[
+        str | None,
+        Field(
+            description='The model this one is meant to differ from in one family (`mdl_…`).'
+        ),
+    ] = None
+    cost: EvalModelCost | None = None
+    created: Annotated[
+        str, Field(description='RFC 3339. For an imported model, when it ran.')
+    ]
+    decision: EvalModelDecision | None = None
+    factor_declared: list[str] | None = None
+    gpu: str | None = None
+    gpu_seconds: Annotated[int | None, Field(ge=0)] = None
+    group: str | None = None
+    id: str
+    method: str | None = None
+    name: str
+    parent: Annotated[
+        str | None,
+        Field(description='The model this one started from or resumed (`mdl_…`).'),
+    ] = None
+    record_source: str | None = None
+    rows: Annotated[
+        int | None,
+        Field(
+            description='The rows the model trained on in all, when the data states them.',
+            ge=0,
+        ),
+    ] = None
+    seed: int | None = None
+    seed_group: EvalCompareSeedGroupRef | None = None
+    source: Annotated[str, Field(description='`trained` or `external`.')]
+    status: EvalModelStatus
+    tags: list[str] | None = None
+    unknown: Annotated[
+        list[str] | None,
+        Field(
+            description='Fields of the record that are not known: a factor that is listed here is\nnever read as equal to the same factor of another model.'
+        ),
+    ] = None
+
+
+class EvalCompareNotComparable(BaseModel):
+    """
+    Results of the two models that are on different columns of the same kind of
+    measure, with why they cannot share a delta, or on a column of one side only.
+    """
+
+    a: Annotated[
+        str | None,
+        Field(
+            description='The column of `a` and the column of `b`; one is absent when the model has no\nresult on a near column.'
+        ),
+    ] = None
+    b: str | None = None
+    warnings: list[EvalCompareWarning] | None = None
+
+
+class EvalEffectPair(BaseModel):
+    """
+    One pair of models and the effect of the factor that differs.
+    """
+
+    a: Annotated[
+        str,
+        Field(
+            description='The newer model of a `one_factor` pair is `a`; of a `declared_control` pair,\nthe model that names the control.'
+        ),
+    ]
+    b: str
+    basis: EvalEffectBasis
+    delta: EvalCompareDelta
+    families: Annotated[
+        list[str],
+        Field(description='The counted families that differ (one for `one_factor`).'),
+    ]
+    warnings: Annotated[
+        list[EvalCompareWarning] | None,
+        Field(
+            description='The warnings of the pair itself (`several_factors`, `compute_differs`); the\nwarnings of the delta are in `delta`.'
+        ),
+    ] = None
+
+
 class EvalExample(BaseModel):
     """
     An example as the server answers it: the mirror of the crate's `Example`.
@@ -25400,6 +26022,29 @@ class EvalModelImportRequest(BaseModel):
     ] = None
 
 
+class EvalModelProgressSeries(BaseModel):
+    """
+    `GET /v1/evals/models/progress`
+    """
+
+    color_by: Annotated[str, Field(description='`method` or `base_family`.')]
+    colors: Annotated[
+        list[str],
+        Field(
+            description='The colour keys that points use: at most five, then `other`.'
+        ),
+    ]
+    column: EvalCompareColumn
+    object: Annotated[str, Field(description='`eval_model_progress`.')]
+    points: Annotated[
+        list[EvalProgressPoint],
+        Field(
+            description='Oldest first. A model with more than one run on the column shows its latest.'
+        ),
+    ]
+    scan: EvalCompareScan
+
+
 class EvalModelResultsRequest(BaseModel):
     """
     `POST /v1/evals/models/results?id=`: reported results of a model, at most 200. A
@@ -25412,6 +26057,28 @@ class EvalModelResultsRequest(BaseModel):
         extra='forbid',
     )
     results: list[EvalReportedResultInput]
+
+
+class EvalModelSeeds(BaseModel):
+    """
+    `GET /v1/evals/models/seeds?id=`
+    """
+
+    bands: list[EvalSeedBand]
+    columns: list[EvalCompareColumn]
+    members: Annotated[
+        list[EvalCompareModel],
+        Field(
+            description="The group's models, the model that was asked for included, oldest first."
+        ),
+    ]
+    model: Annotated[
+        EvalCompareModel, Field(description='The model that was asked for.')
+    ]
+    object: Annotated[str, Field(description='`eval_model_seeds`.')]
+    scan: EvalCompareScan
+    status: EvalSeedStatus
+    warnings: list[EvalCompareWarning] | None = None
 
 
 class EvalRunQuote(BaseModel):
@@ -28173,6 +28840,18 @@ class EntityPropertiesInput(BaseModel):
     type: str
 
 
+class EvalBestTie(BaseModel):
+    """
+    A model that ties with the best one on a column.
+    """
+
+    delta: Annotated[
+        EvalCompareDelta, Field(description="`best` minus this model's value.")
+    ]
+    model: str
+    value: float
+
+
 class EvalBoxRun(BaseModel):
     """
     The run of an arm: what it was asked to do and what it cost.
@@ -28245,6 +28924,55 @@ class EvalBoxRunEstimate(BaseModel):
             ge=0,
         ),
     ]
+
+
+class EvalCompareCell(BaseModel):
+    """
+    One model's result on one column. A model tested more than once on a column
+    shows the latest run (by the arm's `added`, or by `reported_at`); the others are
+    counted in `runs`, and their spread is `rerun_band`.
+    """
+
+    column: str
+    evidence: EvalCompareEvidence
+    figures: EvalCompareFigures | None = None
+    model: str
+    overlap: Annotated[
+        int | None,
+        Field(
+            description="Scored: how many of the scored images were in the model's training data.",
+            ge=0,
+        ),
+    ] = None
+    rerun_band: EvalCompareBand | None = None
+    runs: Annotated[
+        int,
+        Field(
+            description='Distinct runs of this model on this column (distinct predictions files).',
+            ge=0,
+        ),
+    ]
+    stated_ci: Annotated[
+        list[float] | None,
+        Field(
+            description='Reported: the interval the caller stated of `value`. Not a paired interval.'
+        ),
+    ] = None
+    value: float
+    vs_baseline: EvalCompareDelta | None = None
+    warnings: list[EvalCompareWarning] | None = None
+
+
+class EvalCompareResultLine(BaseModel):
+    """
+    The two results of a model pair on one shared column, and their delta.
+    """
+
+    a: EvalCompareCell
+    b: EvalCompareCell
+    column: str
+    delta: EvalCompareDelta | None = None
+    warnings: list[EvalCompareWarning] | None = None
 
 
 class EvalDatasetItem(BaseModel):
@@ -28342,6 +29070,88 @@ class EvalDatasetItemsRequest(BaseModel):
     items: list[EvalDatasetItem]
 
 
+class EvalEffectGroup(BaseModel):
+    """
+    The pairs of one family, the largest delta first.
+    """
+
+    family: Annotated[
+        str,
+        Field(
+            description='`data`, `base`, `method`, `params` or `seed`; a `declared_control` pair that\ndiffers in several families is in `several`, and one that differs in none is in\n`none`.'
+        ),
+    ]
+    pairs: list[EvalEffectPair]
+
+
+class EvalModelDiff(BaseModel):
+    """
+    `GET /v1/evals/models/diff?a=&b=`
+    """
+
+    a: EvalCompareModel
+    b: EvalCompareModel
+    columns: Annotated[
+        list[EvalCompareColumn],
+        Field(
+            description='Every column both models have a result on, scored columns first.'
+        ),
+    ]
+    declared_control: Annotated[
+        bool,
+        Field(
+            description='`true` when `a` is the control of `b`, or `b` of `a`, as the author declared.'
+        ),
+    ]
+    families: Annotated[
+        list[EvalCompareFamily],
+        Field(
+            description='Every factor family: the five of the digest, then `code`, `compute` and\n`parent`.'
+        ),
+    ]
+    families_differing: Annotated[
+        list[str], Field(description='The counted families that differ.')
+    ]
+    not_comparable: list[EvalCompareNotComparable] | None = None
+    object: Annotated[str, Field(description='`eval_model_diff`.')]
+    only_a: Annotated[
+        list[str] | None,
+        Field(
+            description='The columns that only `a` has a result on, and those only `b` has.'
+        ),
+    ] = None
+    only_b: list[str] | None = None
+    results: list[EvalCompareResultLine]
+    scan: EvalCompareScan
+    warnings: Annotated[
+        list[EvalCompareWarning] | None,
+        Field(
+            description='The pair-level warnings: `several_factors`, `compute_differs`.'
+        ),
+    ] = None
+
+
+class EvalModelEffects(BaseModel):
+    """
+    `GET /v1/evals/models/effects`
+    """
+
+    columns: list[EvalCompareColumn]
+    groups: list[EvalEffectGroup]
+    models: Annotated[
+        list[EvalCompareModel], Field(description='The models that the pairs name.')
+    ]
+    object: Annotated[str, Field(description='`eval_model_effects`.')]
+    pairs_total: Annotated[
+        int,
+        Field(
+            description='Pairs that matched, in all, before the bound on listed pairs.',
+            ge=0,
+        ),
+    ]
+    scan: EvalCompareScan
+
+
 class EvalModelEstimate(BaseModel):
     """
     The estimate of a training run.
@@ -28414,6 +29224,43 @@ class EvalModelRun(BaseModel):
     started: Annotated[
         str | None, Field(description='When the first pod was asked for, RFC 3339.')
     ] = None
+
+
+class EvalModelTableRow(BaseModel):
+    """
+    A row of the table: a model, its factors and its results.
+    """
+
+    cells: Annotated[
+        list[EvalCompareCell],
+        Field(
+            description="One cell for each of the answer's columns that the model has a result on."
+        ),
+    ]
+    data: Annotated[
+        list[EvalModelDataset] | None,
+        Field(description='The datasets the model used, with weights and rows.'),
+    ] = None
+    gaps: Annotated[
+        list[EvalCompareGap] | None,
+        Field(
+            description='Columns the model has no cell on, with a reason that is more than\n`not_tested`. A column in neither `cells` nor `gaps` is `not_tested`.'
+        ),
+    ] = None
+    group_key: Annotated[
+        str | None,
+        Field(
+            description='The key of a `group_by` read: the value the row is grouped under.'
+        ),
+    ] = None
+    model: EvalCompareModel
+    params: Annotated[
+        dict[str, str] | None,
+        Field(
+            description='Only the keys of `param_columns`: the parameters whose value differs between\nthe rows of the page.'
+        ),
+    ] = None
+    reward: list[str] | None = None
 
 
 class EvalRunAnswer(BaseModel):
@@ -29292,6 +30139,34 @@ class WorkflowTurnClaimResponse(BaseModel):
     task: WorkflowTurnTask | None = None
 
 
+class EvalBestEntry(BaseModel):
+    """
+    The best model of one column.
+    """
+
+    best: EvalCompareCell
+    candidates: Annotated[
+        int,
+        Field(
+            description='Models with a result on the column, the best one included.',
+            ge=0,
+        ),
+    ]
+    column: str
+    tied: Annotated[
+        list[EvalBestTie] | None,
+        Field(
+            description='The models whose delta to the best has a paired interval that includes 0 (or\na stated interval that does): they are tied with it. A model with no\ninterval to the best is in `unresolved`, not here.'
+        ),
+    ] = None
+    unresolved: Annotated[
+        list[EvalBestTie] | None,
+        Field(
+            description='Models with no paired interval to the best one: LBB cannot say they are\nbehind it.'
+        ),
+    ] = None
+
+
 class EvalBoxArm(BaseModel):
     """
     One arm: a model's predictions.
@@ -29644,6 +30519,50 @@ class EvalModel(BaseModel):
         list[str] | None,
         Field(description='Fields the record does not know (a backfilled model).'),
     ] = None
+
+
+class EvalModelBest(BaseModel):
+    """
+    `GET /v1/evals/models/best`
+    """
+
+    best: list[EvalBestEntry]
+    columns: list[EvalCompareColumn]
+    models: list[EvalCompareModel]
+    object: Annotated[str, Field(description='`eval_model_best`.')]
+    scan: EvalCompareScan
+
+
+class EvalModelTable(BaseModel):
+    """
+    `GET /v1/evals/models/table`
+    """
+
+    baseline: EvalCompareModel | None = None
+    columns: Annotated[
+        list[EvalCompareColumn],
+        Field(
+            description='The columns shown, the ones with the most models first. Cells and gaps name\nthem by `key`.'
+        ),
+    ]
+    columns_total: Annotated[
+        int, Field(description='Columns that exist for the models of the filter.', ge=0)
+    ]
+    group_by: str | None = None
+    has_more: bool
+    next_cursor: str | None = None
+    object: Annotated[str, Field(description='`eval_model_table`.')]
+    param_columns: Annotated[
+        list[str],
+        Field(
+            description='The parameter keys whose value differs between the rows of the page.'
+        ),
+    ]
+    rows: list[EvalModelTableRow]
+    scan: EvalCompareScan
+    total: Annotated[
+        int, Field(description='Models that match the filter, in all.', ge=0)
+    ]
 
 
 class EvalResults(BaseModel):

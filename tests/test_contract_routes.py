@@ -91,6 +91,13 @@ def _client_routes() -> set[tuple[str, str]]:
     return routes
 
 
+_COMPARISON_ROUTES = {
+    ("GET", f"/v1/evals/models/{name}")
+    for name in ("table", "diff", "effects", "seeds", "progress", "best")
+}
+_COMPARISON_LISTED = _COMPARISON_ROUTES & _spec_operations()
+
+
 class ContractRouteCoverage(unittest.TestCase):
     def test_client_source_files_exist(self) -> None:
         self.assertTrue(_OPENAPI.is_file(), f"missing {_OPENAPI}")
@@ -127,6 +134,30 @@ class ContractRouteCoverage(unittest.TestCase):
         }
         self.assertEqual(routes - _client_routes(), set(), "a client method is missing")
         self.assertEqual(routes - _spec_operations(), set(), "a route is not in the contract")
+
+    def test_the_client_calls_the_six_read_routes_of_the_model_comparison_and_no_write(self) -> None:
+        # The six reads live in lbb/model_comparison.py. They are checked against the contract in
+        # the next test, which waits for the server lane, so this branch stays green before
+        # contracts/openapi.json lists the routes.
+        source = (_CLIENT_PACKAGE / "model_comparison.py").read_text()
+        issued = set(_MODEL_REQUEST_CALL.findall(source))
+        self.assertEqual(issued, _COMPARISON_ROUTES)
+        self.assertEqual({method for method, _ in issued}, {"GET"})
+
+    @unittest.skipIf(
+        not _COMPARISON_LISTED,
+        "waits for the server lane: contracts/openapi.json does not list the six "
+        "/v1/evals/models comparison reads yet",
+    )
+    def test_the_six_comparison_reads_are_in_the_contract(self) -> None:
+        # Once the contract lists any of the six, it must list all six, and every route that
+        # lbb/model_comparison.py issues must be in it.
+        self.assertEqual(_COMPARISON_LISTED, _COMPARISON_ROUTES, "the contract lists only some")
+        source = (_CLIENT_PACKAGE / "model_comparison.py").read_text()
+        spec = _spec_operations()
+        self.assertEqual(
+            sorted(route for route in _MODEL_REQUEST_CALL.findall(source) if route not in spec), []
+        )
 
     def test_every_client_route_exists_in_contract(self) -> None:
         spec = _spec_operations() | _NATIVE_PROTOCOL_ROUTES

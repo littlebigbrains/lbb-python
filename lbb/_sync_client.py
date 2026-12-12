@@ -102,6 +102,15 @@ from ._examples_models import EvalExampleSplit, EvalExampleStatus, EvalExampleSu
 from ._records import RecordsNamespace
 from ._workflow_execution import WorkflowTurnReader
 from .integrations import IntegrationsNamespace
+from .model_comparison import (
+    MODEL_COMPARISON_CAPABILITY,
+    EvalModelTable,
+    ModelDecisionFilter,
+    ModelGroupBy,
+    ModelSort,
+    ModelSource,
+    ResultKind,
+)
 from .model_run import ModelRun
 from .sandboxes import _SyncSandboxes
 
@@ -959,6 +968,72 @@ class _SyncEvalsNamespace(_EvalsNamespace):
         self.datasets = _SyncEvalDatasetsNamespace(client)
         self.examples = _SyncEvalExamplesNamespace(client)
         self.experiments = _SyncEvalExperimentsNamespace(client)
+
+    def supports_model_comparison(self) -> bool:
+        """Whether the server has the six comparison reads of models (:meth:`model_table`,
+        :meth:`model_diff`, :meth:`model_effects`, :meth:`model_seeds`, :meth:`model_progress` and
+        :meth:`model_best`): the capability ``model_comparison_reads_v1`` in ``GET /version``. A
+        server without it answers 404 to those routes, and a 404 of :meth:`model_diff` or
+        :meth:`model_seeds` also means a model the graph does not have, so ask here first."""
+        try:
+            self._client._require_capability(MODEL_COMPARISON_CAPABILITY)
+        except LbbCapabilityError:
+            return False
+        return True
+
+    def model_table_pages(
+        self,
+        *,
+        source: ModelSource | None = None,
+        status: str | None = None,
+        method: str | None = None,
+        base_family: str | None = None,
+        tag: str | None = None,
+        decision: ModelDecisionFilter | None = None,
+        group: str | None = None,
+        used: str | None = None,
+        created_from: str | None = None,
+        created_to: str | None = None,
+        param: str | None = None,
+        baseline: str | None = None,
+        column: str | Sequence[str] | None = None,
+        columns: int | None = None,
+        kind: ResultKind | None = None,
+        group_by: ModelGroupBy | None = None,
+        sort: ModelSort | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> Iterator[EvalModelTable]:
+        """Every page of :meth:`model_table`, one page after the other, from the page ``cursor``
+        names. The arguments are those of :meth:`model_table` (``limit`` is the rows of a page). A
+        page is yielded whole, with its own ``columns`` and ``scan``: check ``scan.complete`` of each
+        page before you read the figures as whole."""
+        while True:
+            page = self.model_table(
+                source=source,
+                status=status,
+                method=method,
+                base_family=base_family,
+                tag=tag,
+                decision=decision,
+                group=group,
+                used=used,
+                created_from=created_from,
+                created_to=created_to,
+                param=param,
+                baseline=baseline,
+                column=column,
+                columns=columns,
+                kind=kind,
+                group_by=group_by,
+                sort=sort,
+                limit=limit,
+                cursor=cursor,
+            )
+            yield page
+            if not page.has_more or not page.next_cursor:
+                return
+            cursor = page.next_cursor
 
     def start_run(
         self,

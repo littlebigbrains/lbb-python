@@ -67,6 +67,7 @@ from ._examples_models import (
 from ._version import __version__
 from .bases import StarterTerms, base_terms
 from .entities import ENTITY_ID_KEY_SENTINEL
+from .model_comparison import _ModelComparisonReads
 
 DEFAULT_BASE_URL = "http://127.0.0.1:7400"
 # The integrations API that ``client.integrations`` calls with the same key.
@@ -6671,10 +6672,13 @@ class _ComputeNamespace:
 REPORTED_RESULTS_BATCH_MAX = 200
 
 
-class _EvalsNamespace:
+class _EvalsNamespace(_ModelComparisonReads):
     """Managed evals: traces, labels (thumbs up or down), goldens, runs,
     datasets (:attr:`datasets`), examples of ``examples`` datasets
-    (:attr:`examples`) and experiments (:attr:`experiments`)."""
+    (:attr:`examples`) and experiments (:attr:`experiments`). The comparison
+    reads of models are :meth:`model_table`, :meth:`model_diff`,
+    :meth:`model_effects`, :meth:`model_seeds`, :meth:`model_progress` and
+    :meth:`model_best`."""
 
     def __init__(self, client: _BaseLbbClient) -> None:
         self._client = client
