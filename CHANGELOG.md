@@ -4,6 +4,8 @@ All notable changes to the `littlebigbrain` Python SDK are documented here.
 
 ## Unreleased
 
+## 0.40.0 (2026-12-12)
+
 - Numbers a caller states of a model, and a backfill of models, through two new methods of `client.evals` (the
   async client awaits each). `report_model_results(model_id, results)` (`POST /v1/evals/models/results`) takes 1 to
   200 results of a test that ran outside LBB, `{"test": ..., "scorer": ..., "label": ..., "value": ...}` and the
