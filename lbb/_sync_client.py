@@ -102,6 +102,7 @@ from ._examples_models import EvalExampleSplit, EvalExampleStatus, EvalExampleSu
 from ._records import RecordsNamespace
 from ._workflow_execution import WorkflowTurnReader
 from .integrations import IntegrationsNamespace
+from .model_run import ModelRun
 from .sandboxes import _SyncSandboxes
 
 ImportItem = Mapping[str, Any] | str | bytes
@@ -958,6 +959,26 @@ class _SyncEvalsNamespace(_EvalsNamespace):
         self.datasets = _SyncEvalDatasetsNamespace(client)
         self.examples = _SyncEvalExamplesNamespace(client)
         self.experiments = _SyncEvalExperimentsNamespace(client)
+
+    def start_run(
+        self,
+        name: str,
+        *,
+        journal_dir: str | os.PathLike[str] | None = None,
+        **model: Any,
+    ) -> ModelRun:
+        """Start (or resume) a model that runs outside LBB and return a
+        :class:`lbb.ModelRun` to log it. ``name`` and ``model`` are the arguments of
+        :meth:`start_external_model` (``method``, ``base``, ``datasets``, ``params``,
+        ``hypothesis`` and the others, but no ``idempotency_key``); a param may be a number or a
+        flag, which the run writes as text.
+
+        Every call of the run is written to a journal before it is sent, so a run that cannot
+        reach LBB loses nothing: it goes offline and :func:`lbb.sync_model_journal` sends the
+        journal later. ``journal_dir`` is the folder of the journals, ``.lbb/models`` under the
+        working directory by default. Use the run as a context manager to end the model
+        (``done``, or ``failed`` when the block raises)."""
+        return ModelRun._begin(self, name, journal_dir, model)
 
 
 class _SyncReviewsNamespace(_ReviewsNamespace):

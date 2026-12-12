@@ -6845,6 +6845,231 @@ class _EvalsNamespace:
             or self._client.idempotency_key("evals.continue-model"),
         )
 
+    def start_external_model(
+        self,
+        name: str,
+        *,
+        status: Literal["running", "planned"] | None = None,
+        group: str | None = None,
+        tags: Sequence[str] | None = None,
+        base: Mapping[str, Any] | None = None,
+        architecture: str | None = None,
+        method: str | None = None,
+        parent: Mapping[str, Any] | None = None,
+        control: str | None = None,
+        factor_declared: Sequence[str] | None = None,
+        hypothesis: str | None = None,
+        notes: str | None = None,
+        datasets: Sequence[Mapping[str, Any]] | None = None,
+        reward: Sequence[Mapping[str, Any]] | None = None,
+        params: Mapping[str, str] | None = None,
+        non_semantic: Sequence[str] | None = None,
+        seed: int | None = None,
+        code: Mapping[str, Any] | None = None,
+        compute: Mapping[str, Any] | None = None,
+        idempotency_key: str | None = None,
+    ) -> models.EvalModel:
+        """Start a model that ran outside LBB, or resume it
+        (``POST /v1/evals/models/external``). The model has ``source``
+        ``"external"``, and its page and lineage are those of a model LBB
+        trained. The ``name`` is one model in a graph: the same name is the
+        same model, so a script that starts again finds it. ``status`` is
+        ``"running"`` (default) or ``"planned"`` (a model of a plan that has
+        not started).
+
+        The factors of the model are ``base`` (``{"name": ..., "revision": ...,
+        "family": ..., "params": ..., "sha256": ...}``), ``method`` (lower case:
+        ``"lora"``, ``"sft"``, ``"grpo"``), ``datasets`` (``{"dataset": ...,
+        "release": ..., "role": "train" | "val", "weight": ..., "rows": ...}``),
+        ``reward`` (``{"kind": ..., "ref": ..., "weight": ..., "params": ...}``),
+        ``params`` (strings; a parameter does not change once it is logged),
+        ``non_semantic`` (the keys of ``params`` that do not change what the
+        model is), ``seed``, ``code`` (``{"commit": ..., "dirty": ...,
+        "command": ...}``) and ``compute`` (``{"supplier": ..., "gpu": ...,
+        "count": ..., "region": ...}``). Its intent is ``control`` (the model it
+        should differ from, by id or name), ``factor_declared`` (the families
+        it means to change: ``"data"``, ``"base"``, ``"method"``,
+        ``"params"``, ``"seed"``, ``"code"``, ``"compute"``), ``hypothesis``,
+        ``group``, ``tags`` and ``notes``. ``parent`` is ``{"model": ...,
+        "relation": "finetuned_from" | "continued_from"}``.
+
+        A name that a model LBB trained holds is ``409 model_source_conflict``.
+        ``idempotency_key`` is a key of yours; the client makes one when you
+        pass none. :meth:`update_external_model` adds to the model while it
+        runs, :meth:`log_model_metrics` sends its curves and
+        :meth:`finish_external_model` ends it."""
+        fields: dict[str, Any] = {
+            "status": status,
+            "group": group,
+            "tags": tags,
+            "base": base,
+            "architecture": architecture,
+            "method": method,
+            "parent": parent,
+            "control": control,
+            "factor_declared": factor_declared,
+            "hypothesis": hypothesis,
+            "notes": notes,
+            "datasets": datasets,
+            "reward": reward,
+            "params": params,
+            "non_semantic": non_semantic,
+            "seed": seed,
+            "code": code,
+            "compute": compute,
+        }
+        body: dict[str, Any] = {"name": name}
+        body.update({key: value for key, value in fields.items() if value is not None})
+        return self._client._model_request(
+            models.EvalModel,
+            "POST",
+            "/v1/evals/models/external",
+            body=body,
+            idempotency_key=idempotency_key
+            or self._client.idempotency_key("evals.start-external-model"),
+        )
+
+    def update_external_model(
+        self,
+        model_id: str,
+        *,
+        params: Mapping[str, str] | None = None,
+        non_semantic: Sequence[str] | None = None,
+        tags: Sequence[str] | None = None,
+        notes: str | None = None,
+        outputs: Sequence[Mapping[str, Any]] | None = None,
+        figures: Mapping[str, Any] | None = None,
+        step: int | None = None,
+    ) -> models.EvalModel:
+        """Add to a model that runs outside LBB
+        (``POST /v1/evals/models/external/update``). ``params`` are added: a key
+        that is already logged with another value is ``409 param_conflict``,
+        and with the same value it changes nothing. ``tags`` are added;
+        ``notes`` replace the notes. ``outputs`` name files by SHA-256:
+        ``{"kind": "weights" | "adapter" | "config" | "metrics" | "log" |
+        "samples" | "rewards" | "code" | "other", "sha256": ..., "uri": ...}``
+        (``uri`` is where an object outside LBB is). ``figures`` is
+        ``{"steps_done": ..., "steps_planned": ..., "epochs": ...,
+        "images_seen": ..., "train_seconds": ...}`` and ``step`` is the step the
+        script has reached. A call with no argument is a heartbeat: it tells
+        the server that the script still runs (a running model with no
+        heartbeat for 24 hours shows ``stopped``). A model that has ended
+        answers ``409 model_finished``. The call can be sent again: the client
+        retries it when the connection fails."""
+        fields: dict[str, Any] = {
+            "params": params,
+            "non_semantic": non_semantic,
+            "tags": tags,
+            "notes": notes,
+            "outputs": outputs,
+            "figures": figures,
+            "step": step,
+        }
+        return self._client._model_request(
+            models.EvalModel,
+            "POST",
+            "/v1/evals/models/external/update",
+            params={"id": model_id},
+            body={key: value for key, value in fields.items() if value is not None},
+            options={"retry": True},
+        )
+
+    def finish_external_model(
+        self,
+        model_id: str,
+        status: Literal["done", "failed", "stopped"],
+        *,
+        figures: Mapping[str, Any] | None = None,
+        cost: Mapping[str, Any] | None = None,
+        outputs: Sequence[Mapping[str, Any]] | None = None,
+        params: Mapping[str, str] | None = None,
+        non_semantic: Sequence[str] | None = None,
+    ) -> models.EvalModel:
+        """End a model that runs outside LBB
+        (``POST /v1/evals/models/external/finish``) with ``status`` ``"done"``,
+        ``"failed"`` or ``"stopped"``. The server then writes the one curve
+        file of its metrics. ``figures``, ``outputs``, ``params`` and
+        ``non_semantic`` are as for :meth:`update_external_model`. ``cost`` is
+        what the training cost, as you report it: ``{"amount": ...,
+        "currency": "eur" | "usd", "source": "reported" | "unknown"}`` (the
+        amount is in whole units of the currency). A repeat with the same
+        status answers the model as it stands, so the client retries the call
+        when the connection fails."""
+        fields: dict[str, Any] = {
+            "figures": figures,
+            "cost": cost,
+            "outputs": outputs,
+            "params": params,
+            "non_semantic": non_semantic,
+        }
+        body: dict[str, Any] = {"status": status}
+        body.update({key: value for key, value in fields.items() if value is not None})
+        return self._client._model_request(
+            models.EvalModel,
+            "POST",
+            "/v1/evals/models/external/finish",
+            params={"id": model_id},
+            body=body,
+            options={"retry": True},
+        )
+
+    def log_model_metrics(
+        self, model_id: str, points: Sequence[Mapping[str, Any]]
+    ) -> models.EvalModelMetricsReceipt:
+        """Send metric points of a model (``POST /v1/evals/models/metrics``): at
+        most 1,000 in one call (more is ``400 metric_points_limit``, as is a
+        model that would pass its limit of names or points). A point is
+        ``{"step": ..., "name": ..., "value": ..., "at": ..., "context": ...}``:
+        ``name`` is ``[a-z0-9_./-]``, 1 to 100 characters (``"train/loss"``),
+        ``at`` is optional (milliseconds since the Unix epoch) and ``context``
+        is at most 8 pairs of strings (``{"split": "val"}``). A point with the
+        same step, name and context as one the model holds is kept once, the
+        later value winning, so the call can be sent again: the client retries
+        it when the connection fails. A model holds at most 1,000 calls of
+        points, so send full batches: :class:`lbb.ModelRun` does. The receipt
+        counts the ``accepted`` and ``duplicates`` of the call and what the
+        model holds (``points``, ``names``, ``last_step``)."""
+        return self._client._model_request(
+            models.EvalModelMetricsReceipt,
+            "POST",
+            "/v1/evals/models/metrics",
+            params={"id": model_id},
+            body={"points": list(points)},
+            options={"retry": True},
+        )
+
+    def note_model(
+        self,
+        model_id: str,
+        *,
+        hypothesis: str | None = None,
+        decision: Literal["keep", "drop", "park"] | None = None,
+        decision_note: str | None = None,
+        tags: Sequence[str] | None = None,
+        notes: str | None = None,
+    ) -> models.EvalModel:
+        """Record the intent and the decision about a model that ran outside
+        LBB (``POST /v1/evals/models/note``). A field you do not pass is not
+        changed. ``hypothesis`` (at most 2,000 characters), ``decision_note``
+        and ``notes`` replace what the model holds; ``tags`` are added;
+        ``decision`` is ``"keep"``, ``"drop"`` or ``"park"``. The call can be
+        sent again: the client retries it when the connection fails."""
+        fields: dict[str, Any] = {
+            "hypothesis": hypothesis,
+            "decision": decision,
+            "decision_note": decision_note,
+            "tags": tags,
+            "notes": notes,
+        }
+        return self._client._model_request(
+            models.EvalModel,
+            "POST",
+            "/v1/evals/models/note",
+            params={"id": model_id},
+            body={key: value for key, value in fields.items() if value is not None},
+            options={"retry": True},
+        )
+
     def summary(self) -> Any:
         """Settings, golden counts, unlabeled traces, the latest run, and the score by commit."""
         return self._client._request("GET", "/v1/evals")
