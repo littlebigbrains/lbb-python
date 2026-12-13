@@ -42,7 +42,8 @@ What a reader keeps in mind:
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+import re
+from collections.abc import Callable, Mapping, Sequence
 from enum import Enum
 from typing import TYPE_CHECKING, Annotated, Any, Literal, cast
 
@@ -58,12 +59,20 @@ if TYPE_CHECKING:
 #: also means a model the graph does not have, so check
 #: :meth:`~lbb.client._EvalsNamespace.supports_model_comparison` first.
 MODEL_COMPARISON_CAPABILITY = "model_comparison_reads_v1"
+MODEL_COMPARISON_DIRECTION_CAPABILITY = "model_comparison_direction_v1"
 
 #: Columns a read of the table names or shows at most.
 MODEL_TABLE_COLUMNS_MAX = 50
 
 
 # ---- vocabulary ----------------------------------------------------------------------------------
+
+
+class EvalCompareDirection(str, Enum):
+    """The caller's ranking for this read, not a stored property of the scorer."""
+
+    higher = "higher"
+    lower = "lower"  # type: ignore[assignment]  # The public enum member shadows str.lower().
 
 
 class EvalResultKind(str, Enum):
@@ -697,7 +706,7 @@ class EvalEffectPair(_CompareModel):
 
 
 class EvalEffectGroup(_CompareModel):
-    """The pairs of one family, the largest difference first."""
+    """Pairs in server order: smallest signed difference first for ``lower``, largest otherwise."""
 
     family: Annotated[
         str,
@@ -713,6 +722,7 @@ class EvalModelEffects(_CompareModel):
     """``GET /v1/evals/models/effects``"""
 
     object: Annotated[str, Field(description="`eval_model_effects`.")]
+    direction: EvalCompareDirection | None = None
     columns: list[EvalCompareColumn]
     models: Annotated[list[EvalCompareModel], Field(description="The models the pairs name.")]
     groups: list[EvalEffectGroup]
@@ -790,6 +800,7 @@ class EvalModelProgressSeries(_CompareModel):
     """``GET /v1/evals/models/progress``"""
 
     object: Annotated[str, Field(description="`eval_model_progress`.")]
+    direction: EvalCompareDirection | None = None
     column: EvalCompareColumn
     color_by: Annotated[str, Field(description="`method` or `base_family`.")]
     colors: Annotated[
@@ -832,7 +843,7 @@ class EvalBestEntry(_CompareModel):
     unresolved: Annotated[
         list[EvalBestTie] | None,
         Field(
-            description="Models with no paired interval to the best one: LBB cannot say they are "
+            description="Models with no difference interval to the best one: LBB cannot say they are "
             "behind it."
         ),
     ] = None
@@ -842,6 +853,7 @@ class EvalModelBest(_CompareModel):
     """``GET /v1/evals/models/best``"""
 
     object: Annotated[str, Field(description="`eval_model_best`.")]
+    direction: EvalCompareDirection | None = None
     columns: list[EvalCompareColumn]
     models: list[EvalCompareModel]
     best: list[EvalBestEntry]
@@ -857,6 +869,7 @@ ModelGroupBy = str
 ModelSort = Literal["created_desc", "created_asc", "name"]
 ModelEffectFamily = Literal["data", "base", "method", "params", "seed"]
 ModelColorBy = Literal["method", "base_family"]
+ModelDirection = Literal["higher", "lower"] | EvalCompareDirection
 ResultKind = Literal["scored", "reported"]
 
 
@@ -944,11 +957,51 @@ def selector_params(
     )
 
 
+def _ranked_params(direction: ModelDirection | None, params: dict[str, Any]) -> dict[str, Any]:
+    if direction is None:
+        return params
+    if direction not in ("higher", "lower"):
+        raise ValueError("direction must be higher or lower")
+    key = params.get("column")
+    if (
+        not isinstance(key, str)
+        or not re.fullmatch(r"col_[0-9a-fA-F]{24}", key)
+        or params.get("kind", "reported") != "reported"
+    ):
+        raise ValueError("direction requires one exact reported column key")
+    return {**params, "direction": EvalCompareDirection(direction).value}
+
+
+def _check_ranking(
+    answer: EvalModelEffects | EvalModelProgressSeries | EvalModelBest, params: dict[str, Any]
+) -> None:
+    # Old servers can ignore query parameters. Check every answer, even an empty or partial read.
+    if answer.direction != params["direction"]:
+        raise ValueError(f"Server did not acknowledge direction={params['direction']}")
+    columns = [answer.column] if isinstance(answer, EvalModelProgressSeries) else answer.columns
+    if len(columns) > 1 or any(c.key != params["column"] or c.kind != "reported" for c in columns):
+        raise ValueError("Server ranked a different or non-reported column")
+
+
 class _ModelComparisonReads:
     """The six reads. Each returns the model of its route; on the async client the call returns an
     awaitable of it."""
 
     _client: _BaseLbbClient
+
+    def _require_comparison_direction(self) -> None:
+        # Both checks use the same per-client GET /version response.
+        self._client._require_capability(MODEL_COMPARISON_CAPABILITY)
+        self._client._require_capability(MODEL_COMPARISON_DIRECTION_CAPABILITY)
+
+    def _ranked_read(self, params: dict[str, Any], read: Callable[[], Any]) -> Any:
+        # The async namespace overrides this to await both the gate and the parsed answer.
+        if "direction" not in params:
+            return read()
+        self._require_comparison_direction()
+        answer = read()
+        _check_ranking(answer, params)
+        return answer
 
     def model_table(
         self,
@@ -1053,6 +1106,7 @@ class _ModelComparisonReads:
         label: str | None = None,
         test: str | None = None,
         kind: ResultKind | None = None,
+        direction: ModelDirection | None = None,
         family: ModelEffectFamily | None = None,
         limit: int | None = None,
     ) -> EvalModelEffects:
@@ -1060,21 +1114,24 @@ class _ModelComparisonReads:
         (``GET /v1/evals/models/effects``). Choose the measure with ``column``, or with ``metric``,
         ``label``, ``test`` and ``kind``. A pair is two models that differ in exactly one of data,
         base, method, parameters or seed with everything else equal and known, or a model and its
-        declared control. ``groups`` holds the pairs of each family, the largest difference first
-        (``limit`` pairs, 1 to 200, default 50; ``pairs_total`` counts all). The verdict of each
+        declared control. ``groups`` holds pairs of each family, largest signed difference first
+        (``limit`` pairs, 1 to 200, default 50; ``pairs_total`` counts all). With ``direction``,
+        specify one reported ``column`` by key; ``lower`` keeps the smallest differences first
+        without changing the sign of a value, delta or interval. The verdict of each
         difference follows the noise rule: a ``finding`` needs an interval that excludes 0 and a
         difference larger than the seed or re-run spread of the control. The read never fits a model
         across runs."""
+        params = _ranked_params(
+            direction, selector_params(column=column, metric=metric, label=label, test=test, kind=kind)
+        )
+        params.update(_drop_none({"family": family, "limit": limit}))
         return cast(
             EvalModelEffects,
-            self._client._model_request(
-                EvalModelEffects,
-                "GET",
-                "/v1/evals/models/effects",
-                params={
-                    **selector_params(column=column, metric=metric, label=label, test=test, kind=kind),
-                    **_drop_none({"family": family, "limit": limit}),
-                },
+            self._ranked_read(
+                params,
+                lambda: self._client._model_request(
+                    EvalModelEffects, "GET", "/v1/evals/models/effects", params=params
+                ),
             ),
         )
 
@@ -1116,6 +1173,7 @@ class _ModelComparisonReads:
         label: str | None = None,
         test: str | None = None,
         kind: ResultKind | None = None,
+        direction: ModelDirection | None = None,
         color_by: ModelColorBy | None = None,
     ) -> EvalModelProgressSeries:
         """One column over time (``GET /v1/evals/models/progress``): a point for each model at its
@@ -1123,17 +1181,19 @@ class _ModelComparisonReads:
         model's ``decision``, and a colour key by ``method`` (default) or ``base_family``
         (``color_by``). The selector must name exactly one column (``column``, or ``metric``,
         ``label``, ``test`` and ``kind``): ``400`` otherwise, with the candidate column keys in the
-        message."""
+        message. With ``direction``, specify one reported ``column`` by key; ``lower`` marks
+        strictly lower records instead of higher ones."""
+        params = _ranked_params(
+            direction, selector_params(column=column, metric=metric, label=label, test=test, kind=kind)
+        )
+        params.update(_drop_none({"color_by": color_by}))
         return cast(
             EvalModelProgressSeries,
-            self._client._model_request(
-                EvalModelProgressSeries,
-                "GET",
-                "/v1/evals/models/progress",
-                params={
-                    **selector_params(column=column, metric=metric, label=label, test=test, kind=kind),
-                    **_drop_none({"color_by": color_by}),
-                },
+            self._ranked_read(
+                params,
+                lambda: self._client._model_request(
+                    EvalModelProgressSeries, "GET", "/v1/evals/models/progress", params=params
+                ),
             ),
         )
 
@@ -1145,19 +1205,24 @@ class _ModelComparisonReads:
         label: str | None = None,
         test: str | None = None,
         kind: ResultKind | None = None,
+        direction: ModelDirection | None = None,
     ) -> EvalModelBest:
         """The best model of each column and the models that tie with it
         (``GET /v1/evals/models/best``). A model is ``tied`` when its difference to the best has an
         interval that includes 0, paired by LBB or stated by the caller. A model with no interval to
         the best is ``unresolved``: LBB cannot say it is behind. A model whose interval excludes 0 is
         in neither list. Narrow the columns with ``column``, or ``metric``, ``label``, ``test`` and
-        ``kind``."""
+        ``kind``. With ``direction``, specify one reported ``column`` by key; ``lower`` selects the
+        lowest value. A rank alone is not evidence of superiority."""
+        params = _ranked_params(
+            direction, selector_params(column=column, metric=metric, label=label, test=test, kind=kind)
+        )
         return cast(
             EvalModelBest,
-            self._client._model_request(
-                EvalModelBest,
-                "GET",
-                "/v1/evals/models/best",
-                params=selector_params(column=column, metric=metric, label=label, test=test, kind=kind),
+            self._ranked_read(
+                params,
+                lambda: self._client._model_request(
+                    EvalModelBest, "GET", "/v1/evals/models/best", params=params
+                ),
             ),
         )

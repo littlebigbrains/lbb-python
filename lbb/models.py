@@ -2252,6 +2252,16 @@ class EvalCompareChange(BaseModel):
     ]
 
 
+class EvalCompareDirection(Enum):
+    """
+    The caller's ranking for this read, not a property of the scorer or column.
+    Neither choice changes values, the sign of a difference or its evidence.
+    """
+
+    higher = 'higher'
+    lower = 'lower'
+
+
 class EvalCompareEvidenceBasis(Enum):
     """
     Where a cell's evidence comes from.
@@ -26946,6 +26956,7 @@ class EvalModelProgressSeries(BaseModel):
         ),
     ]
     column: EvalCompareColumn
+    direction: EvalCompareDirection | None = None
     object: Annotated[str, Field(description='`eval_model_progress`.')]
     points: Annotated[
         list[EvalProgressPoint],
@@ -30056,7 +30067,7 @@ class EvalDatasetItemsRequest(BaseModel):
 
 class EvalEffectGroup(BaseModel):
     """
-    The pairs of one family, the largest delta first.
+    The pairs of one family, largest signed delta first (smallest for `lower`).
     """
 
     family: Annotated[
@@ -30121,6 +30132,7 @@ class EvalModelEffects(BaseModel):
     """
 
     columns: list[EvalCompareColumn]
+    direction: EvalCompareDirection | None = None
     groups: list[EvalEffectGroup]
     models: Annotated[
         list[EvalCompareModel], Field(description='The models that the pairs name.')
@@ -31192,7 +31204,7 @@ class EvalBestEntry(BaseModel):
     unresolved: Annotated[
         list[EvalBestTie] | None,
         Field(
-            description='Models with no paired interval to the best one: LBB cannot say they are\nbehind it.'
+            description='Models with neither a paired nor a stated difference interval to the best\none: LBB cannot say they are behind it.'
         ),
     ] = None
 
@@ -31558,6 +31570,7 @@ class EvalModelBest(BaseModel):
 
     best: list[EvalBestEntry]
     columns: list[EvalCompareColumn]
+    direction: EvalCompareDirection | None = None
     models: list[EvalCompareModel]
     object: Annotated[str, Field(description='`eval_model_best`.')]
     scan: EvalCompareScan

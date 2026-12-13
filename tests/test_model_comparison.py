@@ -17,13 +17,15 @@ from typing import Any
 
 import httpx
 
-from lbb import AsyncLbbClient, LbbClient, LbbError, models
+from lbb import AsyncLbbClient, LbbCapabilityError, LbbClient, LbbError, models
 from lbb import model_comparison as mine
 from lbb._client_base import _EvalsNamespace
 from lbb.model_comparison import (
     MODEL_COMPARISON_CAPABILITY,
+    MODEL_COMPARISON_DIRECTION_CAPABILITY,
     MODEL_TABLE_COLUMNS_MAX,
     EvalBestEntry,
+    EvalCompareDirection,
     EvalCompareVerdict,
     EvalCompareWarningCode,
     EvalIntervalMethod,
@@ -666,6 +668,117 @@ class ModelEffectsSeedsProgressBestTests(unittest.TestCase):
         self.assertEqual(len(seen), 1)
 
 
+VERSION = {"capabilities": ["model_comparison_reads_v1", "model_comparison_direction_v1"]}
+LOWER = {"column": REPORTED_COL, "direction": "lower"}
+LOWER_PROGRESS = {
+    **PROGRESS,
+    "column": REPORTED,
+    "direction": "lower",
+    "points": [
+        {**point, "kind": "reported", "value": value, "best_so_far": True}
+        for point, value in zip(PROGRESS["points"], [8, 3], strict=True)
+    ],
+}
+LOWER_DELTA = {
+    **REPORTED_DELTA,
+    "a_value": 3,
+    "b_value": 8,
+    "value": -5,
+    "interval_missing": None,
+    "interval": {"low": -6, "high": 0, "method": "stated"},
+}
+LOWER_EFFECTS = {
+    **EFFECTS,
+    "direction": "lower",
+    "scan": SCAN_PARTIAL,
+    "groups": [{"family": "params", "pairs": [{**EFFECTS["groups"][0]["pairs"][0], "delta": LOWER_DELTA}]}],
+}
+LOWER_BEST = {
+    **BEST,
+    "direction": "lower",
+    "columns": [REPORTED],
+    "best": [
+        {
+            "column": REPORTED_COL,
+            "best": {**REPORTED_CELL, "value": 3, "stated_ci": [2, 4]},
+            "candidates": 2,
+            "tied": [{"model": M1, "value": 8, "delta": LOWER_DELTA}],
+        }
+    ],
+}
+EMPTY_EFFECTS = {**EFFECTS, "columns": [], "groups": [], "models": [], "pairs_total": 0}
+
+
+class DirectionTests(unittest.TestCase):
+    def test_lower_direction_round_trips_as_a_string(self) -> None:
+        self.assertEqual(EvalCompareDirection.lower, "lower")
+        self.assertIs(EvalCompareDirection("lower"), EvalCompareDirection.lower)
+
+    def test_explicit_direction_checks_version_and_keeps_server_order_and_evidence(self) -> None:
+        seen: list[httpx.Request] = []
+        bodies = (VERSION, LOWER_PROGRESS, LOWER_BEST, LOWER_EFFECTS, {**EMPTY_EFFECTS, "direction": "higher"})
+        with client_with(seen, *({"json": body} for body in bodies)) as client:
+            self.assertTrue(client.evals.supports_model_comparison_direction())
+            progress = client.evals.model_progress(column=REPORTED_COL, direction="lower")
+            best = client.evals.model_best(column=REPORTED_COL, direction=EvalCompareDirection.lower)
+            effects = client.evals.model_effects(column=REPORTED_COL, direction="lower", limit=1)
+            empty = client.evals.model_effects(column=REPORTED_COL, direction="higher")
+        self.assertEqual([r.url.path for r in seen], [
+            "/version", "/v1/evals/models/progress", "/v1/evals/models/best",
+            "/v1/evals/models/effects", "/v1/evals/models/effects",
+        ])
+        self.assertTrue(all(r.method == "GET" and not r.content for r in seen))
+        self.assertTrue(all(r.url.params.get("graph") == "g" for r in seen[1:]))
+        self.assertEqual([params_of(r) for r in seen[1:]], [
+            LOWER, LOWER, {**LOWER, "limit": "1"}, {**LOWER, "direction": "higher"},
+        ])
+        for answer, expected in zip((progress, best, effects, empty), bodies[1:], strict=True):
+            self.assertEqual(answer.model_dump(mode="json", exclude_unset=True), expected)
+        self.assertIs(best.direction, EvalCompareDirection.lower)
+        self.assertIs(empty.direction, EvalCompareDirection.higher)
+
+    def test_neither_capability_is_enough_alone(self) -> None:
+        for bit in (MODEL_COMPARISON_CAPABILITY, MODEL_COMPARISON_DIRECTION_CAPABILITY):
+            seen: list[httpx.Request] = []
+            with client_with(seen, {"json": {"capabilities": [bit]}}) as client:
+                self.assertFalse(client.evals.supports_model_comparison_direction())
+                with self.assertRaises(LbbCapabilityError):
+                    client.evals.model_best(column=REPORTED_COL, direction="higher")
+            self.assertEqual([r.url.path for r in seen], ["/version"])
+
+    def test_ranked_reads_never_fall_back_even_when_empty(self) -> None:
+        seen: list[httpx.Request] = []
+        bodies = (VERSION, EMPTY_EFFECTS, {**LOWER_BEST, "direction": "higher"},
+                  {**LOWER_PROGRESS, "points": [], "direction": None}, {**BEST, "direction": "lower"})
+        with client_with(seen, *({"json": body} for body in bodies)) as client:
+            with self.assertRaisesRegex(ValueError, "direction=lower"):
+                client.evals.model_effects(column=REPORTED_COL, direction="lower")
+            with self.assertRaisesRegex(ValueError, "direction=lower"):
+                client.evals.model_best(column=REPORTED_COL, direction="lower")
+            with self.assertRaisesRegex(ValueError, "direction=lower"):
+                client.evals.model_progress(column=REPORTED_COL, direction="lower")
+            with self.assertRaisesRegex(ValueError, "column"):
+                client.evals.model_best(column=REPORTED_COL, direction="lower")
+        self.assertEqual(len(seen), len(bodies))
+
+    def test_only_exact_reported_columns_on_the_three_ranking_reads(self) -> None:
+        seen: list[httpx.Request] = []
+        with client_with(seen) as client:
+            for params in (
+                {"direction": "lower", "metric": "loss"},
+                {**LOWER, "column": REPORTED_COL + ","},
+                {**LOWER, "column": " " + REPORTED_COL},
+                {**LOWER, "kind": "scored"},
+                {**LOWER, "direction": "LOWER"},
+                {**LOWER, "direction": ""},
+            ):
+                with self.assertRaisesRegex(ValueError, "direction"):
+                    client.evals.model_best(**params)
+            for name in ("model_table", "model_diff", "model_seeds"):
+                self.assertNotIn("direction", inspect.signature(getattr(client.evals, name)).parameters)
+        self.assertEqual(seen, [])
+
+
 class CapabilityAndVocabularyTests(unittest.TestCase):
     def test_supports_model_comparison_reads_the_capability_of_version(self) -> None:
         for body, expected in (
@@ -714,6 +827,7 @@ class CapabilityAndVocabularyTests(unittest.TestCase):
             "model_progress",
             "model_best",
             "supports_model_comparison",
+            "supports_model_comparison_direction",
             "model_table_pages",
         ):
             self.assertTrue(hasattr(_EvalsNamespace, name) or name in vars(_SyncEvalsNamespace), name)
@@ -777,6 +891,59 @@ class AsyncModelComparisonTests(unittest.IsolatedAsyncioTestCase):
         assert table.rows[0].cells[0].vs_baseline is not None
         self.assertEqual(table.rows[0].cells[0].vs_baseline.verdict, "not_distinguishable")
         self.assertFalse(table.scan.complete)
+
+    async def test_ranked_reads_await_both_capabilities_and_check_each_answer(self) -> None:
+        seen: list[httpx.Request] = []
+        bodies = (VERSION, LOWER_EFFECTS, LOWER_PROGRESS, LOWER_BEST, EMPTY_EFFECTS,
+                  {**LOWER_BEST, "direction": "higher"}, {**LOWER_PROGRESS, "direction": None})
+        async with AsyncLbbClient(
+            "http://h", graph="g", transport=capturing_transport(seen, [{"json": b} for b in bodies])
+        ) as client:
+            self.assertTrue(await client.evals.supports_model_comparison_direction())
+            effects = await client.evals.model_effects(column=REPORTED_COL, direction="lower", limit=1)
+            progress = await client.evals.model_progress(
+                column=REPORTED_COL, direction=EvalCompareDirection.lower
+            )
+            best = await client.evals.model_best(column=REPORTED_COL, direction="lower", kind="reported")
+            with self.assertRaisesRegex(ValueError, "direction=lower"):
+                await client.evals.model_effects(column=REPORTED_COL, direction="lower")
+            with self.assertRaisesRegex(ValueError, "direction=lower"):
+                await client.evals.model_best(column=REPORTED_COL, direction="lower")
+            with self.assertRaisesRegex(ValueError, "direction=higher"):
+                await client.evals.model_progress(column=REPORTED_COL, direction="higher")
+        self.assertEqual(len(seen), len(bodies))
+        self.assertEqual(seen[0].url.path, "/version")
+        self.assertEqual([params_of(r) for r in seen[1:]], [
+            {**LOWER, "limit": "1"}, LOWER, {**LOWER, "kind": "reported"},
+            LOWER, LOWER, {**LOWER, "direction": "higher"},
+        ])
+        self.assertIs(progress.direction, EvalCompareDirection.lower)
+        for answer, expected in zip((effects, progress, best), bodies[1:4], strict=True):
+            self.assertEqual(answer.model_dump(mode="json", exclude_unset=True), expected)
+
+    async def test_no_ranked_request_to_an_unsupported_server(self) -> None:
+        for bit in (MODEL_COMPARISON_CAPABILITY, MODEL_COMPARISON_DIRECTION_CAPABILITY):
+            seen: list[httpx.Request] = []
+            transport = capturing_transport(seen, {"json": {"capabilities": [bit]}})
+            async with AsyncLbbClient("http://h", transport=transport) as client:
+                with self.assertRaises(ValueError):
+                    await client.evals.model_effects(metric="error", direction="lower")
+                self.assertEqual(seen, [])
+                with self.assertRaises(LbbCapabilityError):
+                    await client.evals.model_progress(column=REPORTED_COL, direction="lower")
+                self.assertFalse(await client.evals.supports_model_comparison_direction())
+            self.assertEqual([r.url.path for r in seen], ["/version"])
+
+    async def test_no_fallback_on_a_stale_column(self) -> None:
+        seen: list[httpx.Request] = []
+        error = {"error": {"code": "invalid_request", "param": "column", "message": "stale key"}}
+        transport = capturing_transport(seen, [{"json": VERSION}, {"status": 400, "json": error}])
+        async with AsyncLbbClient("http://h", transport=transport) as client:
+            with self.assertRaises(LbbError) as raised:
+                await client.evals.model_best(column=REPORTED_COL, direction="higher")
+        self.assertEqual((raised.exception.status_code, raised.exception.param), (400, "column"))
+        self.assertEqual(raised.exception.code, "invalid_request")
+        self.assertEqual(len(seen), 2)
 
     async def test_the_async_checks_come_before_a_request(self) -> None:
         seen: list[httpx.Request] = []
@@ -976,6 +1143,18 @@ class ContractConformanceTests(unittest.TestCase):
             self.assertEqual(found, [], name)
             generated = getattr(models, name)
             self.assertIsInstance(generated.model_validate(answer), generated, name)
+
+    def test_ranked_answers_match_the_contract_and_generated_models(self) -> None:
+        for name, answer in (
+            ("EvalModelBest", LOWER_BEST),
+            ("EvalModelProgressSeries", LOWER_PROGRESS),
+            ("EvalModelEffects", LOWER_EFFECTS),
+        ):
+            found: list[str] = []
+            problems({"$ref": f"#/components/schemas/{name}"}, answer, name, found)
+            self.assertEqual(found, [], name)
+            generated = getattr(models, name).model_validate(answer)
+            self.assertEqual(generated.model_dump(mode="json")["direction"], "lower")
 
     def test_each_class_has_the_fields_and_enum_values_of_its_generated_twin(self) -> None:
         checked = 0
