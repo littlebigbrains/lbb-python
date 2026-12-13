@@ -130,6 +130,11 @@ from ._examples_models import (
     EvalMeasurements,
 )
 from ._records import RecordsNamespace
+from ._versions import (
+    EvalExamplesImported,
+    _AsyncEvalRightsNamespace,
+    _AsyncEvalVersionsNamespace,
+)
 from ._workflow_execution import AsyncWorkflowTurnReader
 from .bases import StarterTerms, base_terms
 
@@ -2259,6 +2264,28 @@ class _AsyncEvalExamplesNamespace(_EvalExamplesNamespace):
             ),
         )
 
+    async def import_examples(
+        self,
+        dataset: str,
+        source: Mapping[str, Any],
+        *,
+        mapping: Mapping[str, Any] | None = None,
+        dry_run: bool | None = None,
+        via: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> EvalExamplesImported:
+        return cast(
+            EvalExamplesImported,
+            await super().import_examples(
+                dataset,
+                source,
+                mapping=mapping,
+                dry_run=dry_run,
+                via=via,
+                idempotency_key=idempotency_key,
+            ),
+        )
+
 
 class _AsyncEvalBoxExperimentsNamespace(_EvalBoxExperimentsNamespace):
     __doc__ = _EvalBoxExperimentsNamespace.__doc__
@@ -2589,12 +2616,16 @@ class _AsyncEvalsNamespace(_EvalsNamespace):
 
     datasets: _AsyncEvalDatasetsNamespace
     examples: _AsyncEvalExamplesNamespace
+    versions: _AsyncEvalVersionsNamespace
+    rights: _AsyncEvalRightsNamespace
     experiments: _AsyncEvalExperimentsNamespace
 
     def __init__(self, client: _BaseLbbClient) -> None:
         super().__init__(client)
         self.datasets = _AsyncEvalDatasetsNamespace(client)
         self.examples = _AsyncEvalExamplesNamespace(client)
+        self.versions = _AsyncEvalVersionsNamespace(client)
+        self.rights = _AsyncEvalRightsNamespace(client)
         self.experiments = _AsyncEvalExperimentsNamespace(client)
 
     async def supports_model_comparison(self) -> bool:

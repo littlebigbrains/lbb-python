@@ -66,6 +66,13 @@ from ._examples_models import (
     EvalMeasurements,
 )
 from ._version import __version__
+from ._versions import (
+    EvalExamplesImported,
+    _EvalRightsNamespace,
+    _EvalVersionsNamespace,
+    _request_import,
+    _request_upload_url,
+)
 from .bases import StarterTerms, base_terms
 from .entities import ENTITY_ID_KEY_SENTINEL
 from .model_comparison import _ModelComparisonReads
@@ -4358,6 +4365,37 @@ class _FilesNamespace:
             ),
         )
 
+    def upload_url(
+        self,
+        *,
+        name: str,
+        bytes: int,
+        sha256: str,
+        media: str,
+        batch: bool | None = None,
+    ) -> Any:
+        """A signed URL to upload one File without the client's own credential
+        (``POST /v1/files/upload-url``), for a caller that cannot stream the bytes
+        itself, such as an agent on a hosted endpoint: send the bytes in the body
+        of a ``PUT`` to the URL. The URL takes exactly the bytes named here (their
+        size and SHA-256), for 15 minutes, and stores the File as :meth:`upload`
+        does. It needs the server's ``LBB_EXAMPLES_DATASETS`` setting on for the
+        environment (else :class:`LbbError` 409 ``examples_not_enabled``).
+        **The URL is a credential: do not log it.** The answer is a
+        :class:`lbb.FileUploadUrl`, which leaves the URL out of its ``repr``;
+        :func:`lbb.redact_upload_url` makes a form that is safe to print. With
+        ``batch=True`` the URL takes an archive (``.tar`` or ``.tar.zst``), which is
+        stored as one File; an import turns its entries into items."""
+        return _request_upload_url(
+            self._client,
+            name=name,
+            bytes=bytes,
+            sha256=sha256,
+            media=media,
+            batch=batch,
+            params=self._scope(),
+        )
+
     def datasets(self, sha256: str) -> Any:
         """The ``boxes`` datasets that hold one file
         (``GET /v1/files/datasets``), newest dataset first, at most 100: for
@@ -6239,6 +6277,51 @@ class _EvalExamplesNamespace:
             or self._client.idempotency_key("eval-examples.adjudicate"),
         )
 
+    def import_examples(
+        self,
+        dataset: str,
+        source: Mapping[str, Any],
+        *,
+        mapping: Mapping[str, Any] | None = None,
+        dry_run: bool | None = None,
+        via: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> EvalExamplesImported:
+        """Bring items into a dataset from Files, an archive, another dataset, a COCO file or
+        a JSON Lines file (``POST /v1/evals/examples/import``), at most 500 items an import.
+
+        ``source`` is ``{"kind": ...}`` with ``files`` (the SHA-256 of each File, at most 500),
+        ``file`` (the SHA-256 of an archive, a COCO file or a JSON Lines file) or ``dataset`` (a
+        ``boxes`` or ``values`` dataset, copied with stable ids). ``kind`` is ``files``,
+        ``archive``, ``dataset``, ``coco`` or ``jsonl``; ``query``, ``workflow_runs`` and
+        ``reviews`` are not served yet (400 ``import_source_unsupported``). A source holds at most
+        5,000 items; ``offset`` and ``limit`` of ``source`` take a window of at most 500 of them, and
+        the answer's ``next_offset`` is the ``offset`` of the next call. Kind ``files`` takes no window
+        (400): it names at most 500 Files. ``mapping`` is one
+        object: ``key`` (a source field, or ``{"from": "file_name", "strip_ext": True}``), ``slots``
+        (slot name to a source field or ``"file"``), ``labels`` (source label to profile label),
+        ``drop_unmapped``, ``group``, ``independence`` and ``as`` (``gold``).
+
+        **Preview first:** with ``dry_run=True`` nothing is written and the answer has the counts
+        (``read``, ``created``, ``updated``, ``unchanged``), a sample of three items as they would
+        be saved, the rights the items get (data trains by default) and the mapping with its
+        defaults filled in. A label no profile label takes is in ``unmapped_labels`` and the import
+        is refused unless ``drop_unmapped``. Without ``dry_run`` the items are saved in batches of
+        50 by the same rules as :meth:`save`, and an existing item with the same key is replaced by
+        its new state. The client sends an idempotency key unless you pass one: the same import with
+        the same key writes nothing twice. ``via="mcp"`` is for an agent that imports through the MCP
+        tools: the server records it on every annotation and refuses an agent's gold on an item that
+        holds a ``test`` or ``holdout`` split."""
+        return _request_import(
+            self._client,
+            dataset=dataset,
+            source=source,
+            mapping=mapping,
+            dry_run=dry_run,
+            via=via,
+            idempotency_key=idempotency_key,
+        )
+
 
 _EVAL_EXPERIMENT_WAIT_TIMEOUT = 1800.0
 
@@ -6785,7 +6868,8 @@ REPORTED_RESULTS_BATCH_MAX = 200
 class _EvalsNamespace(_ModelComparisonReads):
     """Managed evals: traces, labels (thumbs up or down), goldens, runs,
     datasets (:attr:`datasets`), examples of ``examples`` datasets
-    (:attr:`examples`) and experiments (:attr:`experiments`). The comparison
+    (:attr:`examples`), their dataset versions (:attr:`versions`) and rights
+    (:attr:`rights`), and experiments (:attr:`experiments`). The comparison
     reads of models are :meth:`model_table`, :meth:`model_diff`,
     :meth:`model_effects`, :meth:`model_seeds`, :meth:`model_progress` and
     :meth:`model_best`."""
@@ -6794,6 +6878,8 @@ class _EvalsNamespace(_ModelComparisonReads):
         self._client = client
         self.datasets = _EvalDatasetsNamespace(client)
         self.examples = _EvalExamplesNamespace(client)
+        self.versions = _EvalVersionsNamespace(client)
+        self.rights = _EvalRightsNamespace(client)
         self.experiments = _EvalExperimentsNamespace(client)
 
     def run_models(self) -> models.EvalRunModelList:

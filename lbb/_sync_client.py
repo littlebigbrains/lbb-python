@@ -100,6 +100,7 @@ from ._client_base import (
 )
 from ._examples_models import EvalExampleSplit, EvalExampleStatus, EvalExampleSummary
 from ._records import RecordsNamespace
+from ._versions import _SyncEvalVersionsNamespace
 from ._workflow_execution import WorkflowTurnReader
 from .integrations import IntegrationsNamespace
 from .model_comparison import (
@@ -961,12 +962,14 @@ class _SyncEvalsNamespace(_EvalsNamespace):
     __doc__ = _EvalsNamespace.__doc__
     datasets: _SyncEvalDatasetsNamespace
     examples: _SyncEvalExamplesNamespace
+    versions: _SyncEvalVersionsNamespace
     experiments: _SyncEvalExperimentsNamespace
 
     def __init__(self, client: _BaseLbbClient) -> None:
         super().__init__(client)
         self.datasets = _SyncEvalDatasetsNamespace(client)
         self.examples = _SyncEvalExamplesNamespace(client)
+        self.versions = _SyncEvalVersionsNamespace(client)
         self.experiments = _SyncEvalExperimentsNamespace(client)
 
     def supports_model_comparison(self) -> bool:

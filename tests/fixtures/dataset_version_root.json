@@ -1,0 +1,108 @@
+{
+  "format": "lbb-release/1",
+  "release": "rel_c9010ce7392c57e41328f47e",
+  "dataset": "ds_1765263000000a1b2c3d4e5f6",
+  "name": "v1",
+  "as_of_commit_seq": 1,
+  "created": "2026-12-09T10:00:00Z",
+  "created_by": "account:7",
+  "previous": null,
+  "profile": {
+    "rev": 1,
+    "blake3": "310a3b20cb212411f43a40cf67c7d804ef460f2fdeb0a44984eae16e2e07f34e"
+  },
+  "labels": {
+    "blake3": "27d35f4dc3b2c83db364c2b11e46fd9cbeec8c5b8c84fb4cd15691f2e7374b82",
+    "codes": [
+      1,
+      2,
+      3,
+      4
+    ]
+  },
+  "split_rule": {
+    "rule": "hash",
+    "by": "independence",
+    "seed": "s1",
+    "train": 0.6,
+    "val": 0.2,
+    "test": 0.2
+  },
+  "counts": {
+    "examples": 6,
+    "done": 6,
+    "by_split": {
+      "test": 1,
+      "train": 5
+    },
+    "groups": 3,
+    "test_only": 1,
+    "excluded": 0,
+    "read_before_open_save": 0
+  },
+  "leak": {
+    "group_conflicts": 0,
+    "asset_overlap": 0,
+    "ancestor_overlap": 0,
+    "near_duplicates": 0,
+    "near_duplicate_pairs": [],
+    "near_duplicate_checks": {
+      "image": "checked",
+      "text": "checked"
+    }
+  },
+  "policy": [
+    {
+      "action": "train",
+      "context": {
+        "processor": "gpu-eu-secure",
+        "region": "EU",
+        "purpose": null,
+        "date": null
+      },
+      "result": "partial",
+      "policies": [
+        "pol_grant07",
+        "pol_no09"
+      ],
+      "unknown": 0,
+      "excluded": 1
+    },
+    {
+      "action": "evaluate",
+      "context": {
+        "processor": null,
+        "region": "EU",
+        "purpose": null,
+        "date": null
+      },
+      "result": "permit",
+      "policies": [],
+      "unknown": 0,
+      "excluded": 0
+    }
+  ],
+  "test_only": [
+    {
+      "key": "plan-09-c0",
+      "action": "train",
+      "detail": [
+        {
+          "node": "file:b79d3a7f45fb844773dc15d8dfc28ddb32085fe1b294550263b731f60cce4226",
+          "policy": "pol_no09",
+          "rule": 0,
+          "why": "train is prohibited here"
+        }
+      ]
+    }
+  ],
+  "excluded": [],
+  "pages": [
+    {
+      "key": "pages/0c5c8419a376bfd53e35e35452ed5924402d35febd6dd2745de3f44c03d35bff.jsonl",
+      "examples": 6,
+      "bytes": 14343
+    }
+  ],
+  "digest": "blake3:ec2b2200cd2217d8993c7ccb70aab2104f28a8f31402dc3e4eb9372937f5f9a8"
+}

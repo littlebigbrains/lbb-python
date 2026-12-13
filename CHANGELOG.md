@@ -38,6 +38,50 @@ All notable changes to the `littlebigbrain` Python SDK are documented here.
   check the server capability `evals_measurements_v1` first and raise `LbbCapabilityError` on a server without the route, so
   a 404 is never read as no data. They read the live dataset only: no call takes a version. A server where the examples
   setting is off raises `LbbError` 409 `examples_not_enabled`; a sum over values in two units, 400 `measurement_units_mixed`.
+- Make the dataset version that was previewed. `client.evals.versions.create(...)` takes `expected_commit_seq`,
+  `expected_graph_epoch` and `expected_profile_rev` (an `int` or a canonical decimal string), for the sync and the
+  async client. All three or none: the server answers 400 to a partial pin and the client raises `ValueError` before
+  it sends. They go in the query of `POST /v1/evals/releases` and never in the body, so the request that an
+  idempotency key binds is the same. A moved head or profile is 409 `release_head_moved` and a graph made again 409
+  `graph_epoch_changed`; in both nothing was bound, queued or written. A retry with the same key and the same pin
+  after the head moved answers the version the first call froze; the same key with a new pin is 409
+  `release_head_moved`, so use a new key for a new preview. Rights are read when the build job runs, so the built
+  version can keep out more than the preview showed. `client.evals.versions.pin_of(preview)` reads
+  the three values from the answer of a `dry_run=True` create as a dict that `create(ds, name, **pin)` takes (it
+  raises when the answer lacks one and never fills a value in). A pinned call needs the server capability
+  `dataset_versions_pin_v1` and raises `LbbCapabilityError` without it, because a server that lacks it would ignore
+  the query and freeze the head. `expected_commit_seq` needs `expected_graph_epoch`. A create without the three
+  arguments is the request that has always worked. The answers of a dataset version carry `graph_epoch` and
+  `profile_rev`; `graph_epoch` is a canonical decimal string and the three counters are an `int` or a canonical
+  string.
+
+- Dataset versions, rights, upload URLs and import for datasets of kind `examples`, from a server that has
+  them (capabilities `dataset_versions_v1`, `dataset_rights_v1`, `examples_import_v1` and `file_upload_url_v1`;
+  an older server answers 404 `not_found`, and a server whose `LBB_EXAMPLES_DATASETS` setting is off for the
+  environment answers 409 `examples_not_enabled`). `client.evals.versions` freezes a dataset at one commit:
+  `create(dataset, name, ...)` (`POST /v1/evals/releases`) previews with `dry_run=True`, which writes nothing
+  and answers the counts by split, the leak check, the rights result of each checked use, every item kept for
+  tests only (`root.test_only`) and every item left out (`root.excluded`) with the node, policy, rule and
+  sentence that decided, or a `refusal`; without `dry_run` it queues the version, built in the background, and
+  sends an idempotency key. `list`, `get`, `wait` (read until the version is `visible` or `failed`; raises
+  `TimeoutError` after 10 minutes), `pages` and `rows` read it. A dataset version is `rel_…` on the wire, and
+  the methods take a `version` and send it as the query field `release`. `client.evals.rights` has `draft`
+  (a "do not train" mark, `effect="prohibit"`, applies at once to the dataset or a File and everything derived
+  from it; a permission stays a draft), `get_draft` and `check` (one use for the whole dataset, one `item` or
+  one `version`, with the policies that decided and the first 20 denied items). The client has no method that
+  signs a grant: signing is for an admin in the console, and a hosted environment cannot prove an admin yet
+  (403 `rights_needs_admin`). `client.files.upload_url(name=..., bytes=..., sha256=..., media=..., batch=None)`
+  (`POST /v1/files/upload-url`) answers a `FileUploadUrl`: a signed URL that takes exactly those bytes in a
+  `PUT` for 15 minutes. The URL is a credential: it is left out of the `repr` of the answer, and
+  `lbb.redact_upload_url(url)` gives a form that is safe to log.
+  `client.evals.examples.import_examples(dataset, source, mapping=None, dry_run=None, via=None)`
+  (`POST /v1/evals/examples/import`) brings items in from Files, an archive, another dataset, a COCO file or a
+  JSON Lines file, at most 500 items a call (`offset` and `limit` of `source` take a window of a larger source,
+  and the answer's `next_offset` is where the next call starts); `dry_run=True` answers the counts, a sample of
+  three items, the rights and the mapping without writing. The async client awaits each method. The answer
+  types are `lbb.EvalDatasetVersion*`, `lbb.EvalRights*`, `lbb.EvalExamplesImported` and `lbb.FileUploadUrl`;
+  they keep fields and values of a newer server. They are written by hand until the generated contract has the
+  routes (`tests/test_eval_versions.py` skips each route that the contract lacks).
 
 ## 0.40.0 (2026-12-12)
 
