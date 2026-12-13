@@ -2819,30 +2819,6 @@ class EvalExampleSaveOutcome(Enum):
     unchanged = 'unchanged'
 
 
-class EvalExampleSaved(BaseModel):
-    """
-    The answer for one example of a save.
-    """
-
-    annotation_ids: Annotated[
-        list[str],
-        Field(
-            description="The annotation ids in the order of the request's `annotations`: the\nclient's own, or the ones the server minted."
-        ),
-    ]
-    id: Annotated[
-        str, Field(description='`ex_` and 24 hex of the dataset and the key.')
-    ]
-    key: str
-    outcome: EvalExampleSaveOutcome
-    rev: Annotated[
-        str,
-        Field(
-            description="The example's revision now: pass it as `expected_rev` of the next save."
-        ),
-    ]
-
-
 class EvalExampleSaving(BaseModel):
     """
     A save of an example in parts that is open.
@@ -3007,6 +2983,163 @@ class EvalExamplesCounts(BaseModel):
     examples: Annotated[int, Field(ge=0)]
 
 
+class EvalExamplesImportCounts(BaseModel):
+    """
+    What an import read and did.
+    """
+
+    created: Annotated[int, Field(description='New examples.', ge=0)]
+    dropped_annotations: Annotated[
+        int, Field(description='Annotations dropped (`drop_unmapped`).', ge=0)
+    ]
+    files_stored: Annotated[int, Field(description='Files an archive made.', ge=0)]
+    read: Annotated[
+        int,
+        Field(description='Examples this call took from the source: the window.', ge=0),
+    ]
+    skipped: Annotated[
+        int | None,
+        Field(
+            description='Source entries of the window that this import could not take (an image the graph has no\nFile for, an archive entry that leaves the archive); `problems` names the first few.',
+            ge=0,
+        ),
+    ] = None
+    total: Annotated[
+        int | None,
+        Field(
+            description='Examples the source holds in all (`read` is the window of this call).',
+            ge=0,
+        ),
+    ] = None
+    unchanged: Annotated[
+        int, Field(description='Examples already as the import would write them.', ge=0)
+    ]
+    updated: Annotated[int, Field(description='Examples that changed.', ge=0)]
+
+
+class EvalExamplesImportKind(Enum):
+    """
+    Where the examples of an import come from.
+    """
+
+    files = 'files'
+    archive = 'archive'
+    dataset = 'dataset'
+    coco = 'coco'
+    jsonl = 'jsonl'
+    query = 'query'
+    workflow_runs = 'workflow_runs'
+    reviews = 'reviews'
+
+
+class EvalExamplesImportMapping(BaseModel):
+    """
+    How a source becomes examples (design M11): one object, answered by the dry run.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    as_: Annotated[
+        str | None,
+        Field(
+            alias='as',
+            description='`gold`. (`proposals`, which writes a proposals arm for people to confirm,\ncomes with the experiments leg and is refused now.)',
+        ),
+    ] = None
+    drop_unmapped: Annotated[
+        bool | None,
+        Field(
+            description='Drop the annotations of labels that map to nothing, instead of refusing.'
+        ),
+    ] = None
+    group: Annotated[
+        str | None,
+        Field(
+            description="The source field for an example's report group (`lbbml:group`)."
+        ),
+    ] = None
+    independence: Annotated[
+        str | None,
+        Field(
+            description="The source field for an example's independence group (when the profile says\n`explicit`)."
+        ),
+    ] = None
+    key: Annotated[
+        dict[str, Any] | None,
+        Field(
+            description='How an example\'s key is made: the name of a source field, or `{"from":\n"file_name", "strip_ext": true}`. Default: the file\'s name without its\nextension (`files`, `archive`, `coco`), the dataset item\'s name (`dataset`),\nthe field `key` (`jsonl`).'
+        ),
+    ] = None
+    labels: Annotated[
+        dict[str, str] | None,
+        Field(
+            description="Source label to the profile's label name. A label the mapping does not name\nkeeps its name when the profile has it; else it is listed as unmapped and the\nimport is refused unless `drop_unmapped` is set."
+        ),
+    ] = None
+    slots: Annotated[
+        dict[str, str] | None,
+        Field(
+            description='Slot name to the source field that fills it, or `"file"` for the source\'s\nown File. Default: the profile\'s first slot is `"file"`.'
+        ),
+    ] = None
+
+
+class EvalExamplesImportRights(BaseModel):
+    """
+    The rights the imported examples start with.
+    """
+
+    origin: Annotated[str, Field(description="The dataset's origin kind.")]
+    trainable_by_default: Annotated[
+        bool,
+        Field(
+            description='Whether the examples may train: `true` unless a "do not train" mark on the\ndataset or a File says otherwise.'
+        ),
+    ]
+
+
+class EvalExamplesImportSource(BaseModel):
+    """
+    The source of an import.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    dataset: Annotated[
+        str | None,
+        Field(description='`dataset`: the id of a `boxes` or `values` dataset.'),
+    ] = None
+    file: Annotated[
+        str | None,
+        Field(
+            description='`archive`, `coco`, `jsonl`: the SHA-256 of the archive, the COCO file or the\nJSON Lines file.'
+        ),
+    ] = None
+    files: Annotated[
+        list[str] | None,
+        Field(
+            description='`files`: the SHA-256 of each File (at most 500). `coco`: the Files the\nimages are looked up in (else every File of the graph).'
+        ),
+    ] = None
+    kind: EvalExamplesImportKind
+    limit: Annotated[
+        int | None,
+        Field(
+            description='The most examples this call takes: 1 to 500 (default 500).',
+            ge=0,
+        ),
+    ] = None
+    offset: Annotated[
+        int | None,
+        Field(
+            description="The window of the source this call takes: the examples from this position (default 0), in\nthe source's own order. A source of more than 500 examples is imported by calls with a\ngrowing `offset` until the answer has no `next_offset`.",
+            ge=0,
+        ),
+    ] = None
+
+
 class EvalExamplesLabel(BaseModel):
     """
     One label of the profile with its code and its use.
@@ -3063,23 +3196,6 @@ class EvalExamplesReport(BaseModel):
     object: Annotated[str, Field(description='`examples_report`.')]
     profile_rev: Annotated[int, Field(ge=0)]
     queues: EvalExamplesQueues
-
-
-class EvalExamplesSaved(BaseModel):
-    """
-    `POST /v1/evals/examples`: the examples saved.
-    """
-
-    commit_seq: Annotated[
-        int | None,
-        Field(
-            description='The graph commit of the save; absent when nothing changed.',
-            ge=0,
-        ),
-    ] = None
-    dataset: str
-    object: Annotated[str, Field(description='`example_save`.')]
-    results: list[EvalExampleSaved]
 
 
 class EvalExperimentApplied(BaseModel):
@@ -4144,6 +4260,178 @@ class EvalQueryType(Enum):
     search = 'search'
 
 
+class EvalReleaseConflict(BaseModel):
+    """
+    One conflict of a refused release.
+    """
+
+    key: str
+    kind: Annotated[str, Field(description='`group`, `asset` or `ancestor`.')]
+    splits: list[str]
+
+
+class EvalReleaseCounts(BaseModel):
+    """
+    What a release holds, by count.
+    """
+
+    by_split: dict[str, int]
+    done: Annotated[int, Field(ge=0)]
+    examples: Annotated[int, Field(ge=0)]
+    excluded: Annotated[
+        int,
+        Field(
+            description='Examples left out because their rights do not allow evaluation.',
+            ge=0,
+        ),
+    ]
+    groups: Annotated[int, Field(ge=0)]
+    read_before_open_save: Annotated[
+        int,
+        Field(
+            description='Examples read at their `savingFrom` commit because a save in parts was open.',
+            ge=0,
+        ),
+    ]
+    test_only: Annotated[
+        int,
+        Field(
+            description='Examples a right keeps out of training and holds for evaluation only (in `test`).',
+            ge=0,
+        ),
+    ]
+
+
+class EvalReleaseDigestRef(BaseModel):
+    """
+    The profile revision a release froze and the blake3 of its JSON.
+    """
+
+    blake3: str
+    rev: Annotated[int, Field(ge=0)]
+
+
+class Code(RootModel[int]):
+    root: Annotated[int, Field(ge=0)]
+
+
+class EvalReleaseLabelsRef(BaseModel):
+    """
+    The label codes a release froze and the blake3 of their names.
+    """
+
+    blake3: str
+    codes: list[Code]
+
+
+class EvalReleaseNearChecks(BaseModel):
+    """
+    What the near-duplicate checks did: `checked`, `no_fingerprints` (an image File has no
+    fingerprint, so the image check is incomplete) or `not_checked` (the text check is over its
+    bound of 2,000 examples).
+    """
+
+    image: str
+    text: str
+
+
+class EvalReleaseNearPair(BaseModel):
+    """
+    A pair of near-duplicates across two splits.
+    """
+
+    a: str
+    b: str
+    kind: Annotated[str, Field(description='`image` or `text`.')]
+    score: Annotated[
+        str, Field(description='`<n> bits` (image) or the similarity (text), as text.')
+    ]
+
+
+class EvalReleasePage(BaseModel):
+    """
+    One page object of a release: up to 500 example rows (evaluator truth, never shipped to a pod).
+    """
+
+    dataset: str
+    next_cursor: Annotated[
+        str | None,
+        Field(description='The index of the next page; absent after the last.'),
+    ] = None
+    object: Annotated[str, Field(description='`release_page`.')]
+    page: Annotated[
+        int, Field(description="The index of this page in the root's `pages`.", ge=0)
+    ]
+    pages: Annotated[int, Field(description='Pages the release holds.', ge=0)]
+    release: str
+    rows: Annotated[
+        list[Any],
+        Field(
+            description='The rows: `example`, `key`, `rev`, `split`, `independence`, `group`, `properties`,\n`status`, `labelled_for`, `slots`, `annotations`, `judgments`, `assets`.'
+        ),
+    ]
+
+
+class EvalReleasePageRef(BaseModel):
+    """
+    A page object of a release: its key under the release's prefix, the examples and the bytes.
+    """
+
+    bytes: Annotated[int, Field(ge=0)]
+    examples: Annotated[int, Field(ge=0)]
+    key: str
+
+
+class EvalReleaseRefusal(BaseModel):
+    """
+    Why a release cannot be made: `release_split_conflict` with the first 20 conflicts, or
+    another code of the library (`policy_ancestry_too_large`, ...).
+    """
+
+    code: str
+    conflicts: list[EvalReleaseConflict]
+    message: str
+
+
+class EvalReleaseSplitRule(BaseModel):
+    """
+    How a release splits its examples: `hash` assigns by the blake3 of the seed and the
+    independence group, so every example of one group lands in one split. With `sticky_from`, a
+    group that was `test` or `holdout` in that earlier release stays there.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    by: Annotated[str, Field(description='`independence`.')]
+    rule: Annotated[str, Field(description='`hash`.')]
+    seed: str
+    sticky_from: Annotated[
+        str | None,
+        Field(description='The id of an earlier release of the dataset (`rel_…`).'),
+    ] = None
+    test: float
+    train: float
+    val: float
+
+
+class EvalReleaseSummary(BaseModel):
+    """
+    A visible release in a list.
+    """
+
+    as_of_commit_seq: Annotated[int, Field(ge=0)]
+    by_split: Annotated[dict[str, int], Field(description='Examples in each split.')]
+    digest: Annotated[str, Field(description='`blake3:…`, the digest of the root.')]
+    id: str
+    name: str
+    previous: Annotated[
+        str | None,
+        Field(description='The release this one follows (`dcat:previousVersion`).'),
+    ] = None
+    profile_rev: Annotated[int, Field(ge=0)]
+
+
 class EvalReportedScorer(BaseModel):
     """
     The scorer that made a reported number, as the caller names it. It is not an
@@ -4260,6 +4548,148 @@ class EvalResultKind(Enum):
 
     scored = 'scored'
     reported = 'reported'
+
+
+class EvalRightsAction(Enum):
+    """
+    One of the six actions rights are checked for.
+    """
+
+    label = 'label'
+    evaluate = 'evaluate'
+    train = 'train'
+    send_to_processor = 'send_to_processor'
+    distribute = 'distribute'
+    distribute_weights = 'distribute_weights'
+
+
+class EvalRightsConstraint(BaseModel):
+    """
+    One constraint of a rule: the left operand (`purpose`, `recipient`, `spatial`, `date_time`),
+    the operator (`eq`, `is_any_of`, `lteq`) and the right operand(s).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    left: str
+    op: str
+    right: list[str]
+
+
+class EvalRightsContext(BaseModel):
+    """
+    Where and why a use happens: the context that the constraints of a policy test.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    date: Annotated[str | None, Field(description='`YYYY-MM-DD`.')] = None
+    processor: Annotated[
+        str | None,
+        Field(description='A processor id: `gpu-eu-secure`, `model-anthropic`, ...'),
+    ] = None
+    purpose: str | None = None
+    region: Annotated[str | None, Field(description='`EU`.')] = None
+
+
+class EvalRightsDraft(BaseModel):
+    """
+    A rights draft, or a narrowing in force.
+    """
+
+    action: EvalRightsAction
+    by: Annotated[
+        str | None,
+        Field(
+            description='Who made the policy (`account:<id>`, `key:<id>`), and who signed it (an admin).'
+        ),
+    ] = None
+    commit_seq: Annotated[int | None, Field(ge=0)] = None
+    constraints: list[EvalRightsConstraint]
+    dataset: str
+    effect: Annotated[str, Field(description='`prohibit` or `permit`.')]
+    evidence: str | None = None
+    id: Annotated[str, Field(description='`pol_` and 24 hex.')]
+    nodes: Annotated[
+        list[str],
+        Field(
+            description='The nodes the policy is attached to: `dataset`, `file:<sha256>`. Empty for a draft.'
+        ),
+    ]
+    object: Annotated[str, Field(description='`rights_draft`.')]
+    state: Annotated[
+        str,
+        Field(
+            description='`applied` (the policy is attached and in force) or `draft` (it waits for an admin).'
+        ),
+    ]
+
+
+class EvalRightsDraftRequest(BaseModel):
+    """
+    `POST /v1/evals/rights/draft`: a change of the rights of the dataset or of one File.
+
+    A prohibition (`effect: "prohibit"`, for example "do not train") narrows the rights: any
+    member with write access may make it, and it applies at once, to the node and to everything
+    derived from it. A permission (`effect: "permit"`) widens them: it waits as a draft for an
+    admin in the console to sign it (`POST /v1/evals/rights/sign`).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    action: EvalRightsAction
+    constraints: list[EvalRightsConstraint] | None = None
+    dataset: str
+    effect: Annotated[str, Field(description='`prohibit` or `permit`.')]
+    evidence: Annotated[
+        str | None,
+        Field(
+            description='The SHA-256 of a File of the graph: the signed OK that backs a grant on customer data.'
+        ),
+    ] = None
+    node: Annotated[
+        str | None, Field(description='`dataset` (the default) or `file:<sha256>`.')
+    ] = None
+
+
+class EvalRightsReason(BaseModel):
+    """
+    One reason a decision names: the node, the policy and rule that decided, and a short
+    fixed sentence. `node` is `dataset`, `environment` or `file:<sha256>`; `rule` is the place
+    of the rule in the policy (from 0).
+    """
+
+    node: str
+    policy: str | None = None
+    rule: Annotated[int | None, Field(ge=0)] = None
+    why: str
+
+
+class EvalRightsSignRequest(BaseModel):
+    """
+    `POST /v1/evals/rights/sign`: an admin signs a draft grant in the console and it takes effect.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    dataset: str
+    evidence: Annotated[
+        str | None,
+        Field(
+            description="The SHA-256 of a File of the graph that backs the grant. Required for a dataset whose data\nis the customer's own (`upload`) or shared for one purpose (`restricted`), unless the\ndraft names one."
+        ),
+    ] = None
+    id: Annotated[str, Field(description="The draft's id (`pol_…`).")]
+    node: Annotated[
+        str,
+        Field(
+            description='The node the grant applies to: `dataset` or `file:<sha256>`.'
+        ),
+    ]
 
 
 class Type(Enum):
@@ -5255,6 +5685,71 @@ class FileUploadResponse(BaseModel):
         ),
     ]
     file: FileRecord
+
+
+class FileUploadUrl(BaseModel):
+    """
+    A signed upload URL.
+    """
+
+    batch: bool
+    bytes: Annotated[int, Field(ge=0)]
+    expires_at: Annotated[
+        str, Field(description='When the URL stops working, RFC 3339.')
+    ]
+    expires_in: Annotated[
+        int, Field(description='Seconds the URL is valid (900).', ge=0)
+    ]
+    media: str
+    method: Annotated[str, Field(description='`PUT`.')]
+    name: str
+    object: Annotated[str, Field(description='`file_upload_url`.')]
+    sha256: str
+    url: Annotated[
+        str,
+        Field(
+            description='The URL: send the bytes in the body of a `PUT` (or `POST`) to it, with no\nother credential.'
+        ),
+    ]
+
+
+class FileUploadUrlRequest(BaseModel):
+    """
+    `POST /v1/files/upload-url`: a signed URL to upload one File, or an archive of
+    many (`batch`). The URL is valid 15 minutes and takes exactly these bytes.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    batch: Annotated[
+        bool | None,
+        Field(
+            description='An archive (`.tar`, or `.tar.zst`) whose entries an import turns into Files.'
+        ),
+    ] = None
+    bytes: Annotated[
+        int,
+        Field(
+            description="The size in bytes, at most the server's file limit (1 GiB by default).",
+            ge=0,
+        ),
+    ]
+    media: Annotated[
+        str, Field(description='The media type of the bytes (`image/png`).')
+    ]
+    name: Annotated[
+        str,
+        Field(
+            description="The File's name (1 to 255 characters); for an archive, the archive's name\n(`images.tar`, `images.tar.zst`)."
+        ),
+    ]
+    sha256: Annotated[
+        str,
+        Field(
+            description='The SHA-256 of the bytes, 64 lower-case hex characters. The File is\ncontent-addressed by it.'
+        ),
+    ]
 
 
 class FileWord(BaseModel):
@@ -16821,6 +17316,25 @@ class EvalAskInput(BaseModel):
     ] = None
 
 
+class EvalAssetWrite(BaseModel):
+    """
+    One File a save derived: the SHA-256 of the File, the Files it was derived from (a crop
+    from its page, a page from its document) and, once, where a root File came from.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    origin: EvalExampleOriginKind | None = None
+    parents: Annotated[
+        list[str] | None,
+        Field(
+            description="The SHA-256 of each File it was derived from. A parent is added to the File's parents;\nnone is removed."
+        ),
+    ] = None
+    sha256: Annotated[str, Field(description='The File: 64 lower-case hex characters.')]
+
+
 class EvalBoxArmLogs(BaseModel):
     """
     `GET /v1/evals/experiments/boxes/arms/logs`: the log of a run, oldest
@@ -17476,6 +17990,31 @@ class EvalExampleList(BaseModel):
     object: Annotated[str, Field(description='`example_list`.')]
 
 
+class EvalExampleSaved(BaseModel):
+    """
+    The answer for one example of a save.
+    """
+
+    annotation_ids: Annotated[
+        list[str],
+        Field(
+            description="The annotation ids in the order of the request's `annotations`: the\nclient's own, or the ones the server minted."
+        ),
+    ]
+    id: Annotated[
+        str, Field(description='`ex_` and 24 hex of the dataset and the key.')
+    ]
+    key: str
+    outcome: EvalExampleSaveOutcome
+    rev: Annotated[
+        str,
+        Field(
+            description="The example's revision now: pass it as `expected_rev` of the next save."
+        ),
+    ]
+    saving: EvalExampleSaving | None = None
+
+
 class EvalExampleWrite(BaseModel):
     """
     An example in a save: its facts in full. The save replaces the example's
@@ -17522,6 +18061,79 @@ class EvalExampleWrite(BaseModel):
     status: EvalExampleStatus
 
 
+class EvalExamplesImportRequest(BaseModel):
+    """
+    `POST /v1/evals/examples/import`.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    dataset: Annotated[
+        str, Field(description='The examples dataset the examples go into.')
+    ]
+    dry_run: Annotated[
+        bool | None,
+        Field(description='Answer what would be imported, and write nothing.'),
+    ] = None
+    mapping: EvalExamplesImportMapping | None = None
+    source: EvalExamplesImportSource
+    via: Annotated[
+        str | None,
+        Field(
+            description="`mcp` when the MCP tools import for an agent: the server records `via: mcp` on every\nannotation, and refuses an agent's gold on an example that holds a `test` or `holdout`\nsplit, as a save does. Absent otherwise."
+        ),
+    ] = None
+
+
+class EvalExamplesImported(BaseModel):
+    """
+    The answer to an import: the id, the counts, a sample of three examples, the
+    rights the examples get and the mapping that was used.
+    """
+
+    counts: EvalExamplesImportCounts
+    dataset: str
+    dry_run: bool
+    id: Annotated[
+        str,
+        Field(
+            description="`imp_` and 24 hex of the dataset and the Idempotency-Key (the request's\nown digest without one)."
+        ),
+    ]
+    mapping: Annotated[
+        EvalExamplesImportMapping,
+        Field(description='The mapping the import used, defaults filled in.'),
+    ]
+    next_offset: Annotated[
+        int | None,
+        Field(
+            description='The `offset` of the next call, when the source holds more than this call took. Absent when\nthe window reached the end of the source.',
+            ge=0,
+        ),
+    ] = None
+    object: Annotated[str, Field(description='`example_import`.')]
+    problems: Annotated[
+        list[str] | None,
+        Field(
+            description='The first entries the import skipped, each with the reason (`counts.skipped` counts them).'
+        ),
+    ] = None
+    rights: EvalExamplesImportRights | None = None
+    sample: Annotated[
+        list[EvalExampleWrite] | None,
+        Field(description='Up to three examples as they would be saved.'),
+    ] = None
+    source: EvalExamplesImportSource
+    state: Annotated[str, Field(description='`dry_run` (nothing written) or `done`.')]
+    unmapped_labels: Annotated[
+        list[str] | None,
+        Field(
+            description='Source labels no label of the profile takes, and the mapping does not name.'
+        ),
+    ] = None
+
+
 class EvalExamplesSaveRequest(BaseModel):
     """
     `POST /v1/evals/examples`: save up to 50 examples in one commit.
@@ -17530,6 +18142,12 @@ class EvalExamplesSaveRequest(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
+    assets: Annotated[
+        list[EvalAssetWrite] | None,
+        Field(
+            description='The derivation of Files the examples name: for each File, the Files it was derived from\nand where a root File came from. A right marked on a parent (a "do not train" mark on a\ndocument) then holds for everything derived from it. It is stated once: a parent is\nadded, never removed, and an origin that is set is kept.'
+        ),
+    ] = None
     dataset: Annotated[str, Field(description="The dataset's id (`ds_…`).")]
     examples: list[EvalExampleWrite]
     via: Annotated[
@@ -17538,6 +18156,23 @@ class EvalExamplesSaveRequest(BaseModel):
             description="`mcp` when the MCP tools save for an agent: the server records `via: mcp`\non every annotation of the save, and refuses the agent's gold on a `test`\nor `holdout` example."
         ),
     ] = None
+
+
+class EvalExamplesSaved(BaseModel):
+    """
+    `POST /v1/evals/examples`: the examples saved.
+    """
+
+    commit_seq: Annotated[
+        int | None,
+        Field(
+            description='The graph commit of the save; absent when nothing changed.',
+            ge=0,
+        ),
+    ] = None
+    dataset: str
+    object: Annotated[str, Field(description='`example_save`.')]
+    results: list[EvalExampleSaved]
 
 
 class EvalExperimentArm(BaseModel):
@@ -18138,6 +18773,113 @@ class EvalProgressPoint(BaseModel):
     warnings: list[EvalCompareWarning] | None = None
 
 
+class EvalReleaseCreateRequest(BaseModel):
+    """
+    `POST /v1/evals/releases`: freeze the dataset at one commit. With `dry_run` nothing is
+    written: the answer is what the release would hold. Without it a job builds the release.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    actions: Annotated[
+        list[EvalRightsAction] | None,
+        Field(
+            description='The actions the release checks. Default: `train` and `evaluate`.'
+        ),
+    ] = None
+    context: Annotated[
+        EvalRightsContext | None,
+        Field(
+            description='The context of the checked actions that leave LBB or use a processor (`train` on a GPU\nsupplier). `label` and `evaluate` are checked inside LBB, with no processor.'
+        ),
+    ] = None
+    dataset: Annotated[str, Field(description="The examples dataset's id (`ds_…`).")]
+    dry_run: bool | None = None
+    name: Annotated[
+        str, Field(description="The release's name, 1 to 100 characters (`v3`).")
+    ]
+    near_duplicate_bits: Annotated[
+        int | None,
+        Field(
+            description='Image fingerprints this many bits apart or fewer are near-duplicates (default 4).',
+            ge=0,
+        ),
+    ] = None
+    near_duplicate_text: Annotated[
+        float | None,
+        Field(
+            description='Texts with this Jaccard similarity of word triples or more are near-duplicates (default 0.8).'
+        ),
+    ] = None
+    refuse_near_duplicates: Annotated[
+        bool | None,
+        Field(
+            description='Refuse the release (not only flag) when near-duplicates cross two splits.'
+        ),
+    ] = None
+    split_rule: EvalReleaseSplitRule | None = None
+
+
+class EvalReleaseExcluded(BaseModel):
+    """
+    An example left out of the release, and why.
+    """
+
+    action: EvalRightsAction
+    detail: list[EvalRightsReason]
+    key: str
+    reason: Annotated[str, Field(description='`rights`.')]
+
+
+class EvalReleaseLeak(BaseModel):
+    """
+    The leak check of a release.
+    """
+
+    ancestor_overlap: Annotated[int, Field(ge=0)]
+    asset_overlap: Annotated[int, Field(ge=0)]
+    group_conflicts: Annotated[int, Field(ge=0)]
+    near_duplicate_checks: EvalReleaseNearChecks
+    near_duplicate_pairs: list[EvalReleaseNearPair]
+    near_duplicates: Annotated[int, Field(ge=0)]
+
+
+class EvalReleaseList(BaseModel):
+    """
+    The visible releases of a dataset, newest commit first.
+    """
+
+    data: list[EvalReleaseSummary]
+    dataset: str
+    object: Annotated[str, Field(description='`release_list`.')]
+
+
+class EvalReleasePolicy(BaseModel):
+    """
+    The rights result of one action for the whole release: `permit` (none denied), `partial`
+    (some examples denied) or `deny` (all).
+    """
+
+    action: EvalRightsAction
+    context: EvalRightsContext
+    excluded: Annotated[int, Field(ge=0)]
+    policies: list[str]
+    result: Annotated[str, Field(description='`permit`, `partial` or `deny`.')]
+    unknown: Annotated[int, Field(ge=0)]
+
+
+class EvalReleaseTestOnly(BaseModel):
+    """
+    An example a right keeps out of training: it is in the release, in `test`, with its
+    independence group.
+    """
+
+    action: EvalRightsAction
+    detail: list[EvalRightsReason]
+    key: str
+
+
 class EvalReportedResult(BaseModel):
     """
     A reported result as a model holds it.
@@ -18197,6 +18939,15 @@ class EvalReportedResultInput(BaseModel):
     ] = None
     value: Annotated[float, Field(description='The number. Finite.')]
     vs: EvalReportedVs | None = None
+
+
+class EvalRightsLeftOut(BaseModel):
+    """
+    An example a rights check found denied.
+    """
+
+    key: str
+    reasons: list[EvalRightsReason]
 
 
 class EvalRouteCheck(BaseModel):
@@ -26241,6 +26992,79 @@ class EvalModelSeeds(BaseModel):
     warnings: list[EvalCompareWarning] | None = None
 
 
+class EvalReleaseRoot(BaseModel):
+    """
+    The root of a release (`lbb-release/1`), as the job wrote it to `root.json`.
+    """
+
+    as_of_commit_seq: Annotated[int, Field(ge=0)]
+    counts: EvalReleaseCounts
+    created: str
+    created_by: str
+    dataset: str
+    digest: Annotated[
+        str, Field(description='`blake3:` and the hex of the root without this field.')
+    ]
+    excluded: list[EvalReleaseExcluded]
+    format: Annotated[str, Field(description='`lbb-release/1`.')]
+    graph: str | None = None
+    incarnation: str | None = None
+    labels: EvalReleaseLabelsRef
+    leak: EvalReleaseLeak
+    name: str
+    pages: list[EvalReleasePageRef]
+    policy: list[EvalReleasePolicy]
+    previous: str | None = None
+    profile: EvalReleaseDigestRef
+    release: str
+    split_rule: EvalReleaseSplitRule | None = None
+    test_only: list[EvalReleaseTestOnly]
+
+
+class EvalRightsCheck(BaseModel):
+    """
+    The decision of `GET /v1/evals/rights/check`: one action, in a context, for an example, a
+    release or the whole dataset.
+    """
+
+    action: EvalRightsAction
+    context: EvalRightsContext
+    dataset: str
+    examples: Annotated[int, Field(description='Examples checked.', ge=0)]
+    excluded: Annotated[int, Field(description='Examples the action denies.', ge=0)]
+    left_out: Annotated[
+        list[EvalRightsLeftOut],
+        Field(
+            description='The first 20 denied examples, with their reasons (release and dataset).'
+        ),
+    ]
+    name: Annotated[
+        str | None, Field(description="The example's key, or the release's id.")
+    ] = None
+    object: Annotated[str, Field(description='`rights_check`.')]
+    policies: Annotated[list[str], Field(description='The policies that decided.')]
+    reasons: Annotated[
+        list[EvalRightsReason],
+        Field(
+            description="The reasons of an example's `deny`, or of the first denied examples."
+        ),
+    ]
+    result: Annotated[
+        str,
+        Field(
+            description='`permit`, `deny`, or for a release or a dataset `partial` (some examples are denied).'
+        ),
+    ]
+    target: Annotated[str, Field(description='`example`, `release` or `dataset`.')]
+    unknown_roots: Annotated[
+        int,
+        Field(
+            description='Roots (and the dataset) with neither a policy nor an origin.',
+            ge=0,
+        ),
+    ]
+
+
 class EvalRunQuote(BaseModel):
     """
     The price a run is billed at.
@@ -29421,6 +30245,52 @@ class EvalModelTableRow(BaseModel):
         ),
     ] = None
     reward: list[str] | None = None
+
+
+class EvalRelease(BaseModel):
+    """
+    A release: its state, and its root once it is visible.
+
+    `state` is `queued` (the job waits for a worker), `building` (a worker holds it), `visible`
+    (the release facts are committed: the release exists), `failed` (the job ended without a
+    release; `error` says why, and `refusal` carries the conflicts of a refused one) or `dry_run`
+    (the answer to a request with `dry_run`: nothing was written; `id` and `job` are empty, `root`
+    is what the release would hold, and `refusal` is why it would be refused).
+    """
+
+    as_of_commit_seq: Annotated[
+        int | None, Field(description='The commit the release freezes.', ge=0)
+    ] = None
+    dataset: str
+    error: str | None = None
+    graph_epoch: Annotated[
+        str,
+        Field(
+            description="The graph's incarnation (its epoch) the answer is about, as a canonical decimal string so\nno client rounds a large epoch. Pass it as `expected_graph_epoch`, with `as_of_commit_seq` as\n`expected_commit_seq` and `profile_rev` as `expected_profile_rev`, to create the release\nthat was previewed. Answer only: it is not stored."
+        ),
+    ]
+    id: Annotated[
+        str,
+        Field(
+            description="`rel_` and 24 hex of the dataset and the request's `Idempotency-Key`."
+        ),
+    ]
+    job: Annotated[
+        str | None,
+        Field(description='The id of the durable job that builds the release.'),
+    ] = None
+    name: str
+    object: Annotated[str, Field(description='`release`.')]
+    profile_rev: Annotated[
+        int | None,
+        Field(
+            description='The profile revision the release is made under: the third part of the pin. Answer only.',
+            ge=0,
+        ),
+    ] = None
+    refusal: EvalReleaseRefusal | None = None
+    root: EvalReleaseRoot | None = None
+    state: str
 
 
 class EvalRunAnswer(BaseModel):

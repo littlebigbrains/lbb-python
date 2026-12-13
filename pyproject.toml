@@ -85,6 +85,12 @@ disable_error_code = ["redundant-cast"]
 module = "lbb._async_client"
 disable_error_code = ["override", "misc"]
 
+# `lbb._versions` holds the base, sync and async classes of the dataset version, rights, upload and
+# import routes in one module, so it needs the exceptions of all three modules above.
+[[tool.mypy.overrides]]
+module = "lbb._versions"
+disable_error_code = ["no-any-return", "override", "misc"]
+
 [tool.coverage.run]
 source = ["lbb"]
 omit = ["*/lbb/models.py", "*/lbb/local.py"]
