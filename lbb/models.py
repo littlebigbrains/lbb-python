@@ -3515,6 +3515,96 @@ class EvalLabelSource(Enum):
     judge = 'judge'
 
 
+class EvalMeasurementGroup(BaseModel):
+    """
+    One group of a measurement.
+    """
+
+    annotations: Annotated[
+        int,
+        Field(
+            description='The gold annotations that make the value; 0 for a sum of a property of the example itself.',
+            ge=0,
+        ),
+    ]
+    examples: Annotated[
+        int, Field(description='The examples that add to the group.', ge=0)
+    ]
+    key: Annotated[
+        dict[str, str],
+        Field(
+            description='The value of each `group_by` key. A key that an annotation or an example has no value for is `-`.'
+        ),
+    ]
+    value: Annotated[
+        float,
+        Field(
+            description='The total, in the unit of the measurement, rounded to six decimals.'
+        ),
+    ]
+
+
+class EvalMeasurementLeftOut(BaseModel):
+    """
+    An example that did not add to the groups, and why.
+    """
+
+    example: Annotated[str, Field(description="The example's key.")]
+    reason: Annotated[
+        str,
+        Field(
+            description='`saving`, `uncalibrated`, or the code of the rule that failed (`scale_ambiguous`, `scale_invalid`).'
+        ),
+    ]
+
+
+class EvalMeasurementsAccount(BaseModel):
+    """
+    What a measurement read held and what it left out.
+    """
+
+    examples: Annotated[
+        int, Field(description='The examples of the dataset at the commit.', ge=0)
+    ]
+    invalid: Annotated[
+        int,
+        Field(
+            description="`done` examples left out because their scale is ambiguous or cannot convert to the profile's unit.",
+            ge=0,
+        ),
+    ]
+    left_out: Annotated[
+        list[EvalMeasurementLeftOut],
+        Field(description='At most 20 of the examples left out, with the reason.'),
+    ]
+    measured: Annotated[
+        int, Field(description='The `done` examples that make the groups.', ge=0)
+    ]
+    not_done: Annotated[
+        dict[str, int],
+        Field(
+            description='The examples that are not `done`, by status: `todo`, `in_progress` and `skipped`, a key for each.'
+        ),
+    ]
+    saving: Annotated[
+        int,
+        Field(
+            description='`done` examples left out because a save in parts of them is open.',
+            ge=0,
+        ),
+    ]
+    uncalibrated: Annotated[
+        int,
+        Field(
+            description='Gold lengths and areas left out of the sums because no calibration holds for the shape.',
+            ge=0,
+        ),
+    ]
+    uncalibrated_examples: Annotated[
+        int, Field(description='The examples that have such a shape.', ge=0)
+    ]
+
+
 class EvalMetricPoint(BaseModel):
     """
     One point of a metric curve.
@@ -17847,6 +17937,76 @@ class EvalLabelRequest(BaseModel):
         ),
     ] = None
     valid: bool | None = None
+
+
+class EvalMeasurements(BaseModel):
+    """
+    `GET /v1/evals/measurements`: one measurement of the profile over the completed gold of the
+    dataset, read at one commit. Examples that are not `done`, and gold shapes with no calibration, are
+    never added: the `account` counts them, and `complete` says whether any was left out.
+    """
+
+    account: EvalMeasurementsAccount
+    commit_seq: Annotated[
+        int,
+        Field(
+            description='The graph commit every page of this measurement is read at.',
+            ge=0,
+        ),
+    ]
+    complete: Annotated[
+        bool,
+        Field(
+            description='Whether every `done` example and every gold shape is in the groups.'
+        ),
+    ]
+    csv: Annotated[
+        str | None,
+        Field(
+            description='With `format=measurements_csv`: every group as CSV text, a header first, CRLF line ends. Every text cell is guarded against formula injection.'
+        ),
+    ] = None
+    dataset: str
+    group_by: Annotated[list[str], Field(description='The keys of a group, in order.')]
+    groups: Annotated[
+        list[EvalMeasurementGroup],
+        Field(
+            description='A page of the groups, ordered by key. Empty for a CSV export.'
+        ),
+    ]
+    has_more: bool
+    labels: Annotated[
+        list[str],
+        Field(description='The labels the measurement counts; empty is every label.'),
+    ]
+    measurement: Annotated[
+        str, Field(description="The measurement's id in the profile.")
+    ]
+    next_cursor: str | None = None
+    object: Annotated[str, Field(description='`measurements`.')]
+    profile_rev: Annotated[
+        int,
+        Field(
+            description='The revision of the profile that defines the measurement.',
+            ge=0,
+        ),
+    ]
+    quantity: Annotated[str, Field(description='`count`, `length`, `area` or `sum`.')]
+    scaled: Annotated[
+        bool, Field(description='Whether a length or an area is in a calibrated unit.')
+    ]
+    total_groups: Annotated[
+        int,
+        Field(
+            description='The groups of the whole measurement, not of this page.', ge=0
+        ),
+    ]
+    unit: Annotated[
+        str | None,
+        Field(
+            description="The unit of `value`: the profile's calibration unit for a length and its square for an area, `px` and `px2` when the profile has no calibration unit, the property's unit for a sum. Absent for a count."
+        ),
+    ] = None
 
 
 class EvalModelContinueRequest(BaseModel):

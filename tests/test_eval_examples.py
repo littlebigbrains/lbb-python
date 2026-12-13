@@ -680,3 +680,236 @@ class AsyncEvalExamplesTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+MEASUREMENT: dict[str, Any] = {
+    "object": "measurements",
+    "dataset": DS,
+    "profile_rev": 1,
+    "measurement": "length",
+    "quantity": "length",
+    "group_by": ["group", "label"],
+    "labels": ["Line"],
+    "unit": "m",
+    "scaled": True,
+    "commit_seq": 21,
+    "complete": False,
+    "account": {
+        "examples": 5,
+        "measured": 3,
+        "not_done": {"todo": 1, "in_progress": 0, "skipped": 1},
+        "saving": 0,
+        "invalid": 0,
+        "uncalibrated": 2,
+        "uncalibrated_examples": 1,
+        "left_out": [{"example": "plan-03", "reason": "uncalibrated"}],
+    },
+    "total_groups": 1,
+    "groups": [
+        {
+            "key": {"group": "Level 0", "label": "Line"},
+            "value": 7.0,
+            "examples": 2,
+            "annotations": 3,
+        }
+    ],
+    "has_more": False,
+}
+CAPABLE: dict[str, Any] = {"capabilities": ["evals_measurements_v1"]}
+
+
+def group_row(name: str) -> dict[str, Any]:
+    return {"key": {"group": name}, "value": 1.0, "examples": 1, "annotations": 1}
+
+
+class MeasurementsTests(unittest.TestCase):
+    def test_a_measurement_checks_the_capability_then_reads_a_page_with_its_account(
+        self,
+    ) -> None:
+        seen: list[httpx.Request] = []
+        with LbbClient(
+            "http://h",
+            graph="plans",
+            transport=capturing_transport(seen, [CAPABLE, MEASUREMENT, MEASUREMENT]),
+        ) as client:
+            page = client.evals.examples.measurements(DS, measurement="length", limit=50)
+            client.evals.examples.measurements(DS)
+        self.assertEqual(
+            [r.url.path for r in seen],
+            ["/version", "/v1/evals/measurements", "/v1/evals/measurements"],
+        )
+        request = seen[1]
+        self.assertEqual(request.method, "GET")
+        self.assertEqual(request.url.params["dataset"], DS)
+        self.assertEqual(request.url.params["measurement"], "length")
+        self.assertEqual(request.url.params["limit"], "50")
+        self.assertNotIn("version", request.url.params)
+        self.assertNotIn("format", request.url.params)
+        self.assertIsInstance(page, lbb.EvalMeasurements)
+        self.assertEqual(page.unit, "m")
+        self.assertTrue(page.scaled)
+        self.assertFalse(page.complete)
+        self.assertEqual(page.account.uncalibrated, 2)
+        self.assertEqual(page.account.left_out[0].reason, "uncalibrated")
+        self.assertEqual((page.groups[0].examples, page.groups[0].annotations), (2, 3))
+        self.assertIsNone(page.next_cursor)
+
+    def test_a_server_without_the_capability_raises_and_a_404_is_not_no_data(
+        self,
+    ) -> None:
+        seen: list[httpx.Request] = []
+        with LbbClient(
+            "http://h", transport=capturing_transport(seen, [{"capabilities": []}])
+        ) as client:
+            with self.assertRaises(lbb.LbbCapabilityError) as raised:
+                client.evals.examples.measurements(DS)
+        self.assertEqual(raised.exception.capability, "evals_measurements_v1")
+        self.assertEqual([r.url.path for r in seen], ["/version"])
+        calls = {"n": 0}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            calls["n"] += 1
+            if request.url.path == "/version":
+                return httpx.Response(200, json=CAPABLE)
+            return httpx.Response(
+                404,
+                json={
+                    "error": {
+                        "type": "not_found_error",
+                        "code": "not_found",
+                        "message": "no",
+                    }
+                },
+            )
+
+        with LbbClient("http://h", transport=httpx.MockTransport(handler)) as client:
+            with self.assertRaises(LbbError) as missing:
+                client.evals.examples.measurements(DS)
+        self.assertEqual(missing.exception.status_code, 404)
+
+    def test_the_server_refusals_keep_their_codes(self) -> None:
+        for status, code in [
+            (409, "examples_not_enabled"),
+            (400, "measurement_units_mixed"),
+        ]:
+
+            def handler(
+                request: httpx.Request, status: int = status, code: str = code
+            ) -> httpx.Response:
+                if request.url.path == "/version":
+                    return httpx.Response(200, json=CAPABLE)
+                return httpx.Response(
+                    status,
+                    json={
+                        "error": {
+                            "type": "invalid_request_error",
+                            "code": code,
+                            "message": "m",
+                        }
+                    },
+                )
+
+            with LbbClient("http://h", transport=httpx.MockTransport(handler)) as client:
+                with self.assertRaises(LbbError) as raised:
+                    client.evals.examples.measurements(DS, measurement="cost_total")
+            self.assertEqual((raised.exception.status_code, raised.exception.code), (status, code))
+
+    def test_measurements_all_follows_the_cursor_and_returns_every_group_once(
+        self,
+    ) -> None:
+        seen: list[httpx.Request] = []
+        pages = [
+            CAPABLE,
+            {
+                **MEASUREMENT,
+                "groups": [group_row("A"), group_row("B")],
+                "total_groups": 3,
+                "has_more": True,
+                "next_cursor": "m1.abc",
+            },
+            {**MEASUREMENT, "groups": [group_row("C")], "total_groups": 3},
+        ]
+        with LbbClient("http://h", transport=capturing_transport(seen, pages)) as client:
+            everything = client.evals.examples.measurements_all(DS, measurement="spots", limit=2)
+        self.assertEqual([g.key["group"] for g in everything.groups], ["A", "B", "C"])
+        self.assertFalse(everything.has_more)
+        self.assertIsNone(everything.next_cursor)
+        self.assertEqual(everything.account.measured, 3)
+        self.assertEqual(seen[2].url.params["cursor"], "m1.abc")
+        self.assertNotIn("cursor", seen[1].url.params)
+
+    def test_the_csv_is_asked_for_by_format_and_never_comes_back_empty(self) -> None:
+        csv = "group,label,value,unit,examples,annotations,complete\r\n'=1+1,Line,1,m,1,1,false\r\n"
+        seen: list[httpx.Request] = []
+        with LbbClient(
+            "http://h",
+            transport=capturing_transport(
+                seen, [CAPABLE, {**MEASUREMENT, "groups": [], "csv": csv}, MEASUREMENT]
+            ),
+        ) as client:
+            exported = client.evals.examples.measurements_csv(DS, measurement="length")
+            self.assertEqual(exported.csv, csv)
+            self.assertFalse(exported.complete)
+            self.assertEqual(seen[1].url.params["format"], "measurements_csv")
+            self.assertNotIn("limit", seen[1].url.params)
+            self.assertNotIn("cursor", seen[1].url.params)
+            with self.assertRaises(ValueError):
+                client.evals.examples.measurements_csv(DS, measurement="length")
+
+    def test_a_newer_server_adds_fields_without_breaking_the_parse(self) -> None:
+        richer = {
+            **MEASUREMENT,
+            "later": 1,
+            "account": {**MEASUREMENT["account"], "extra": True},
+        }
+        seen: list[httpx.Request] = []
+        with LbbClient(
+            "http://h", transport=capturing_transport(seen, [CAPABLE, richer])
+        ) as client:
+            page = client.evals.examples.measurements(DS)
+        self.assertEqual(page.model_extra, {"later": 1})
+
+
+class AsyncMeasurementsTests(unittest.IsolatedAsyncioTestCase):
+    async def test_the_async_client_awaits_the_capability_then_each_page(self) -> None:
+        seen: list[httpx.Request] = []
+        pages = [
+            CAPABLE,
+            {
+                **MEASUREMENT,
+                "groups": [group_row("A")],
+                "total_groups": 2,
+                "has_more": True,
+                "next_cursor": "m1.x",
+            },
+            {**MEASUREMENT, "groups": [group_row("B")], "total_groups": 2},
+            {
+                **MEASUREMENT,
+                "groups": [],
+                "csv": "value,unit,examples,annotations,complete\r\n",
+            },
+        ]
+        async with AsyncLbbClient("http://h", transport=capturing_transport(seen, pages)) as client:
+            everything = await client.evals.examples.measurements_all(DS, measurement="spots")
+            exported = await client.evals.examples.measurements_csv(DS, measurement="spots")
+        self.assertEqual([g.key["group"] for g in everything.groups], ["A", "B"])
+        self.assertEqual(exported.csv, "value,unit,examples,annotations,complete\r\n")
+        self.assertEqual(
+            [r.url.path for r in seen],
+            [
+                "/version",
+                "/v1/evals/measurements",
+                "/v1/evals/measurements",
+                "/v1/evals/measurements",
+            ],
+        )
+
+    async def test_the_async_client_raises_without_the_capability(self) -> None:
+        seen: list[httpx.Request] = []
+        async with AsyncLbbClient(
+            "http://h",
+            transport=capturing_transport(seen, [{"capabilities": ["other"]}]),
+        ) as client:
+            with self.assertRaises(lbb.LbbCapabilityError):
+                await client.evals.examples.measurements(DS)
+        self.assertEqual([r.url.path for r in seen], ["/version"])

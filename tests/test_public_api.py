@@ -70,6 +70,10 @@ def test_public_exports_are_explicit_and_stable() -> None:
         "EvalExamplesQueues",
         "EvalExamplesReport",
         "EvalExamplesSaved",
+        "EvalMeasurementGroup",
+        "EvalMeasurementLeftOut",
+        "EvalMeasurements",
+        "EvalMeasurementsAccount",
     ]
 
 

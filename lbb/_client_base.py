@@ -63,6 +63,7 @@ from ._examples_models import (
     EvalExamplesReport,
     EvalExamplesSaved,
     EvalExampleStatus,
+    EvalMeasurements,
 )
 from ._version import __version__
 from .bases import StarterTerms, base_terms
@@ -6044,6 +6045,115 @@ class _EvalExamplesNamespace:
             "/v1/evals/examples/history",
             params={"dataset": dataset, "example": example, "limit": limit, "cursor": cursor},
         )
+
+    def measurements(
+        self,
+        dataset: str,
+        *,
+        measurement: str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> EvalMeasurements:
+        """One page of one measurement of the profile over the completed gold
+        of a dataset (``GET /v1/evals/measurements``): the ``groups`` with their
+        ``value``, the ``examples`` that add to each and the ``annotations`` that
+        make it, and the ``account`` of every example and shape that was left
+        out. ``complete`` is false when any ``done`` example or shape was left
+        out; examples that are not ``done`` are never measured. Lengths and areas
+        are in the profile's calibration unit (``unit``, ``scaled``); a profile
+        with no unit measures in ``px`` and ``px2``. Every page of one
+        measurement is read at the commit of the first (``commit_seq``): pass
+        ``next_cursor`` as ``cursor`` for the next page. ``measurement`` is the
+        id of a measurement of the profile, optional when it declares one.
+        ``limit`` is 1 to 2,000 (default 500).
+
+        The client checks the server capability ``evals_measurements_v1`` first
+        and raises :class:`LbbCapabilityError` on a server without the route, so
+        a 404 is never read as "no data". A server where the feature is off for
+        the environment raises :class:`LbbError` 409 ``examples_not_enabled``; a
+        ``sum`` over values in two units, 400 ``measurement_units_mixed``."""
+        return self._after_measurements_capability(
+            lambda: self._client._model_request(
+                EvalMeasurements,
+                "GET",
+                "/v1/evals/measurements",
+                params={
+                    "dataset": dataset,
+                    "measurement": measurement,
+                    "limit": limit,
+                    "cursor": cursor,
+                },
+            )
+        )
+
+    def measurements_all(
+        self,
+        dataset: str,
+        *,
+        measurement: str | None = None,
+        limit: int | None = None,
+    ) -> EvalMeasurements:
+        """Every group of a measurement, page after page at one commit, as one
+        answer: the first page's fields with all the groups and ``has_more``
+        false. ``limit`` is the size of a page."""
+        first = self.measurements(dataset, measurement=measurement, limit=limit)
+        groups = list(first.groups)
+        page = first
+        while page.has_more and page.next_cursor:
+            page = self.measurements(
+                dataset, measurement=measurement, limit=limit, cursor=page.next_cursor
+            )
+            groups.extend(page.groups)
+        return first.model_copy(update={"groups": groups, "has_more": False, "next_cursor": None})
+
+    def measurements_csv(
+        self, dataset: str, *, measurement: str | None = None
+    ) -> EvalMeasurements:
+        """A measurement as CSV text (``format=measurements_csv``): a header, then
+        a row for each group, with CRLF line ends, in ``csv``. Every text cell is
+        guarded against a spreadsheet formula (a cell that begins with ``=``,
+        ``+``, ``-`` or ``@`` gets a leading ``'``), and the last column,
+        ``complete``, says whether any done example or shape was left out. The
+        answer also holds the ``account``."""
+        return self._csv_checked(
+            self._after_measurements_capability(
+                lambda: self._client._model_request(
+                    EvalMeasurements,
+                    "GET",
+                    "/v1/evals/measurements",
+                    params={
+                        "dataset": dataset,
+                        "measurement": measurement,
+                        "format": "measurements_csv",
+                    },
+                )
+            )
+        )
+
+    @staticmethod
+    def _csv_checked(answer: Any) -> Any:
+        if inspect.isawaitable(answer):
+
+            async def checked() -> Any:
+                return _EvalExamplesNamespace._csv_checked(await answer)
+
+            return checked()
+        if not isinstance(answer.csv, str):
+            raise ValueError("the server answered no csv for measurements_csv")
+        return answer
+
+    def _after_measurements_capability(self, read: Callable[[], Any]) -> Any:
+        # The capability is checked before the request, so a server without the
+        # route is a capability error and never a swallowed 404.
+        capability = self._client._require_capability("evals_measurements_v1")
+        if inspect.isawaitable(capability):
+
+            async def checked() -> Any:
+                await capability
+                return await read()
+
+            return checked()
+        return read()
 
     def delete(
         self, dataset: str, example: str, *, idempotency_key: str | None = None

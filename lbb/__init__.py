@@ -43,6 +43,10 @@ from ._examples_models import (
     EvalExampleStatus,
     EvalExampleSummary,
     EvalExampleTarget,
+    EvalMeasurementGroup,
+    EvalMeasurementLeftOut,
+    EvalMeasurements,
+    EvalMeasurementsAccount,
 )
 from ._hash import stable_hash_hex
 from ._version import __version__ as __version__
@@ -126,4 +130,8 @@ __all__ = [
     "EvalExamplesQueues",
     "EvalExamplesReport",
     "EvalExamplesSaved",
+    "EvalMeasurementGroup",
+    "EvalMeasurementLeftOut",
+    "EvalMeasurements",
+    "EvalMeasurementsAccount",
 ]
