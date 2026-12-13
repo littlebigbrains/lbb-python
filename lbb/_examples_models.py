@@ -480,6 +480,122 @@ class EvalExamplesReport(_ExamplesModel):
     labels: Annotated[list[EvalExamplesLabel], Field(description="The whole label list, never cut.")]
 
 
+class EvalMeasurementGroup(_ExamplesModel):
+    """One group of a measurement."""
+
+    key: Annotated[
+        dict[str, str],
+        Field(
+            description="The value of each `group_by` key. A key that an annotation or an example has no value for is `-`."
+        ),
+    ]
+    value: Annotated[
+        float,
+        Field(description="The total, in the unit of the measurement, rounded to six decimals."),
+    ]
+    examples: Annotated[int, Field(description="The examples that add to the group.")]
+    annotations: Annotated[
+        int,
+        Field(
+            description="The gold annotations that make the value; 0 for a sum of a property of the example itself."
+        ),
+    ]
+
+
+class EvalMeasurementLeftOut(_ExamplesModel):
+    """An example that did not add to the groups, and why."""
+
+    example: Annotated[str, Field(description="The example's key.")]
+    reason: Annotated[
+        str,
+        Field(
+            description="`saving`, `uncalibrated`, `unreadable`, or the code of the rule that failed (`scale_ambiguous`, `scale_invalid`)."
+        ),
+    ]
+
+
+class EvalMeasurementsAccount(_ExamplesModel):
+    """What a measurement read held and what it left out."""
+
+    examples: Annotated[int, Field(description="The examples of the dataset at the commit.")]
+    measured: Annotated[int, Field(description="The `done` examples that make the groups.")]
+    not_done: Annotated[
+        dict[str, int],
+        Field(
+            description="The examples that are not `done`, by status: `todo`, `in_progress` and `skipped`, a key for each."
+        ),
+    ]
+    saving: Annotated[
+        int, Field(description="`done` examples left out because a save in parts of them is open.")
+    ]
+    invalid: Annotated[
+        int,
+        Field(
+            description="`done` examples left out because their scale is ambiguous or cannot convert, or their facts could not be read."
+        ),
+    ]
+    uncalibrated: Annotated[
+        int,
+        Field(
+            description="Gold lengths and areas left out of the sums because no calibration holds for the shape."
+        ),
+    ]
+    uncalibrated_examples: Annotated[
+        int, Field(description="The examples that have such a shape.")
+    ]
+    left_out: Annotated[
+        list[EvalMeasurementLeftOut],
+        Field(description="At most 20 of the examples left out, with the reason."),
+    ]
+
+
+class EvalMeasurements(_ExamplesModel):
+    """``GET /v1/evals/measurements``: one measurement of the profile over the
+    completed gold of the dataset, read at one commit. Examples that are not
+    ``done``, and gold shapes with no calibration, are never added: ``account``
+    counts them, and ``complete`` is false when any ``done`` example or shape
+    was left out."""
+
+    object: Annotated[str, Field(description="`measurements`.")]
+    dataset: str
+    profile_rev: int
+    measurement: Annotated[str, Field(description="The measurement's id in the profile.")]
+    quantity: Annotated[str, Field(description="`count`, `length`, `area` or `sum`.")]
+    group_by: Annotated[list[str], Field(description="The keys of a group, in order.")]
+    labels: Annotated[
+        list[str], Field(description="The labels the measurement counts; empty is every label.")
+    ]
+    unit: Annotated[
+        str | None,
+        Field(
+            description="The unit of `value`; absent for a count. `px` and `px2` when the profile has no calibration unit."
+        ),
+    ] = None
+    scaled: Annotated[
+        bool, Field(description="Whether a length or an area is in a calibrated unit.")
+    ]
+    commit_seq: Annotated[
+        int, Field(description="The graph commit every page of this measurement is read at.")
+    ]
+    complete: Annotated[
+        bool,
+        Field(description="Whether every `done` example and every gold shape is in the groups."),
+    ]
+    account: EvalMeasurementsAccount
+    total_groups: Annotated[
+        int, Field(description="The groups of the whole measurement, not of this page.")
+    ]
+    groups: Annotated[
+        list[EvalMeasurementGroup], Field(description="A page of the groups, ordered by key.")
+    ]
+    has_more: bool
+    next_cursor: str | None = None
+    csv: Annotated[
+        str | None,
+        Field(description="With `format=measurements_csv`: every group as CSV text."),
+    ] = None
+
+
 class EvalExamplesDataset(models.EvalDataset):
     """A dataset of kind ``examples``: the dataset record read with the examples
     fields kept tolerant. ``models.EvalDataset`` has the same four fields

@@ -14171,6 +14171,244 @@
         ],
         "type": "string"
       },
+      "EvalMeasurementGroup": {
+        "description": "One group of a measurement.",
+        "properties": {
+          "annotations": {
+            "description": "The gold annotations that make the value; 0 for a sum of a property of the example itself.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "examples": {
+            "description": "The examples that add to the group.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "key": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The value of each `group_by` key. A key that an annotation or an example has no value for is `-`.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "value": {
+            "description": "The total, in the unit of the measurement, rounded to six decimals.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "value",
+          "examples",
+          "annotations"
+        ],
+        "type": "object"
+      },
+      "EvalMeasurementLeftOut": {
+        "description": "An example that did not add to the groups, and why.",
+        "properties": {
+          "example": {
+            "description": "The example's key.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "`saving`, `uncalibrated`, or the code of the rule that failed (`scale_ambiguous`, `scale_invalid`).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "example",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "EvalMeasurements": {
+        "description": "`GET /v1/evals/measurements`: one measurement of the profile over the completed gold of the\ndataset, read at one commit. Examples that are not `done`, and gold shapes with no calibration, are\nnever added: the `account` counts them, and `complete` says whether any was left out.",
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/EvalMeasurementsAccount"
+          },
+          "commit_seq": {
+            "description": "The graph commit every page of this measurement is read at.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "complete": {
+            "description": "Whether every `done` example and every gold shape is in the groups.",
+            "type": "boolean"
+          },
+          "csv": {
+            "description": "With `format=measurements_csv`: every group as CSV text, a header first, CRLF line ends. Every text cell is guarded against formula injection.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dataset": {
+            "type": "string"
+          },
+          "group_by": {
+            "description": "The keys of a group, in order.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "groups": {
+            "description": "A page of the groups, ordered by key. Empty for a CSV export.",
+            "items": {
+              "$ref": "#/components/schemas/EvalMeasurementGroup"
+            },
+            "type": "array"
+          },
+          "has_more": {
+            "type": "boolean"
+          },
+          "labels": {
+            "description": "The labels the measurement counts; empty is every label.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "measurement": {
+            "description": "The measurement's id in the profile.",
+            "type": "string"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "object": {
+            "description": "`measurements`.",
+            "type": "string"
+          },
+          "profile_rev": {
+            "description": "The revision of the profile that defines the measurement.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "quantity": {
+            "description": "`count`, `length`, `area` or `sum`.",
+            "type": "string"
+          },
+          "scaled": {
+            "description": "Whether a length or an area is in a calibrated unit.",
+            "type": "boolean"
+          },
+          "total_groups": {
+            "description": "The groups of the whole measurement, not of this page.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unit": {
+            "description": "The unit of `value`: the profile's calibration unit for a length and its square for an area, `px` and `px2` when the profile has no calibration unit, the property's unit for a sum. Absent for a count.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "object",
+          "dataset",
+          "profile_rev",
+          "measurement",
+          "quantity",
+          "group_by",
+          "labels",
+          "scaled",
+          "commit_seq",
+          "complete",
+          "account",
+          "total_groups",
+          "groups",
+          "has_more"
+        ],
+        "type": "object"
+      },
+      "EvalMeasurementsAccount": {
+        "description": "What a measurement read held and what it left out.",
+        "properties": {
+          "examples": {
+            "description": "The examples of the dataset at the commit.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "invalid": {
+            "description": "`done` examples left out because their scale is ambiguous or cannot convert to the profile's unit.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "left_out": {
+            "description": "At most 20 of the examples left out, with the reason.",
+            "items": {
+              "$ref": "#/components/schemas/EvalMeasurementLeftOut"
+            },
+            "type": "array"
+          },
+          "measured": {
+            "description": "The `done` examples that make the groups.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "not_done": {
+            "additionalProperties": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "description": "The examples that are not `done`, by status: `todo`, `in_progress` and `skipped`, a key for each.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "saving": {
+            "description": "`done` examples left out because a save in parts of them is open.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "uncalibrated": {
+            "description": "Gold lengths and areas left out of the sums because no calibration holds for the shape.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "uncalibrated_examples": {
+            "description": "The examples that have such a shape.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "examples",
+          "measured",
+          "not_done",
+          "saving",
+          "invalid",
+          "uncalibrated",
+          "uncalibrated_examples",
+          "left_out"
+        ],
+        "type": "object"
+      },
       "EvalMetricPoint": {
         "additionalProperties": false,
         "description": "One point of a metric curve.",
@@ -81185,6 +81423,322 @@
           }
         ],
         "summary": "Label results of a trace relevant or not (thumbs up or down per result), or, on a question, its answer as a whole (`valid` alone; `valid: false` with `sparql` gives the right query); the labels become the golden's ground truth",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/evals/measurements": {
+      "get": {
+        "operationId": "get_v1_evals_measurements",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the dataset's id",
+            "in": "query",
+            "name": "dataset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the id of a measurement of the profile; optional when the profile declares one",
+            "in": "query",
+            "name": "measurement",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`json` (the default) or `measurements_csv`",
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the `next_cursor` of the previous page",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "groups, 1 to 2,000; default 500",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalMeasurements"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "One measurement of an examples dataset's profile (`count`, `length`, `area` or `sum`, grouped by the keys the profile names) over the completed gold: examples with status `done`, gold annotations only, read at one commit of the graph. Each group has its `value`, the `examples` that add to it and the `annotations` that make it. Lengths and areas are in the profile's calibration unit; a profile with no unit measures in `px` and `px2` (`scaled: false`), and a gold shape that no calibration holds for is left out of the sum, never added in pixels. The `account` counts every example that was not measured (not `done`, a save in parts open, an ambiguous or unconvertible scale, unreadable) and every shape left out, and `complete` is false when any `done` example or shape was left out. A `sum` that would add values in different units is refused (400 `measurement_units_mixed`). `measurement` is optional when the profile declares one. Pages hold 500 groups by default (at most 2,000), ordered by key; `next_cursor` goes on at the same commit. `format=measurements_csv` answers every group as CSV text in `csv`, a header first, with every text cell guarded against formula injection (at most 20,000 groups). It reads every example, at most 5,000 (400 `eval_dataset_too_large` above). `version` is refused (400 `invalid_request`, `param: version`): this route reads the live dataset only until dataset versions are read. Gate on the capability `evals_measurements_v1` at `GET /version`, never on a 404. 409 `examples_not_enabled`",
         "tags": [
           "system"
         ]

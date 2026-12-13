@@ -127,6 +127,7 @@ from ._examples_models import (
     EvalExamplesSaved,
     EvalExampleStatus,
     EvalExampleSummary,
+    EvalMeasurements,
 )
 from ._records import RecordsNamespace
 from ._workflow_execution import AsyncWorkflowTurnReader
@@ -2171,6 +2172,46 @@ class _AsyncEvalExamplesNamespace(_EvalExamplesNamespace):
         return cast(
             EvalExampleHistory,
             await super().history(dataset, example, limit=limit, cursor=cursor),
+        )
+
+    async def measurements(
+        self,
+        dataset: str,
+        *,
+        measurement: str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> EvalMeasurements:
+        return cast(
+            EvalMeasurements,
+            await super().measurements(
+                dataset, measurement=measurement, limit=limit, cursor=cursor
+            ),
+        )
+
+    async def measurements_all(
+        self,
+        dataset: str,
+        *,
+        measurement: str | None = None,
+        limit: int | None = None,
+    ) -> EvalMeasurements:
+        first = await self.measurements(dataset, measurement=measurement, limit=limit)
+        groups = list(first.groups)
+        page = first
+        while page.has_more and page.next_cursor:
+            page = await self.measurements(
+                dataset, measurement=measurement, limit=limit, cursor=page.next_cursor
+            )
+            groups.extend(page.groups)
+        return first.model_copy(update={"groups": groups, "has_more": False, "next_cursor": None})
+
+    async def measurements_csv(
+        self, dataset: str, *, measurement: str | None = None
+    ) -> EvalMeasurements:
+        return cast(
+            EvalMeasurements,
+            await super().measurements_csv(dataset, measurement=measurement),
         )
 
     async def delete(
