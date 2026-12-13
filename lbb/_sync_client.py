@@ -984,6 +984,18 @@ class _SyncEvalsNamespace(_EvalsNamespace):
             return False
         return True
 
+    def supports_model_comparison_direction(self) -> bool:
+        """Whether the server advertises both comparison reads and per-request direction.
+
+        ``model_progress``, ``model_best`` and ``model_effects`` check automatically when
+        ``direction`` is supplied, then require a matching echo on every answer.
+        """
+        try:
+            self._require_comparison_direction()
+        except LbbCapabilityError:
+            return False
+        return True
+
     def model_table_pages(
         self,
         *,

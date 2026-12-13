@@ -519,6 +519,16 @@ Check operation state before explicitly retrying, because a new request can
 execute and be measured again. A pre-execution `application_usage_unavailable`
 response remains retryable.
 
+## Optional model comparisons
+
+For [comparison reads](https://docs.littlebigbrain.com/sdks/python/#compare-models),
+check `client.evals.supports_model_comparison()`. Use `model_table()` in the target graph.
+With `supports_model_comparison_direction()` and an explicit caller choice, pass one
+reported column's key and `direction="lower"` or `"higher"` to `model_progress`,
+`model_best` or `model_effects`. Await each call on the async client. Explicit reads
+check both capabilities and their own echoes. Omitting direction keeps highest-first
+ranking. Read `scan`; a reported rank is not a finding.
+
 ## Optional workflow execution reads
 
 On a server with workflow execution and batch admission enabled, claim an

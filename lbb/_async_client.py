@@ -163,6 +163,7 @@ from .integrations import (
 )
 from .model_comparison import (
     MODEL_COMPARISON_CAPABILITY,
+    MODEL_COMPARISON_DIRECTION_CAPABILITY,
     EvalModelBest,
     EvalModelDiff,
     EvalModelEffects,
@@ -171,11 +172,13 @@ from .model_comparison import (
     EvalModelTable,
     ModelColorBy,
     ModelDecisionFilter,
+    ModelDirection,
     ModelEffectFamily,
     ModelGroupBy,
     ModelSort,
     ModelSource,
     ResultKind,
+    _check_ranking,
 )
 from .model_run import AsyncModelRun
 from .sandboxes import _AsyncSandboxes
@@ -2635,6 +2638,26 @@ class _AsyncEvalsNamespace(_EvalsNamespace):
             return False
         return True
 
+    async def _require_comparison_direction(self) -> None:
+        await self._client._require_capability(MODEL_COMPARISON_CAPABILITY)
+        await self._client._require_capability(MODEL_COMPARISON_DIRECTION_CAPABILITY)
+
+    async def supports_model_comparison_direction(self) -> bool:
+        """Whether the server advertises both comparison reads and per-request direction."""
+        try:
+            await self._require_comparison_direction()
+        except LbbCapabilityError:
+            return False
+        return True
+
+    async def _ranked_read(self, params: dict[str, Any], read: Callable[[], Any]) -> Any:
+        if "direction" not in params:
+            return await read()
+        await self._require_comparison_direction()
+        answer = await read()
+        _check_ranking(answer, params)
+        return answer
+
     async def model_table(
         self,
         *,
@@ -2744,6 +2767,7 @@ class _AsyncEvalsNamespace(_EvalsNamespace):
         label: str | None = None,
         test: str | None = None,
         kind: ResultKind | None = None,
+        direction: ModelDirection | None = None,
         family: ModelEffectFamily | None = None,
         limit: int | None = None,
     ) -> EvalModelEffects:
@@ -2755,6 +2779,7 @@ class _AsyncEvalsNamespace(_EvalsNamespace):
                 label=label,
                 test=test,
                 kind=kind,
+                direction=direction,
                 family=family,
                 limit=limit,
             ),
@@ -2785,6 +2810,7 @@ class _AsyncEvalsNamespace(_EvalsNamespace):
         label: str | None = None,
         test: str | None = None,
         kind: ResultKind | None = None,
+        direction: ModelDirection | None = None,
         color_by: ModelColorBy | None = None,
     ) -> EvalModelProgressSeries:
         return cast(
@@ -2795,6 +2821,7 @@ class _AsyncEvalsNamespace(_EvalsNamespace):
                 label=label,
                 test=test,
                 kind=kind,
+                direction=direction,
                 color_by=color_by,
             ),
         )
@@ -2807,11 +2834,12 @@ class _AsyncEvalsNamespace(_EvalsNamespace):
         label: str | None = None,
         test: str | None = None,
         kind: ResultKind | None = None,
+        direction: ModelDirection | None = None,
     ) -> EvalModelBest:
         return cast(
             EvalModelBest,
             await super().model_best(
-                column=column, metric=metric, label=label, test=test, kind=kind
+                column=column, metric=metric, label=label, test=test, kind=kind, direction=direction
             ),
         )
 
