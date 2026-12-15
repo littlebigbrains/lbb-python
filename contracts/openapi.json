@@ -53217,9 +53217,13 @@
               },
               {
                 "$ref": "#/components/schemas/SuggestionStatusCounts",
-                "description": "Review items the workflow filed, per status."
+                "description": "Review items the workflow filed, per status. Absent when this answer\ndid not count them (the answer of a write, the environment list), when\nthe starter files none, or when the read met none of its items and\nstopped at its bounds (`outputs_incomplete`): absent is never zero."
               }
             ]
+          },
+          "outputs_incomplete": {
+            "description": "`true` when `outputs` may be short: the read of the review items\nstopped at its bounds (the first 10,000 objects, or the objects one\nread may fetch), so more items may exist than it counted. Absent\nwhen the counts are exact.",
+            "type": "boolean"
           },
           "pending": {
             "description": "Instances waiting to be read or sent.",
