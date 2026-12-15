@@ -29141,6 +29141,12 @@ class TriggeredWorkflowStatus(BaseModel):
     last_error: str | None = None
     last_error_at: str | None = None
     outputs: SuggestionStatusCounts | None = None
+    outputs_incomplete: Annotated[
+        bool | None,
+        Field(
+            description='`true` when `outputs` may be short: the read of the review items\nstopped at its bounds (the first 10,000 objects, or the objects one\nread may fetch), so more items may exist than it counted. Absent\nwhen the counts are exact.'
+        ),
+    ] = None
     pending: Annotated[
         int | None, Field(description='Instances waiting to be read or sent.', ge=0)
     ] = None
