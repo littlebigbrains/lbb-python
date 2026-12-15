@@ -2,6 +2,15 @@
 
 All notable changes to the `littlebigbrain` Python SDK are documented here.
 
+## Unreleased
+
+- Run results say why an input has no value or failed. `WorkflowRunInput` and `WorkflowRunResult` carry an optional
+  `reason` (`WorkflowRunReason`: `code`, `label`, `detail`, `source`); `WorkflowRunResultRunCounts` carries
+  `cause_groups` (`WorkflowRunCauseGroup`, the reasons of every input grouped by code, the largest first).
+  `WorkflowRunSummary` and `WorkflowEnvironmentRun` (`last_run`) carry `result_counts` (`WorkflowRunResultTotals`) and
+  `top_cause` when the run recorded results. `WorkflowRunDetail` carries `prev_run_id` and `next_run_id`, and a call
+  row `input_label`. Every new field is optional and `None` on a record from before.
+
 ## 0.42.0 (2026-12-15)
 
 - GPU sandboxes on the sync and async clients. `sandboxes.gpu(gpu=, max_eur=, network_mode="supplier_open")` makes a
