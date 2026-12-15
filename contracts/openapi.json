@@ -29457,6 +29457,13 @@
           "id": {
             "type": "string"
           },
+          "input_label": {
+            "description": "The label of the input the call read, so a trace names the input and\nnot the model. Set by `GET /v1/workflows/named/runs/get` only, from\nthe run's results: the label of the input whose IRI is `instance`.\nAbsent elsewhere, when `instance` is a document's name (that is the\nlabel already), and when the run kept no result for the input.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "instance": {
             "description": "What the call works on: an instance IRI, or a document's name.",
             "type": [
@@ -54667,9 +54674,31 @@
           "outcome": {
             "$ref": "#/components/schemas/WorkflowRunOutcome"
           },
+          "result_counts": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WorkflowRunResultTotals",
+                "description": "What the run did with its inputs (`inputs`, `written`, `review`,\n`no_value`, `failed`, `duplicate`), as the run's summary stores it, so\na row shows a run that finished and wrote nothing with no read of its\nresults. Absent when the run recorded no results (a worker's workflow\nreports its results to `…/runs/results` only)."
+              }
+            ]
+          },
           "started_at_ms": {
             "format": "int64",
             "type": "integer"
+          },
+          "top_cause": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WorkflowRunCauseGroup",
+                "description": "The reason that most inputs of the run share (`{code, label, detail?,\ncount}`), from the same record. Absent when no input has one."
+              }
+            ]
           }
         },
         "required": [
@@ -56990,6 +57019,37 @@
         ],
         "type": "object"
       },
+      "WorkflowRunCauseGroup": {
+        "description": "The inputs of a run that share one reason code, counted over every input\nof the run (also those the run kept no result for).",
+        "properties": {
+          "code": {
+            "description": "The reason code, as in `reason.code` of a result.",
+            "type": "string"
+          },
+          "count": {
+            "description": "The inputs with this code.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "detail": {
+            "description": "The reason's detail, when every input of the group has the same one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "count"
+        ],
+        "type": "object"
+      },
       "WorkflowRunCoverage": {
         "description": "How much of a stopped run's work LBB can show a later run completed.",
         "enum": [
@@ -57003,7 +57063,7 @@
         "description": "One run with its model calls, in time order.",
         "properties": {
           "calls": {
-            "description": "At most 1,000. `GET /v1/models/calls/get` reads one call whole.",
+            "description": "At most 1,000. `GET /v1/models/calls/get` reads one call whole. A\ncall whose `instance` is the IRI of an input the run kept a result\nfor names that input's label in `input_label`.",
             "items": {
               "$ref": "#/components/schemas/ModelCallRow"
             },
@@ -57012,6 +57072,20 @@
           "calls_truncated": {
             "description": "The run made more calls than `calls` holds, or the call log was read\nonly in part.",
             "type": "boolean"
+          },
+          "next_run_id": {
+            "description": "The run of the same workflow that started just after this one;\nabsent for the newest run.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "prev_run_id": {
+            "description": "The run of the same workflow that started just before this one, in\nthe retention window; absent for the oldest kept run. For a run of a\nworkflow instance (`/v1/workflows/instances/runs/get`) the runs of\nthat instance.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "run": {
             "$ref": "#/components/schemas/WorkflowRunSummary"
@@ -57136,6 +57210,17 @@
           },
           "outcome": {
             "$ref": "#/components/schemas/WorkflowRunResultOutcome"
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WorkflowRunReason",
+                "description": "Why the input has no value or failed, as the run knew it when it\ndecided. Only `no_value` and `failed` inputs have one; absent on a\nresult recorded before reasons, and on a workflow that gives none."
+              }
+            ]
           },
           "region": {
             "oneOf": [
@@ -57272,6 +57357,38 @@
         ],
         "type": "object"
       },
+      "WorkflowRunReason": {
+        "description": "Why one input has no value or failed, recorded at the moment the run\ndecided it: what the run knew then, not what the graph says now. Only an\ninput with the outcome `no_value` or `failed` has one.",
+        "properties": {
+          "code": {
+            "description": "A short code from a small set (`parse_unsupported`, `no_text`,\n`nothing_found`, `weak_support`, `model_no_answer`, …), at most 48\ncharacters of `a-z`, `0-9` and `_`. Group and filter by it.",
+            "type": "string"
+          },
+          "detail": {
+            "description": "What the run knew about this input, at most 240 characters: for\n`parse_unsupported` the parser's own message (`the file is not a\nPDF`), for `model_no_answer` how the answer failed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "label": {
+            "description": "The code in words, sentence case, at most 64 characters. Always\npresent on a stored reason; a worker's report may leave it out and\nget the code's words.",
+            "type": "string"
+          },
+          "source": {
+            "description": "Where the run read it, at most 240 characters: for a parse reason\nthe parser and the content type (`poppler-22.12.0-scan1 ·\ntext/markdown`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "label"
+        ],
+        "type": "object"
+      },
       "WorkflowRunRecovery": {
         "description": "The later run that completed the work of a run that stopped.",
         "properties": {
@@ -57343,6 +57460,17 @@
           },
           "outcome": {
             "$ref": "#/components/schemas/WorkflowRunResultOutcome"
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WorkflowRunReason",
+                "description": "Why the input has no value or failed, as the run knew it when it\ndecided: `{code, label, detail?, source?}`. Only a `no_value` or\n`failed` result has one, and a result recorded before reasons has\nnone."
+              }
+            ]
           },
           "region": {
             "oneOf": [
@@ -57461,6 +57589,13 @@
       "WorkflowRunResultRunCounts": {
         "description": "The counts of the run a list names (`run`): every input by outcome, and\nhow many the run had.",
         "properties": {
+          "cause_groups": {
+            "description": "The reasons of the run's inputs grouped by code, the largest group\nfirst (at most 16): `{code, label, detail?, count}`. The groups of an\nLBB workflow count every input, also those past `listed`; those of a\nworker's workflow count the inputs it reported. Absent on a run\nrecorded before reasons, and on a run whose inputs have none.",
+            "items": {
+              "$ref": "#/components/schemas/WorkflowRunCauseGroup"
+            },
+            "type": "array"
+          },
           "counts": {
             "$ref": "#/components/schemas/WorkflowRunResultCounts"
           },
@@ -57483,9 +57618,61 @@
         ],
         "type": "object"
       },
+      "WorkflowRunResultTotals": {
+        "description": "What a run did with its inputs, in the flat counts of a list row: every\ninput and each outcome. `duplicate` is an input an earlier attempt of the\nturn wrote.",
+        "properties": {
+          "duplicate": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "failed": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "inputs": {
+            "description": "Every input the run handled.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "no_value": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "review": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "written": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "inputs",
+          "written",
+          "review",
+          "no_value",
+          "failed",
+          "duplicate"
+        ],
+        "type": "object"
+      },
       "WorkflowRunResults": {
         "description": "The results of one run as they are stored: one object per run, beside\nits summary, written once.",
         "properties": {
+          "causes": {
+            "description": "The reasons of every input by code, the largest group first, at most\n16 groups. Added later than the rest: an object stored before has\nnone, and a reader takes that as no reasons recorded.",
+            "items": {
+              "$ref": "#/components/schemas/WorkflowRunCauseGroup"
+            },
+            "type": "array"
+          },
           "counts": {
             "$ref": "#/components/schemas/WorkflowRunResultCounts",
             "description": "Every input of the run by outcome."
@@ -57679,6 +57866,17 @@
               }
             ]
           },
+          "result_counts": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WorkflowRunResultTotals",
+                "description": "What the run did with its inputs: every input and each outcome,\nstored with the summary when the run recorded its results (added\n2026-12-15). Absent on a run that recorded none, on a worker's run,\nand on a summary stored before; absent is not zero."
+              }
+            ]
+          },
           "revision": {
             "description": "The settings revision the run ran on (`wrev_…`, added 2026-10-21):\nfor a step of the Rust path the settings it read first, for an\nengine run the revision its message was sent with (its origin's\n`revision`). Absent for an identity of no named workflow and for a\nmessage without one. A summary keeps it after the revision is\ncollected.",
             "type": [
@@ -57703,6 +57901,17 @@
               "$ref": "#/components/schemas/WorkflowRunStep"
             },
             "type": "array"
+          },
+          "top_cause": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WorkflowRunCauseGroup",
+                "description": "The reason that most inputs of the run share (the largest cause\ngroup of its results), stored with `result_counts`. Absent when no\ninput has a reason."
+              }
+            ]
           },
           "turn": {
             "description": "The turn's number; absent for a step of the Rust path.",
@@ -168897,7 +169106,7 @@
             "bearer": []
           }
         ],
-        "summary": "One run of a named workflow with its model calls in time order (at most 1,000; `calls_truncated`): the calls of the graph's call log from the run's start to 30 s after its end whose `origin.run` names it. A node writes its calls every 10 s, so the calls of a run that just ended can come a little later. 404 `workflow_run_not_found`",
+        "summary": "One run of a named workflow with its model calls in time order (at most 1,000; `calls_truncated`): the calls of the graph's call log from the run's start to 30 s after its end whose `origin.run` names it. A node writes its calls every 10 s, so the calls of a run that just ended can come a little later. A call that works on an input names it in `instance` (the input's IRI for `values.extract`) and, when the run kept a result for that IRI, in `input_label`. `prev_run_id` and `next_run_id` name the run that started just before and just after this one (absent at either end of the kept runs). The run's summary carries `result_counts` and `top_cause` when it recorded results. 404 `workflow_run_not_found`",
         "tags": [
           "workflows"
         ]
@@ -169222,7 +169431,7 @@
             "bearer": []
           }
         ],
-        "summary": "What a named workflow's runs did with each input, newest run first and each run's inputs in order: the input's IRI and label, its outcome (`written`, `review`, `no_value`, `failed`, `duplicate`), and its values as a test gives them (the value, quote, support, conversion, what the run did with it, and the review item it went to). A run records its results when it ends; one keeps its first 200 inputs whole and counts every input (`run_counts` with `run`). Kept 30 days. A page reads at most 400 runs' results. 404 `named_workflow_not_found`, 404 `workflow_run_not_found` for a `run` the workflow does not have",
+        "summary": "What a named workflow's runs did with each input, newest run first and each run's inputs in order: the input's IRI and label, its outcome (`written`, `review`, `no_value`, `failed`, `duplicate`), and its values as a test gives them (the value, quote, support, conversion, what the run did with it, and the review item it went to). An input with no value or one that failed carries a `reason` (`code`, `label`, `detail`, `source`) recorded when the run decided, so a reason is what the run knew then (an unreadable file, no text, a value with too little support, a model that gave no answer); a result recorded before reasons has none. A run records its results when it ends; one keeps its first 200 inputs whole and counts every input (`run_counts` with `run`, with `cause_groups`: the reasons of every input of an LBB workflow grouped by code, the largest first). Kept 30 days. A page reads at most 400 runs' results. 404 `named_workflow_not_found`, 404 `workflow_run_not_found` for a `run` the workflow does not have",
         "tags": [
           "workflows"
         ]

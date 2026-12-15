@@ -15462,6 +15462,25 @@ class WorkflowRevisionTestedCounts(BaseModel):
     review: Annotated[int, Field(description='Values a person would review.', ge=0)]
 
 
+class WorkflowRunCauseGroup(BaseModel):
+    """
+    The inputs of a run that share one reason code, counted over every input
+    of the run (also those the run kept no result for).
+    """
+
+    code: Annotated[
+        str, Field(description='The reason code, as in `reason.code` of a result.')
+    ]
+    count: Annotated[int, Field(description='The inputs with this code.', ge=0)]
+    detail: Annotated[
+        str | None,
+        Field(
+            description="The reason's detail, when every input of the group has the same one."
+        ),
+    ] = None
+    label: str
+
+
 class WorkflowRunCoverage(Enum):
     """
     How much of a stopped run's work LBB can show a later run completed.
@@ -15545,6 +15564,39 @@ class WorkflowRunPhase(BaseModel):
     unit: str | None = None
 
 
+class WorkflowRunReason(BaseModel):
+    """
+    Why one input has no value or failed, recorded at the moment the run
+    decided it: what the run knew then, not what the graph says now. Only an
+    input with the outcome `no_value` or `failed` has one.
+    """
+
+    code: Annotated[
+        str,
+        Field(
+            description='A short code from a small set (`parse_unsupported`, `no_text`,\n`nothing_found`, `weak_support`, `model_no_answer`, …), at most 48\ncharacters of `a-z`, `0-9` and `_`. Group and filter by it.'
+        ),
+    ]
+    detail: Annotated[
+        str | None,
+        Field(
+            description="What the run knew about this input, at most 240 characters: for\n`parse_unsupported` the parser's own message (`the file is not a\nPDF`), for `model_no_answer` how the answer failed."
+        ),
+    ] = None
+    label: Annotated[
+        str,
+        Field(
+            description="The code in words, sentence case, at most 64 characters. Always\npresent on a stored reason; a worker's report may leave it out and\nget the code's words."
+        ),
+    ]
+    source: Annotated[
+        str | None,
+        Field(
+            description='Where the run read it, at most 240 characters: for a parse reason\nthe parser and the content type (`poppler-22.12.0-scan1 ·\ntext/markdown`).'
+        ),
+    ] = None
+
+
 class WorkflowRunRecovery(BaseModel):
     """
     The later run that completed the work of a run that stopped.
@@ -15591,12 +15643,33 @@ class WorkflowRunResultRunCounts(BaseModel):
     how many the run had.
     """
 
+    cause_groups: Annotated[
+        list[WorkflowRunCauseGroup] | None,
+        Field(
+            description="The reasons of the run's inputs grouped by code, the largest group\nfirst (at most 16): `{code, label, detail?, count}`. The groups of an\nLBB workflow count every input, also those past `listed`; those of a\nworker's workflow count the inputs it reported. Absent on a run\nrecorded before reasons, and on a run whose inputs have none."
+        ),
+    ] = None
     counts: WorkflowRunResultCounts
     inputs: Annotated[int, Field(ge=0)]
     listed: Annotated[
         int,
         Field(description='The inputs the run kept a result for (at most 200).', ge=0),
     ]
+
+
+class WorkflowRunResultTotals(BaseModel):
+    """
+    What a run did with its inputs, in the flat counts of a list row: every
+    input and each outcome. `duplicate` is an input an earlier attempt of the
+    turn wrote.
+    """
+
+    duplicate: Annotated[int, Field(ge=0)]
+    failed: Annotated[int, Field(ge=0)]
+    inputs: Annotated[int, Field(description='Every input the run handled.', ge=0)]
+    no_value: Annotated[int, Field(ge=0)]
+    review: Annotated[int, Field(ge=0)]
+    written: Annotated[int, Field(ge=0)]
 
 
 class WorkflowRunStats(BaseModel):
@@ -25211,7 +25284,9 @@ class WorkflowEnvironmentRun(BaseModel):
         ),
     ]
     outcome: WorkflowRunOutcome
+    result_counts: WorkflowRunResultTotals | None = None
     started_at_ms: int
+    top_cause: WorkflowRunCauseGroup | None = None
 
 
 class WorkflowEnvironmentSummaryResponse(BaseModel):
@@ -25490,6 +25565,7 @@ class WorkflowRunInput(BaseModel):
         str | None, Field(description="The input's label, or the subject's name.")
     ] = None
     outcome: WorkflowRunResultOutcome
+    reason: WorkflowRunReason | None = None
     region: WorkflowTestRegion | None = None
     values: Annotated[
         list[WorkflowTestValue] | None,
@@ -25516,6 +25592,7 @@ class WorkflowRunResult(BaseModel):
     label: str | None = None
     object: Annotated[str, Field(description='`workflow_run_result`.')]
     outcome: WorkflowRunResultOutcome
+    reason: WorkflowRunReason | None = None
     region: WorkflowTestRegion | None = None
     run: Annotated[
         str, Field(description='The run id, as `…/runs` and `…/runs/get` name it.')
@@ -25547,6 +25624,12 @@ class WorkflowRunResults(BaseModel):
     its summary, written once.
     """
 
+    causes: Annotated[
+        list[WorkflowRunCauseGroup] | None,
+        Field(
+            description='The reasons of every input by code, the largest group first, at most\n16 groups. Added later than the rest: an object stored before has\nnone, and a reader takes that as no reasons recorded.'
+        ),
+    ] = None
     counts: Annotated[
         WorkflowRunResultCounts, Field(description='Every input of the run by outcome.')
     ]
@@ -25637,6 +25720,7 @@ class WorkflowRunSummary(BaseModel):
         ),
     ] = None
     recovery: WorkflowRunRecovery | None = None
+    result_counts: WorkflowRunResultTotals | None = None
     revision: Annotated[
         str | None,
         Field(
@@ -25654,6 +25738,7 @@ class WorkflowRunSummary(BaseModel):
         list[WorkflowRunStep] | None,
         Field(description='The steps the run checkpointed, in order.'),
     ] = None
+    top_cause: WorkflowRunCauseGroup | None = None
     turn: Annotated[
         int | None,
         Field(
@@ -27811,6 +27896,12 @@ class ModelCallRow(BaseModel):
         str | None, Field(description='Why the call failed, at most 160 characters.')
     ] = None
     id: str
+    input_label: Annotated[
+        str | None,
+        Field(
+            description="The label of the input the call read, so a trace names the input and\nnot the model. Set by `GET /v1/workflows/named/runs/get` only, from\nthe run's results: the label of the input whose IRI is `instance`.\nAbsent elsewhere, when `instance` is a document's name (that is the\nlabel already), and when the run kept no result for the input."
+        ),
+    ] = None
     instance: Annotated[
         str | None,
         Field(
@@ -29472,7 +29563,7 @@ class WorkflowRunDetail(BaseModel):
     calls: Annotated[
         list[ModelCallRow],
         Field(
-            description='At most 1,000. `GET /v1/models/calls/get` reads one call whole.'
+            description="At most 1,000. `GET /v1/models/calls/get` reads one call whole. A\ncall whose `instance` is the IRI of an input the run kept a result\nfor names that input's label in `input_label`."
         ),
     ]
     calls_truncated: Annotated[
@@ -29481,6 +29572,18 @@ class WorkflowRunDetail(BaseModel):
             description='The run made more calls than `calls` holds, or the call log was read\nonly in part.'
         ),
     ]
+    next_run_id: Annotated[
+        str | None,
+        Field(
+            description='The run of the same workflow that started just after this one;\nabsent for the newest run.'
+        ),
+    ] = None
+    prev_run_id: Annotated[
+        str | None,
+        Field(
+            description='The run of the same workflow that started just before this one, in\nthe retention window; absent for the oldest kept run. For a run of a\nworkflow instance (`/v1/workflows/instances/runs/get`) the runs of\nthat instance.'
+        ),
+    ] = None
     run: WorkflowRunSummary
 
 
