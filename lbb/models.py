@@ -11207,6 +11207,42 @@ class SandboxFileType(Enum):
     directory = 'directory'
 
 
+class SandboxGpu(BaseModel):
+    """
+    One GPU of a sandbox: the GPU type of the supplier's catalog
+    (`GET /v1/sandboxes/gpu-options`) and the count, which is 1.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    count: Annotated[
+        int,
+        Field(
+            description='GPUs: exactly 1. Another count is 400 `sandbox_limits_invalid`.',
+            ge=0,
+        ),
+    ]
+    type: Annotated[
+        str,
+        Field(description='The GPU type, as `GET /v1/sandboxes/gpu-options` names it.'),
+    ]
+
+
+class SandboxGpuRegion(BaseModel):
+    """
+    Where a GPU type has stock now.
+    """
+
+    id: Annotated[
+        str,
+        Field(
+            description='The region (a data center of the supplier) to pass as `region`.'
+        ),
+    ]
+    stock: ComputeStock
+
+
 class SandboxKind(Enum):
     """
     What a sandbox is for: a call to the L1 shortcut (a create with `run`)
@@ -11239,8 +11275,13 @@ class SandboxLimitsInput(BaseModel):
         extra='forbid',
     )
     disk_mib: Annotated[
-        int | None, Field(description='Workspace disk in MiB: 256 to 10,240.', ge=0)
+        int | None,
+        Field(
+            description='Workspace disk in MiB: 256 to 10,240. For a GPU sandbox: 10,240 to\n102,400, default 20,480.',
+            ge=0,
+        ),
     ] = None
+    gpu: SandboxGpu | None = None
     memory_mib: Annotated[
         int | None, Field(description='Memory in MiB: 128 to 8,192.', ge=0)
     ] = None
@@ -11261,6 +11302,15 @@ class SandboxLogGap(BaseModel):
     to: Annotated[
         int, Field(description='The offset after the last dropped byte.', ge=0)
     ]
+
+
+class SandboxNetworkMode(Enum):
+    """
+    The network of a GPU sandbox. A closed set: a new mode is a change of the
+    contract.
+    """
+
+    supplier_open = 'supplier_open'
 
 
 class SandboxOwner(BaseModel):
@@ -11388,6 +11438,17 @@ class SandboxStatus(Enum):
     destroyed = 'destroyed'
     failed = 'failed'
     lost = 'lost'
+
+
+class SandboxStatusDetail(Enum):
+    """
+    What a `starting` sandbox does now. A word that a later version adds
+    reads as `unknown`.
+    """
+
+    pulling_image = 'pulling_image'
+    connecting = 'connecting'
+    unknown = 'unknown'
 
 
 class SandboxStatusReason(Enum):
@@ -23440,6 +23501,12 @@ class SandboxCreateRequest(BaseModel):
         ),
     ] = None
     limits: SandboxLimitsInput | None = None
+    max_eur: Annotated[
+        float | None,
+        Field(
+            description='A GPU sandbox: the most it may cost, in the currency of the account,\nwith at most 2 decimals: more than 0 and at most 500. Required for a GPU\nsandbox; the balance holds all of it before the pod is made (402\n`balance_insufficient` when it cannot). The sandbox ends before it costs\nmore. A CPU sandbox refuses it.'
+        ),
+    ] = None
     metadata: Annotated[
         dict[str, str] | None,
         Field(
@@ -23450,6 +23517,13 @@ class SandboxCreateRequest(BaseModel):
         bool | None,
         Field(
             description='Network for this sandbox. `true`: HTTPS (port 443) to any public host name, through the\nproxy of the host; private, loopback, link-local and internal addresses stay blocked, and\nthe proxy counts the bytes and limits the connections. `false`: no network. Left out: the template\ndecides, and a template that does not say gets the default of the server: on where the\nserver gives network by default (a hosted cell with egress on), off otherwise (the Docker\nbackend, a cell with egress off). A create whose request does not say `false` is refused when\nthe environment has switched network off (409 `sandbox_network_disabled`), whatever the\ntemplate says. A create that asks for network is refused when the host\ncannot give it (409 `sandbox_egress_not_available`, or the retryable 503\n`sandbox_capacity_unavailable`). Nothing is made then, and a sandbox never starts with less\nnetwork than it asked for. The sandbox keeps what it got: a later change of the template\nor of the environment never changes a sandbox that exists.'
+        ),
+    ] = None
+    network_mode: SandboxNetworkMode | None = None
+    region: Annotated[
+        str | None,
+        Field(
+            description='A GPU sandbox: the region of its pod, one of the regions\n`GET /v1/sandboxes/gpu-options` lists for the GPU type. Left out: the\nserver takes the first approved region with stock.'
         ),
     ] = None
     run: SandboxRunRequest | None = None
@@ -23544,6 +23618,16 @@ class SandboxFileList(BaseModel):
         str | None, Field(description='Pass as `cursor` for the next page.')
     ] = None
     object: Annotated[str, Field(description='`list`.')]
+
+
+class SandboxGpuPrice(BaseModel):
+    """
+    The hourly price of a GPU sandbox, in the currency of the account: the
+    supplier's price with the margin of GPU runs. A EUR price includes VAT. A
+    sandbox keeps the price it was made with.
+    """
+
+    per_hour: Money
 
 
 class SandboxLogFrame(BaseModel):
@@ -28656,6 +28740,7 @@ class SandboxCost(BaseModel):
             ge=0,
         ),
     ]
+    max: Money | None = None
     open_micro_usd: Annotated[
         int,
         Field(
@@ -28670,6 +28755,34 @@ class SandboxCost(BaseModel):
             ge=0,
         ),
     ]
+    so_far: Money | None = None
+
+
+class SandboxGpuOption(BaseModel):
+    """
+    One GPU type a GPU sandbox can have, from the supplier's live catalog.
+    """
+
+    memory_gb: Annotated[int, Field(description='The memory of one GPU in GB.', ge=0)]
+    price: SandboxGpuPrice
+    regions: Annotated[
+        list[SandboxGpuRegion],
+        Field(description='The approved EU regions of the type, with their stock now.'),
+    ]
+    type: Annotated[
+        str, Field(description='The GPU type to pass as `limits.gpu.type`.')
+    ]
+
+
+class SandboxGpuOptionList(BaseModel):
+    """
+    `GET /v1/sandboxes/gpu-options`: the GPU types a GPU sandbox can have now,
+    cheapest first. 409 `sandbox_gpu_not_enabled` for an environment that has
+    no GPU sandboxes.
+    """
+
+    data: list[SandboxGpuOption]
+    object: Annotated[str, Field(description='`list`.')]
 
 
 class SandboxLog(BaseModel):
@@ -30835,6 +30948,12 @@ class Sandbox(BaseModel):
         int,
         Field(description='Idle seconds before the sandbox stops, 30 to 3,600.', ge=0),
     ]
+    backend: Annotated[
+        str | None,
+        Field(
+            description='What runs the machine of the sandbox: `runpod` for a GPU sandbox (a pod\nof the GPU supplier). Absent for a CPU sandbox: the backend of the cell.'
+        ),
+    ] = None
     cost: SandboxCost | None = None
     create_to_ready_ms: Annotated[
         int | None,
@@ -30872,6 +30991,7 @@ class Sandbox(BaseModel):
             description='When the sandbox is destroyed, Unix milliseconds. The exact time that\n`expires_at` rounds down to seconds.'
         ),
     ] = None
+    gpu: SandboxGpu | None = None
     id: Annotated[str, Field(description='`sbx_`, an opaque id.')]
     kind: Annotated[
         SandboxKind,
@@ -30888,12 +31008,26 @@ class Sandbox(BaseModel):
             description='Whether the sandbox has network: HTTPS to public hosts through the proxy of the host. It\nis what the sandbox was made with, and it never changes. A server before the network\nswitch does not send it: a client that reads an older server finds the field absent.'
         ),
     ] = None
+    network_mode: SandboxNetworkMode | None = None
     object: Annotated[str, Field(description='`sandbox`.')]
     owner: SandboxOwner | None = None
+    price: SandboxGpuPrice | None = None
     ready_ms: Annotated[
         int | None,
         Field(
             description='When the guest of the latest run first answered, Unix milliseconds, by the clock\nof the host. Billing starts here. Present on a retrieve only, under the rules of\n`started_ms`, and absent for a run whose guest never answered.'
+        ),
+    ] = None
+    region: Annotated[
+        str | None,
+        Field(
+            description='The region of the pod of a GPU sandbox. Absent for a CPU sandbox.'
+        ),
+    ] = None
+    resumable: Annotated[
+        bool | None,
+        Field(
+            description='Whether a stop keeps the workspace for a resume: `false` for a GPU\nsandbox, whose stop ends it. Absent for a CPU sandbox, which resumes.'
         ),
     ] = None
     run: SandboxRunSummary | None = None
@@ -30904,6 +31038,7 @@ class Sandbox(BaseModel):
         ),
     ] = None
     status: SandboxStatus
+    status_detail: SandboxStatusDetail | None = None
     status_message: Annotated[
         str | None,
         Field(

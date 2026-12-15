@@ -42446,6 +42446,13 @@
             "minimum": 0,
             "type": "integer"
           },
+          "backend": {
+            "description": "What runs the machine of the sandbox: `runpod` for a GPU sandbox (a pod\nof the GPU supplier). Absent for a CPU sandbox: the backend of the cell.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "cost": {
             "oneOf": [
               {
@@ -42515,6 +42522,17 @@
               "null"
             ]
           },
+          "gpu": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SandboxGpu",
+                "description": "The GPU of a GPU sandbox. Absent for a CPU sandbox."
+              }
+            ]
+          },
           "id": {
             "description": "`sbx_`, an opaque id.",
             "type": "string"
@@ -42550,6 +42568,17 @@
             "description": "Whether the sandbox has network: HTTPS to public hosts through the proxy of the host. It\nis what the sandbox was made with, and it never changes. A server before the network\nswitch does not send it: a client that reads an older server finds the field absent.",
             "type": "boolean"
           },
+          "network_mode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SandboxNetworkMode",
+                "description": "The network of a GPU sandbox: `supplier_open`. Absent for a CPU sandbox,\nwhose network is `network`."
+              }
+            ]
+          },
           "object": {
             "description": "`sandbox`.",
             "type": "string"
@@ -42565,11 +42594,36 @@
               }
             ]
           },
+          "price": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SandboxGpuPrice",
+                "description": "The hourly price of a GPU sandbox, pinned at its create. Absent for a\nCPU sandbox."
+              }
+            ]
+          },
           "ready_ms": {
             "description": "When the guest of the latest run first answered, Unix milliseconds, by the clock\nof the host. Billing starts here. Present on a retrieve only, under the rules of\n`started_ms`, and absent for a run whose guest never answered.",
             "format": "int64",
             "type": [
               "integer",
+              "null"
+            ]
+          },
+          "region": {
+            "description": "The region of the pod of a GPU sandbox. Absent for a CPU sandbox.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resumable": {
+            "description": "Whether a stop keeps the workspace for a resume: `false` for a GPU\nsandbox, whose stop ends it. Absent for a CPU sandbox, which resumes.",
+            "type": [
+              "boolean",
               "null"
             ]
           },
@@ -42594,6 +42648,17 @@
           },
           "status": {
             "$ref": "#/components/schemas/SandboxStatus"
+          },
+          "status_detail": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SandboxStatusDetail",
+                "description": "What a `starting` GPU sandbox does now: `pulling_image`, then\n`connecting`. Absent in every other status and for a CPU sandbox."
+              }
+            ]
           },
           "status_message": {
             "description": "What went wrong, in words, for a sandbox whose start failed for a cause\nof its own: a file of its template is gone or cannot be copied in (it\nnames the file by its SHA-256 and the path it was to go to), the\ntemplate is gone, a source graph changed during the copy, or the image of\nthe sandbox is older than the server. A `stopped` sandbox has it after a\nresume that did not start (a static sentence: the sandbox keeps its\ndisk). Absent otherwise, and gone when the status changes.",
@@ -43158,6 +43223,17 @@
             "minimum": 0,
             "type": "integer"
           },
+          "max": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Money",
+                "description": "A GPU sandbox: the most it can cost, the `max_eur` of its create, which\nthe balance holds. Absent for a CPU sandbox."
+              }
+            ]
+          },
           "open_micro_usd": {
             "description": "The interval that runs now, up to the time of the read. It becomes\nsettled when the interval ends.",
             "format": "int64",
@@ -43169,6 +43245,17 @@
             "format": "int64",
             "minimum": 0,
             "type": "integer"
+          },
+          "so_far": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Money",
+                "description": "A GPU sandbox: what it cost the account so far, from the creation of its\npod to now or to the confirmed end of the pod, at the price it was made\nwith, in the currency of the account. Never more than `max`. Absent for\na CPU sandbox."
+              }
+            ]
           }
         },
         "required": [
@@ -43210,6 +43297,14 @@
               }
             ]
           },
+          "max_eur": {
+            "description": "A GPU sandbox: the most it may cost, in the currency of the account,\nwith at most 2 decimals: more than 0 and at most 500. Required for a GPU\nsandbox; the balance holds all of it before the pod is made (402\n`balance_insufficient` when it cannot). The sandbox ends before it costs\nmore. A CPU sandbox refuses it.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "metadata": {
             "additionalProperties": {
               "type": "string"
@@ -43227,6 +43322,24 @@
             "description": "Network for this sandbox. `true`: HTTPS (port 443) to any public host name, through the\nproxy of the host; private, loopback, link-local and internal addresses stay blocked, and\nthe proxy counts the bytes and limits the connections. `false`: no network. Left out: the template\ndecides, and a template that does not say gets the default of the server: on where the\nserver gives network by default (a hosted cell with egress on), off otherwise (the Docker\nbackend, a cell with egress off). A create whose request does not say `false` is refused when\nthe environment has switched network off (409 `sandbox_network_disabled`), whatever the\ntemplate says. A create that asks for network is refused when the host\ncannot give it (409 `sandbox_egress_not_available`, or the retryable 503\n`sandbox_capacity_unavailable`). Nothing is made then, and a sandbox never starts with less\nnetwork than it asked for. The sandbox keeps what it got: a later change of the template\nor of the environment never changes a sandbox that exists.",
             "type": [
               "boolean",
+              "null"
+            ]
+          },
+          "network_mode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SandboxNetworkMode",
+                "description": "A GPU sandbox: the consent to the open network of the GPU supplier,\n`supplier_open`. Required for a GPU sandbox; a CPU sandbox refuses it."
+              }
+            ]
+          },
+          "region": {
+            "description": "A GPU sandbox: the region of its pod, one of the regions\n`GET /v1/sandboxes/gpu-options` lists for the GPU type. Left out: the\nserver takes the first approved region with stock.",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -43462,6 +43575,108 @@
         ],
         "type": "string"
       },
+      "SandboxGpu": {
+        "additionalProperties": false,
+        "description": "One GPU of a sandbox: the GPU type of the supplier's catalog\n(`GET /v1/sandboxes/gpu-options`) and the count, which is 1.",
+        "properties": {
+          "count": {
+            "description": "GPUs: exactly 1. Another count is 400 `sandbox_limits_invalid`.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": {
+            "description": "The GPU type, as `GET /v1/sandboxes/gpu-options` names it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "count"
+        ],
+        "type": "object"
+      },
+      "SandboxGpuOption": {
+        "description": "One GPU type a GPU sandbox can have, from the supplier's live catalog.",
+        "properties": {
+          "memory_gb": {
+            "description": "The memory of one GPU in GB.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "price": {
+            "$ref": "#/components/schemas/SandboxGpuPrice"
+          },
+          "regions": {
+            "description": "The approved EU regions of the type, with their stock now.",
+            "items": {
+              "$ref": "#/components/schemas/SandboxGpuRegion"
+            },
+            "type": "array"
+          },
+          "type": {
+            "description": "The GPU type to pass as `limits.gpu.type`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "memory_gb",
+          "price",
+          "regions"
+        ],
+        "type": "object"
+      },
+      "SandboxGpuOptionList": {
+        "description": "`GET /v1/sandboxes/gpu-options`: the GPU types a GPU sandbox can have now,\ncheapest first. 409 `sandbox_gpu_not_enabled` for an environment that has\nno GPU sandboxes.",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/SandboxGpuOption"
+            },
+            "type": "array"
+          },
+          "object": {
+            "description": "`list`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object",
+          "data"
+        ],
+        "type": "object"
+      },
+      "SandboxGpuPrice": {
+        "description": "The hourly price of a GPU sandbox, in the currency of the account: the\nsupplier's price with the margin of GPU runs. A EUR price includes VAT. A\nsandbox keeps the price it was made with.",
+        "properties": {
+          "per_hour": {
+            "$ref": "#/components/schemas/Money"
+          }
+        },
+        "required": [
+          "per_hour"
+        ],
+        "type": "object"
+      },
+      "SandboxGpuRegion": {
+        "description": "Where a GPU type has stock now.",
+        "properties": {
+          "id": {
+            "description": "The region (a data center of the supplier) to pass as `region`.",
+            "type": "string"
+          },
+          "stock": {
+            "$ref": "#/components/schemas/ComputeStock"
+          }
+        },
+        "required": [
+          "id",
+          "stock"
+        ],
+        "type": "object"
+      },
       "SandboxKind": {
         "description": "What a sandbox is for: a call to the L1 shortcut (a create with `run`)\nor a sandbox a caller keeps.",
         "enum": [
@@ -43504,12 +43719,23 @@
         "description": "The limits a request names. A field left out keeps the template's value,\nelse the default.",
         "properties": {
           "disk_mib": {
-            "description": "Workspace disk in MiB: 256 to 10,240.",
+            "description": "Workspace disk in MiB: 256 to 10,240. For a GPU sandbox: 10,240 to\n102,400, default 20,480.",
             "format": "int32",
             "minimum": 0,
             "type": [
               "integer",
               "null"
+            ]
+          },
+          "gpu": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SandboxGpu",
+                "description": "One GPU: a GPU sandbox, with `template: \"lbb/python-gpu\"`. Its `count`\nis 1. A template refuses it, and a CPU template refuses it."
+              }
             ]
           },
           "memory_mib": {
@@ -43736,6 +43962,13 @@
         },
         "type": "object"
       },
+      "SandboxNetworkMode": {
+        "description": "The network of a GPU sandbox. A closed set: a new mode is a change of the\ncontract.",
+        "enum": [
+          "supplier_open"
+        ],
+        "type": "string"
+      },
       "SandboxOwner": {
         "description": "The workflow turn that owns a sandbox. A sandbox made in a step of a workflow\n(a create with a `workflow_fence`) records its owner; any other sandbox has\nnone. The server takes every field from the turn the fence holds, never from\nthe body.",
         "properties": {
@@ -43868,6 +44101,15 @@
           "destroyed",
           "failed",
           "lost"
+        ],
+        "type": "string"
+      },
+      "SandboxStatusDetail": {
+        "description": "What a `starting` sandbox does now. A word that a later version adds\nreads as `unknown`.",
+        "enum": [
+          "pulling_image",
+          "connecting",
+          "unknown"
         ],
         "type": "string"
       },
@@ -148723,6 +148965,268 @@
           }
         ],
         "summary": "One sandbox, with its `run` for a sandbox of a create with `run`, its `cost` so far, its `usage`, the times of its latest run (`started_ms`, `ready_ms`, `ended_ms`, `create_to_ready_ms`) and, once that run ended, what the host measured of its machine (`machine`: the peak memory, the CPU time, the kills of the kernel for memory, the exit, and how the run ended, with `oom` named). The cost and the usage are computed from its receipts on this read, with the same billed seconds: `cost` is left out and `usage.state` is `unknown` when the receipts cannot be read in a short time or the server prices nothing. A create, a list and every other answer do not read the receipts, and their `usage.state` is `not_read`. 404 `sandbox_not_found`",
+        "tags": [
+          "sandboxes"
+        ]
+      }
+    },
+    "/v1/sandboxes/gpu-options": {
+      "get": {
+        "operationId": "get_v1_sandboxes_gpu_options",
+        "parameters": [
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxGpuOptionList"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The GPU types a GPU sandbox can have now, from the supplier's live catalog: the type, the memory of one GPU, the hourly price in the currency of the account (the supplier's price with the margin of GPU runs; a EUR price includes VAT) and the approved EU regions with their stock, cheapest first. 409 `sandbox_gpu_not_enabled` for an environment that has no GPU sandboxes, 503 `sandbox_unavailable` when the catalog cannot be read",
         "tags": [
           "sandboxes"
         ]
