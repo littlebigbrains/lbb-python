@@ -16,6 +16,11 @@ One resource on three levels in this SDK, with the same records on each:
 
 Level 4 (``ctx.sandboxes`` in a workflow handler) is not in this SDK yet.
 
+A GPU sandbox is the same resource with a GPU: ``sandboxes.gpu(gpu=..., max_eur=...,
+network_mode="supplier_open")`` names a price cap, accepts the open network of the
+GPU supplier and waits until the sandbox runs. ``sandboxes.gpu_options()`` lists
+the GPU types, their prices and their stock.
+
 Every call that runs code carries an ``Idempotency-Key``, which the SDK makes
 when you give none, so a retry after a ``5xx`` or a lost connection answers the
 same record and never runs the code twice.
@@ -28,6 +33,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import math
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -40,6 +46,14 @@ from ._client_base import LbbError, RequestOptions, _BaseLbbClient
 SANDBOX_WAIT_MS_MAX: Final = 30_000
 #: The most a lost run goes again: the design says twice for the class ``fresh``.
 LOST_RETRIES_MAX: Final = 2
+#: The base template of a GPU sandbox: CUDA, Python, PyTorch and the LBB SDK.
+SANDBOX_GPU_TEMPLATE: Final = "lbb/python-gpu"
+#: How long ``gpu`` and ``wait_running`` wait for a start by default: 20 minutes. The
+#: server ends a GPU start that takes 15 minutes, so a start that fails answers
+#: ``failed`` before this wait ends.
+SANDBOX_GPU_START_WAIT_MS: Final = 20 * 60_000
+#: The statuses from which a sandbox never reaches ``running`` on its own.
+_START_ENDED: Final = frozenset({"failed", "lost", "stopping", "stopped", "destroying", "destroyed"})
 
 
 #: Where a person tops up the prepaid balance that pays for sandboxes: the Sandboxes page of the console.
@@ -67,10 +81,16 @@ class SandboxBalanceError(LbbError):
     tax): ``balance`` (what can be spent), ``required`` (what the first hour
     holds back), ``shortfall`` and ``top_up_url`` in the console. Top up, then
     send the same call again.
+
+    A GPU sandbox holds its whole cap (``max_eur``) first, so a GPU start that the
+    balance cannot cover raises the same error with ``scope`` ``"cap"``:
+    ``required`` is the cap.
     """
 
-    def __init__(self, source: LbbError) -> None:
+    def __init__(self, source: LbbError, scope: str = "first_hour") -> None:
         super().__init__(source.status_code, source.body, source.error)
+        #: What ``required`` is: the ``"first_hour"`` of a sandbox, or the ``"cap"`` of a GPU sandbox.
+        self.scope: str = scope
         details = source.details if isinstance(source.details, Mapping) else {}
         #: What the balance can spend now.
         self.balance: float | None = _amount(details.get("balance_eur"))
@@ -83,45 +103,140 @@ class SandboxBalanceError(LbbError):
         #: The console page where the balance is topped up.
         self.top_up_url: str = CONSOLE_TOP_UP_URL
         symbol = "$" if self.currency == "usd" else "\u20ac"
+        what = "the cap of this GPU sandbox" if scope == "cap" else "the first hour of this sandbox"
         if self.shortfall is not None:
-            figures = (
-                f" is short by {symbol}{self.shortfall:.2f} for the first hour of this sandbox"
-            )
+            figures = f" is short by {symbol}{self.shortfall:.2f} for {what}"
             if self.balance is not None and self.required is not None:
                 figures += (
                     f" (balance {symbol}{self.balance:.2f}, needed {symbol}{self.required:.2f})"
                 )
         else:
-            figures = " does not cover the first hour of this sandbox"
+            figures = f" does not cover {what}"
         self.args = (
             f"Your prepaid balance{figures}. Top up at {self.top_up_url}, then try again.",
         )
 
 
-def _reraise_balance(error: LbbError) -> NoReturn:
-    """Raise ``error``; a ``402 balance_insufficient`` is raised as a :class:`SandboxBalanceError`."""
+class SandboxGpuError(LbbError):
+    """A refusal of a GPU sandbox call that has a next step.
+
+    It is an :class:`LbbError` with its ``status_code``, ``code`` and ``details``,
+    and ``next_step``: the server's ``details["next_step"]`` when it sends one, else
+    the SDK's own sentence. The message ends with the next step. Each refusal below
+    has its own class, so ``except`` tells them apart; ``code`` says the same.
+    """
+
+    def __init__(self, source: LbbError, next_step: str) -> None:
+        super().__init__(source.status_code, source.body, source.error)
+        details = source.details if isinstance(source.details, Mapping) else {}
+        given = details.get("next_step")
+        #: What the caller does next.
+        self.next_step: str = given if isinstance(given, str) and given else next_step
+        message = str(source)
+        self.args = (message if self.next_step in message else f"{message} {self.next_step}",)
+
+
+class SandboxGpuNotEnabledError(SandboxGpuError):
+    """``409 sandbox_gpu_not_enabled``: the environment has no GPU sandboxes. Retrying does not help."""
+
+    def __init__(self, source: LbbError) -> None:
+        super().__init__(
+            source,
+            "GPU sandboxes are not on for this environment, so nothing was made. Ask an owner of "
+            "the environment, or LBB, to turn them on. Retrying does not help.",
+        )
+
+
+class SandboxGpuBusyError(SandboxGpuError):
+    """``409 sandbox_gpu_busy``: the environment runs one GPU job at a time (a GPU sandbox, a
+    detect run or a training run), and one is running. Nothing was made or held."""
+
+    def __init__(self, source: LbbError) -> None:
+        super().__init__(
+            source,
+            "This environment already runs a GPU job: a GPU sandbox, a detect run or a training "
+            "run. Nothing was made. Wait until it ends, or end it, then send the same call again.",
+        )
+
+
+class SandboxCapacityUnavailableError(SandboxGpuError):
+    """``503 sandbox_capacity_unavailable`` on a GPU create: the supplier has no free GPU of this
+    type now. Nothing was started and the hold on the balance is given back. The refused sandbox is
+    recorded as ``failed``, so send the next try under a new idempotency key."""
+
+    def __init__(self, source: LbbError) -> None:
+        super().__init__(
+            source,
+            "The supplier has no free GPU of this type now. Nothing was started and nothing is "
+            "held. Read gpu_options() and pick a type or a region with stock, or try again in a "
+            "few minutes. Send the new call under a new idempotency key: the old key answers the "
+            "sandbox that failed.",
+        )
+
+
+class SandboxResumeNotSupportedError(SandboxGpuError):
+    """``409 sandbox_resume_not_supported``: a GPU sandbox ends when it is stopped, so it cannot resume."""
+
+    def __init__(self, source: LbbError) -> None:
+        super().__init__(
+            source,
+            "A GPU sandbox ends when you stop it, so it cannot resume. Keep what you need as "
+            "Files before you stop it (files.keep), then make a new GPU sandbox.",
+        )
+
+
+class SandboxEgressNotAvailableError(SandboxGpuError):
+    """``409 sandbox_egress_not_available`` on a GPU create: the create said ``network=False``.
+    A GPU sandbox always has the open network of the supplier."""
+
+    def __init__(self, source: LbbError) -> None:
+        super().__init__(
+            source,
+            "A GPU sandbox always has the open network of the GPU supplier, and LBB cannot turn it "
+            'off. Leave out network, and pass network_mode="supplier_open" to accept it.',
+        )
+
+
+def _reraise_balance(error: LbbError, gpu: bool = False) -> NoReturn:
+    """Raise ``error`` as its class: a ``402 balance_insufficient`` as a
+    :class:`SandboxBalanceError` and the codes of GPU sandboxes as the GPU errors.
+
+    A GPU call is a create that asks for a GPU. ``sandbox_capacity_unavailable`` and
+    ``sandbox_egress_not_available`` also answer a create with no GPU, so they get their GPU
+    class only there. Any other error is raised as it is."""
     if error.status_code == 402 and error.code == "balance_insufficient":
-        raise SandboxBalanceError(error) from error
+        raise SandboxBalanceError(error, "cap" if gpu else "first_hour") from error
+    if error.code == "sandbox_gpu_not_enabled":
+        raise SandboxGpuNotEnabledError(error) from error
+    if error.code == "sandbox_gpu_busy":
+        raise SandboxGpuBusyError(error) from error
+    if error.code == "sandbox_resume_not_supported":
+        raise SandboxResumeNotSupportedError(error) from error
+    if gpu and error.code == "sandbox_capacity_unavailable":
+        raise SandboxCapacityUnavailableError(error) from error
+    if gpu and error.code == "sandbox_egress_not_available":
+        raise SandboxEgressNotAvailableError(error) from error
     raise error
 
 
-async def _holding_async(call: Any) -> Any:
+async def _holding_async(call: Any, gpu: bool = False) -> Any:
     try:
         return await call
     except LbbError as error:
-        _reraise_balance(error)
+        _reraise_balance(error, gpu)
 
 
-def _holding(call: Callable[[], Any]) -> Any:
+def _holding(call: Callable[[], Any], gpu: bool = False) -> Any:
     """Run a call that holds money from the balance. A short balance raises a
-    :class:`SandboxBalanceError`. The call is sync or async, as the client is: an
-    async client answers an awaitable, which is wrapped the same way."""
+    :class:`SandboxBalanceError`, and the other refusals of :func:`_reraise_balance` raise
+    their classes. The call is sync or async, as the client is: an async client answers an
+    awaitable, which is wrapped the same way."""
     try:
         result = call()
     except LbbError as error:
-        _reraise_balance(error)
+        _reraise_balance(error, gpu)
     if inspect.isawaitable(result):
-        return _holding_async(result)
+        return _holding_async(result, gpu)
     return result
 
 
@@ -173,6 +288,70 @@ class SandboxWaitError(RuntimeError):
         self.waited_ms = waited_ms
 
 
+@dataclass(frozen=True)
+class SandboxStartProgress:
+    """One step of the start of a sandbox, as ``on_progress`` gets it."""
+
+    #: The status of the sandbox: ``starting`` until it runs.
+    status: str
+    #: Where a GPU start is: ``pulling_image`` (the pod pulls the image) or
+    #: ``connecting`` (the pod is up and the guest has not answered yet). ``None``
+    #: when the server says nothing.
+    detail: str | None
+    #: Milliseconds since the wait began.
+    elapsed_ms: float
+    #: The sandbox record the step comes from.
+    sandbox: dict[str, Any]
+
+
+class SandboxStartError(RuntimeError):
+    """A sandbox did not reach ``running``: its start ended (``reason`` is ``"ended"``, with
+    the ``status`` it ended in) or the wait ran out (``reason`` is ``"timeout"``). The sandbox
+    record is on the error. A sandbox that is still starting costs money; the message says
+    how to read it and how to end it."""
+
+    def __init__(self, sandbox: dict[str, Any], reason: str, waited_ms: float) -> None:
+        sandbox_id = sandbox.get("id")
+        status = sandbox.get("status")
+        why = f" ({sandbox['status_reason']})" if sandbox.get("status_reason") else ""
+        if reason == "timeout":
+            next_step = (
+                f'The sandbox is still starting and costs money. Read it with retrieve("{sandbox_id}"), '
+                f'or end it with delete("{sandbox_id}").'
+            )
+            message = (
+                f"sandbox {sandbox_id} did not run within {int(waited_ms)} ms (status {status}). {next_step}"
+            )
+        else:
+            next_step = (
+                f'Read the record with retrieve("{sandbox_id}"): cost.so_far says what it cost. Then '
+                "make a new sandbox under a new idempotency key, because the old key answers this "
+                "one. After a start_timeout, try another GPU type or region from gpu_options()."
+            )
+            message = f"sandbox {sandbox_id} did not start: {status}{why}. {next_step}"
+        super().__init__(message)
+        self.sandbox = sandbox
+        self.reason = reason
+        self.waited_ms = waited_ms
+        #: What to do next.
+        self.next_step = next_step
+
+
+def _gpu_limits(limits: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """The ``limits`` of a request. A ``gpu`` with no ``count`` asks for one."""
+    if limits is None:
+        return None
+    body = dict(limits)
+    gpu = body.get("gpu")
+    if isinstance(gpu, Mapping) and "count" not in gpu:
+        body["gpu"] = {**gpu, "count": 1}
+    return body
+
+
+def _asks_for_gpu(limits: Mapping[str, Any] | None, max_eur: float | None = None) -> bool:
+    return (limits is not None and limits.get("gpu") is not None) or max_eur is not None
+
+
 def _drop_none(values: Mapping[str, Any]) -> dict[str, Any]:
     return {name: value for name, value in values.items() if value is not None}
 
@@ -184,20 +363,26 @@ def _given(value: Any) -> bool:
 def _create_body(
     *,
     template: str | None,
-    limits: Mapping[str, int] | None,
+    limits: Mapping[str, Any] | None,
     auto_stop_seconds: int | None,
     expires_in_seconds: int | None,
     metadata: Mapping[str, str] | None,
     network: bool | None = None,
+    region: str | None = None,
+    max_eur: float | None = None,
+    network_mode: str | None = None,
 ) -> dict[str, Any]:
     return _drop_none(
         {
             "template": template,
-            "limits": dict(limits) if limits is not None else None,
+            "limits": _gpu_limits(limits),
             "auto_stop_seconds": auto_stop_seconds,
             "expires_in_seconds": expires_in_seconds,
             "metadata": dict(metadata) if metadata is not None else None,
             "network": network,
+            "region": region,
+            "max_eur": max_eur,
+            "network_mode": network_mode,
         }
     )
 
@@ -264,6 +449,46 @@ def _text_of(data: bytes | bytearray | memoryview) -> str:
     """The text of file bytes, decoded as UTF-8. A byte that is not UTF-8 reads
     as U+FFFD, as the TypeScript SDK's ``readText`` does."""
     return bytes(data).decode("utf-8", errors="replace")
+
+
+def _start_step(
+    record: dict[str, Any],
+    began: float,
+    shown: str,
+    on_progress: Callable[[SandboxStartProgress], None] | None,
+) -> str:
+    """Tell ``on_progress`` about the record when its status or detail changed since ``shown``.
+    A callback that raises never stops the wait. Answers the mark of this step."""
+    detail = record.get("status_detail") or None
+    mark = f"{record.get('status')}/{detail or ''}"
+    if mark != shown and on_progress is not None:
+        try:
+            on_progress(
+                SandboxStartProgress(
+                    status=str(record.get("status")),
+                    detail=detail,
+                    elapsed_ms=(time.monotonic() - began) * 1000,
+                    sandbox=record,
+                )
+            )
+        except Exception:
+            pass
+    return mark
+
+
+def _gpu_options_list(answer: Any) -> dict[str, Any]:
+    """The answer of ``gpu_options``: a bare list is wrapped in the envelope of every other list."""
+    if isinstance(answer, list):
+        return {"object": "list", "data": answer}
+    return dict(answer)
+
+
+def _gpu_run_refusal() -> TypeError:
+    return TypeError(
+        "run makes a sandbox that is destroyed after one run, and goes again with a new sandbox "
+        "when the host loses it: a GPU costs money for each one. Make a GPU sandbox with "
+        "sandboxes.gpu(...) and run commands on it."
+    )
 
 
 class _SandboxFiles:
@@ -548,8 +773,43 @@ class _SyncSandboxHandle(_SandboxHandleBase):
         self.record = self._client._request("GET", "/v1/sandboxes/get", params=self._params())
         return self.record
 
+    def wait_running(
+        self,
+        *,
+        max_wait_ms: int = SANDBOX_GPU_START_WAIT_MS,
+        poll_ms: int = 2_000,
+        on_progress: Callable[[SandboxStartProgress], None] | None = None,
+        options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
+        """Wait until the sandbox runs, reading it every ``poll_ms``. A GPU sandbox takes
+        minutes to start (it pulls its image, then connects), so ``sandboxes.gpu`` calls
+        this; call it yourself after ``sandboxes.create`` with a GPU. ``on_progress`` hears
+        each change of ``status`` and ``status_detail``. Raises :class:`SandboxStartError`
+        when the start ends in ``failed`` or another final status, or when ``max_wait_ms``
+        pass. A sandbox that is ``running`` answers at once. The reads carry no
+        idempotency key."""
+        began = time.monotonic()
+        shown = ""
+        while True:
+            record = self.record
+            shown = _start_step(record, began, shown, on_progress)
+            status = record.get("status")
+            if status == "running":
+                return record
+            waited_ms = (time.monotonic() - began) * 1000
+            if status in _START_ENDED:
+                raise SandboxStartError(record, "ended", waited_ms)
+            if waited_ms >= max_wait_ms:
+                raise SandboxStartError(record, "timeout", waited_ms)
+            time.sleep(max(0.0, min(poll_ms, max_wait_ms - waited_ms)) / 1000)
+            self.record = self._client._request(
+                "GET", "/v1/sandboxes/get", params=self._params(), options=options
+            )
+
     def stop(self) -> dict[str, Any]:
-        """Stop the VM and keep the disk. A repeat answers the sandbox as it is."""
+        """Stop the VM and keep the disk. A repeat answers the sandbox as it is. A GPU
+        sandbox ends instead: its pod and its workspace are destroyed, so keep what you
+        need first (``files.keep``)."""
         self.record = self._client._request(
             "POST", "/v1/sandboxes/stop", params=self._params(), options={"retry": True}
         )
@@ -557,7 +817,8 @@ class _SyncSandboxHandle(_SandboxHandleBase):
 
     def resume(self) -> dict[str, Any]:
         """Start a stopped sandbox from its disk. A balance that does not cover
-        the first hour raises :class:`SandboxBalanceError`."""
+        the first hour raises :class:`SandboxBalanceError`. A GPU sandbox cannot resume:
+        :class:`SandboxResumeNotSupportedError` (``record["resumable"]`` is ``False``)."""
         try:
             self.record = self._client._request(
                 "POST", "/v1/sandboxes/resume", params=self._params(), options={"retry": True}
@@ -605,8 +866,37 @@ class _AsyncSandboxHandle(_SandboxHandleBase):
         )
         return self.record
 
+    async def wait_running(
+        self,
+        *,
+        max_wait_ms: int = SANDBOX_GPU_START_WAIT_MS,
+        poll_ms: int = 2_000,
+        on_progress: Callable[[SandboxStartProgress], None] | None = None,
+        options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
+        """Wait until the sandbox runs, as the sync handle's ``wait_running`` does."""
+        began = time.monotonic()
+        shown = ""
+        while True:
+            record = self.record
+            shown = _start_step(record, began, shown, on_progress)
+            status = record.get("status")
+            if status == "running":
+                return record
+            waited_ms = (time.monotonic() - began) * 1000
+            if status in _START_ENDED:
+                raise SandboxStartError(record, "ended", waited_ms)
+            if waited_ms >= max_wait_ms:
+                raise SandboxStartError(record, "timeout", waited_ms)
+            await asyncio.sleep(max(0.0, min(poll_ms, max_wait_ms - waited_ms)) / 1000)
+            self.record = await self._client._request(
+                "GET", "/v1/sandboxes/get", params=self._params(), options=options
+            )
+
     async def stop(self) -> dict[str, Any]:
-        """Stop the VM and keep the disk. A repeat answers the sandbox as it is."""
+        """Stop the VM and keep the disk. A repeat answers the sandbox as it is. A GPU
+        sandbox ends instead: its pod and its workspace are destroyed, so keep what you
+        need first (``files.keep``)."""
         self.record = await self._client._request(
             "POST", "/v1/sandboxes/stop", params=self._params(), options={"retry": True}
         )
@@ -664,7 +954,7 @@ class _SandboxTemplates:
         base: str | None = None,
         code: str | None = None,
         files: list[Mapping[str, str]] | None = None,
-        limits: Mapping[str, int] | None = None,
+        limits: Mapping[str, Any] | None = None,
         timeout_ms: int | None = None,
         config: Any = UNSET,
         network: bool | None = None,
@@ -731,11 +1021,14 @@ class _SandboxesBase:
         self,
         *,
         template: str | None,
-        limits: Mapping[str, int] | None,
+        limits: Mapping[str, Any] | None,
         auto_stop_seconds: int | None,
         expires_in_seconds: int | None,
         metadata: Mapping[str, str] | None,
         network: bool | None = None,
+        region: str | None = None,
+        max_eur: float | None = None,
+        network_mode: str | None = None,
     ) -> dict[str, Any]:
         return _create_body(
             template=template,
@@ -744,13 +1037,17 @@ class _SandboxesBase:
             expires_in_seconds=expires_in_seconds,
             metadata=metadata,
             network=network,
+            region=region,
+            max_eur=max_eur,
+            network_mode=network_mode,
         )
 
     def _spec(
         self, spec: Mapping[str, Any] | None, overrides: Mapping[str, Any]
     ) -> dict[str, Any]:
         """A create body from a spec mapping (``template``, ``limits``,
-        ``auto_stop_seconds``, ``expires_in_seconds``, ``metadata``, ``network``)
+        ``auto_stop_seconds``, ``expires_in_seconds``, ``metadata``, ``network``,
+        and for a GPU sandbox ``region``, ``max_eur`` and ``network_mode``)
         and keyword arguments of the same names."""
         merged = {**(spec or {}), **{k: v for k, v in overrides.items() if v is not None}}
         unknown = set(merged) - {
@@ -760,6 +1057,9 @@ class _SandboxesBase:
             "expires_in_seconds",
             "metadata",
             "network",
+            "region",
+            "max_eur",
+            "network_mode",
         }
         if unknown:
             raise TypeError(f"unknown sandbox spec field(s): {', '.join(sorted(unknown))}")
@@ -770,6 +1070,56 @@ class _SandboxesBase:
             expires_in_seconds=merged.get("expires_in_seconds"),
             metadata=merged.get("metadata"),
             network=merged.get("network"),
+            region=merged.get("region"),
+            max_eur=merged.get("max_eur"),
+            network_mode=merged.get("network_mode"),
+        )
+
+    def _gpu_body(
+        self,
+        *,
+        gpu: str,
+        max_eur: float,
+        network_mode: str,
+        region: str | None,
+        disk_mib: int | None,
+        auto_stop_seconds: int | None,
+        expires_in_seconds: int | None,
+        metadata: Mapping[str, str] | None,
+    ) -> dict[str, Any]:
+        """The create body of a GPU sandbox. A call that lacks the type, the cap or the
+        consent is refused here, before any request."""
+        if not isinstance(gpu, str) or not gpu.strip():
+            raise TypeError(
+                'gpu is required: a GPU type of sandboxes.gpu_options(), for example "NVIDIA RTX PRO 4000 Blackwell".'
+            )
+        if (
+            isinstance(max_eur, bool)
+            or not isinstance(max_eur, (int, float))
+            or not math.isfinite(max_eur)
+            or max_eur <= 0
+        ):
+            raise TypeError(
+                "max_eur is required: the most the sandbox may cost, a number above 0 in the "
+                "currency of your prepaid balance. Show it to the person first."
+            )
+        if network_mode != "supplier_open":
+            raise TypeError(
+                'network_mode is required: pass "supplier_open" to accept the open network of '
+                "the GPU supplier. A GPU sandbox cannot have no network."
+            )
+        limits: dict[str, Any] = {"gpu": {"type": gpu, "count": 1}}
+        if disk_mib is not None:
+            limits["disk_mib"] = disk_mib
+        return self._create_body(
+            template=SANDBOX_GPU_TEMPLATE,
+            limits=limits,
+            auto_stop_seconds=auto_stop_seconds,
+            expires_in_seconds=expires_in_seconds,
+            metadata=metadata,
+            region=region,
+            max_eur=max_eur,
+            network_mode=network_mode,
         )
 
     def retrieve(self, id: str, *, options: RequestOptions | None = None) -> Any:
@@ -853,15 +1203,33 @@ class _SyncScoped:
     """``with client.sandboxes.scoped(spec) as sb``: the sandbox is destroyed
     when the block ends, also after an error."""
 
-    def __init__(self, owner: _SyncSandboxes, body: dict[str, Any], key: str | None) -> None:
+    def __init__(
+        self,
+        owner: _SyncSandboxes,
+        body: dict[str, Any],
+        key: str | None,
+        wait: Mapping[str, Any] | None = None,
+    ) -> None:
         self._owner = owner
         self._body = body
         self._key = key
+        self._wait = dict(wait or {})
         self._handle: _SyncSandboxHandle | None = None
 
     def __enter__(self) -> _SyncSandboxHandle:
-        self._handle = self._owner._create_handle(self._body, self._key)
-        return self._handle
+        handle = self._owner._create_handle(self._body, self._key)
+        if _asks_for_gpu(self._body.get("limits"), self._body.get("max_eur")):
+            # A GPU sandbox takes minutes to start: the block gets it once it runs.
+            try:
+                handle.wait_running(**self._wait)
+            except BaseException:
+                try:
+                    handle.delete()
+                except Exception:
+                    pass
+                raise
+        self._handle = handle
+        return handle
 
     def __exit__(
         self,
@@ -888,15 +1256,32 @@ class _AsyncScoped:
     """``async with client.sandboxes.scoped(spec) as sb``: the sandbox is
     destroyed when the block ends, also after an error."""
 
-    def __init__(self, owner: _AsyncSandboxes, body: dict[str, Any], key: str | None) -> None:
+    def __init__(
+        self,
+        owner: _AsyncSandboxes,
+        body: dict[str, Any],
+        key: str | None,
+        wait: Mapping[str, Any] | None = None,
+    ) -> None:
         self._owner = owner
         self._body = body
         self._key = key
+        self._wait = dict(wait or {})
         self._handle: _AsyncSandboxHandle | None = None
 
     async def __aenter__(self) -> _AsyncSandboxHandle:
-        self._handle = await self._owner._create_handle(self._body, self._key)
-        return self._handle
+        handle = await self._owner._create_handle(self._body, self._key)
+        if _asks_for_gpu(self._body.get("limits"), self._body.get("max_eur")):
+            try:
+                await handle.wait_running(**self._wait)
+            except BaseException:
+                try:
+                    await handle.delete()
+                except Exception:
+                    pass
+                raise
+        self._handle = handle
+        return handle
 
     async def __aexit__(
         self,
@@ -929,16 +1314,19 @@ class _SyncSandboxes(_SandboxesBase):
         :meth:`refresh <_SyncSandboxHandle.refresh>` reads it again."""
         return _SyncSandboxHandle(self._client, dict(record))
 
-    def _create_handle(self, body: dict[str, Any], key: str | None) -> _SyncSandboxHandle:
+    def _create_handle(
+        self, body: dict[str, Any], key: str | None, options: RequestOptions | None = None
+    ) -> _SyncSandboxHandle:
         try:
             record = self._client._request(
                 "POST",
                 "/v1/sandboxes",
                 body=body,
                 idempotency_key=key or self._client.idempotency_key("sandboxes.create"),
+                options=options,
             )
         except LbbError as error:
-            _reraise_balance(error)
+            _reraise_balance(error, _asks_for_gpu(body.get("limits"), body.get("max_eur")))
         return _SyncSandboxHandle(self._client, record)
 
     def create(
@@ -946,11 +1334,14 @@ class _SyncSandboxes(_SandboxesBase):
         spec: Mapping[str, Any] | None = None,
         *,
         template: str | None = None,
-        limits: Mapping[str, int] | None = None,
+        limits: Mapping[str, Any] | None = None,
         auto_stop_seconds: int | None = None,
         expires_in_seconds: int | None = None,
         metadata: Mapping[str, str] | None = None,
         network: bool | None = None,
+        region: str | None = None,
+        max_eur: float | None = None,
+        network_mode: str | None = None,
         idempotency_key: str | None = None,
     ) -> _SyncSandboxHandle:
         """Level 3: make a sandbox that you keep. Stop, resume, files and
@@ -966,21 +1357,96 @@ class _SyncSandboxes(_SandboxesBase):
                 "expires_in_seconds": expires_in_seconds,
                 "metadata": metadata,
                 "network": network,
+                "region": region,
+                "max_eur": max_eur,
+                "network_mode": network_mode,
             },
         )
         return self._create_handle(body, idempotency_key)
+
+    def gpu(
+        self,
+        *,
+        gpu: str,
+        max_eur: float,
+        network_mode: str,
+        region: str | None = None,
+        disk_mib: int | None = None,
+        auto_stop_seconds: int | None = None,
+        expires_in_seconds: int | None = None,
+        metadata: Mapping[str, str] | None = None,
+        idempotency_key: str | None = None,
+        on_progress: Callable[[SandboxStartProgress], None] | None = None,
+        max_wait_ms: int = SANDBOX_GPU_START_WAIT_MS,
+        poll_ms: int = 2_000,
+        options: RequestOptions | None = None,
+    ) -> _SyncSandboxHandle:
+        """Make a GPU sandbox and wait until it runs. The call sets the template
+        ``lbb/python-gpu`` and asks for one ``gpu``. It needs ``max_eur``, the most the
+        sandbox may cost, and ``network_mode="supplier_open"``, which accepts the open
+        network of the GPU supplier; it refuses to send a call that lacks either. Show
+        the price (from :meth:`gpu_options`) and the cap to the person before you call
+        it: the create holds the whole cap from the prepaid balance and gives back what
+        the sandbox did not use. ``max_eur`` is in the currency of your balance, up to
+        2 decimals.
+
+        The create sends an ``Idempotency-Key``, the one you give or one the SDK makes,
+        so a retry makes one sandbox. Pass your own key if you may call again after a
+        lost connection: the same key answers the same sandbox. ``on_progress`` hears
+        the start (``starting``, ``pulling_image``, ``connecting``, ``running``). The
+        wait raises :class:`SandboxStartError` when the start ends badly or takes longer
+        than ``max_wait_ms`` (20 minutes), and leaves a sandbox that is still starting:
+        read it with ``retrieve`` or end it with ``delete``.
+
+        A stop ends the pod, and the workspace with it: keep results with ``files.keep``
+        first. The refusals are :class:`SandboxGpuNotEnabledError`,
+        :class:`SandboxGpuBusyError`, :class:`SandboxCapacityUnavailableError`,
+        :class:`SandboxEgressNotAvailableError` and :class:`SandboxBalanceError`; each one
+        has a ``next_step``."""
+        body = self._gpu_body(
+            gpu=gpu,
+            max_eur=max_eur,
+            network_mode=network_mode,
+            region=region,
+            disk_mib=disk_mib,
+            auto_stop_seconds=auto_stop_seconds,
+            expires_in_seconds=expires_in_seconds,
+            metadata=metadata,
+        )
+        handle = self._create_handle(body, idempotency_key, options)
+        handle.wait_running(max_wait_ms=max_wait_ms, poll_ms=poll_ms, on_progress=on_progress, options=options)
+        return handle
+
+    def gpu_options(self, *, options: RequestOptions | None = None) -> dict[str, Any]:
+        """The GPU types a sandbox can have (``GET /v1/sandboxes/gpu-options``), in
+        Europe: the memory, the live price of an hour in the currency of your prepaid
+        balance (``price.per_hour``) and the stock of each region (``high``, ``medium``,
+        ``low`` or ``none``). Read it before :meth:`gpu`, and show the price to the
+        person. A server without GPU sandboxes raises :class:`SandboxGpuNotEnabledError`."""
+        try:
+            answer = self._client._request("GET", "/v1/sandboxes/gpu-options", options=options)
+        except LbbError as error:
+            _reraise_balance(error, True)
+        return _gpu_options_list(answer)
 
     def scoped(
         self,
         spec: Mapping[str, Any] | None = None,
         *,
         template: str | None = None,
-        limits: Mapping[str, int] | None = None,
+        limits: Mapping[str, Any] | None = None,
         auto_stop_seconds: int | None = None,
         expires_in_seconds: int | None = None,
         metadata: Mapping[str, str] | None = None,
         network: bool | None = None,
+        region: str | None = None,
+        max_eur: float | None = None,
+        network_mode: str | None = None,
         idempotency_key: str | None = None,
+        max_wait_ms: int = SANDBOX_GPU_START_WAIT_MS,
+        poll_ms: int = 2_000,
+        on_progress: Callable[[SandboxStartProgress], None] | None = None,
+        options: RequestOptions | None = None,
     ) -> _SyncScoped:
         """Level 3: ``with client.sandboxes.scoped({"template": "normalize"}) as
         sb:`` makes a sandbox, hands over its handle and destroys it when the
@@ -996,9 +1462,18 @@ class _SyncSandboxes(_SandboxesBase):
                 "expires_in_seconds": expires_in_seconds,
                 "metadata": metadata,
                 "network": network,
+                "region": region,
+                "max_eur": max_eur,
+                "network_mode": network_mode,
             },
         )
-        return _SyncScoped(self, body, idempotency_key)
+        wait = {
+            "max_wait_ms": max_wait_ms,
+            "poll_ms": poll_ms,
+            "on_progress": on_progress,
+            "options": options,
+        }
+        return _SyncScoped(self, body, idempotency_key, wait)
 
     def run(
         self,
@@ -1007,7 +1482,7 @@ class _SyncSandboxes(_SandboxesBase):
         input: Any = UNSET,
         config: Any = UNSET,
         template: str | None = None,
-        limits: Mapping[str, int] | None = None,
+        limits: Mapping[str, Any] | None = None,
         auto_stop_seconds: int | None = None,
         expires_in_seconds: int | None = None,
         metadata: Mapping[str, str] | None = None,
@@ -1066,7 +1541,13 @@ class _SyncSandboxes(_SandboxesBase):
         effect id as its ``idempotency_key``. ``ctx.sandboxes.run`` of a
         workflow worker sets both; set it yourself only from a worker of your
         own. A run that goes again after a loss sends the step ``<step>.2``
-        with the key ``<key>.2``."""
+        with the key ``<key>.2``.
+
+        A GPU is not made here: a ``limits`` with ``gpu`` raises ``TypeError``, because
+        a lost run goes again with a new sandbox and each GPU costs money. Use
+        :meth:`gpu`."""
+        if _asks_for_gpu(limits):
+            raise _gpu_run_refusal()
         body = {
             **self._create_body(
                 template=template,
@@ -1125,16 +1606,19 @@ class _AsyncSandboxes(_SandboxesBase):
         again."""
         return _AsyncSandboxHandle(self._client, dict(record))
 
-    async def _create_handle(self, body: dict[str, Any], key: str | None) -> _AsyncSandboxHandle:
+    async def _create_handle(
+        self, body: dict[str, Any], key: str | None, options: RequestOptions | None = None
+    ) -> _AsyncSandboxHandle:
         try:
             record = await self._client._request(
                 "POST",
                 "/v1/sandboxes",
                 body=body,
                 idempotency_key=key or self._client.idempotency_key("sandboxes.create"),
+                options=options,
             )
         except LbbError as error:
-            _reraise_balance(error)
+            _reraise_balance(error, _asks_for_gpu(body.get("limits"), body.get("max_eur")))
         return _AsyncSandboxHandle(self._client, record)
 
     async def create(
@@ -1142,11 +1626,14 @@ class _AsyncSandboxes(_SandboxesBase):
         spec: Mapping[str, Any] | None = None,
         *,
         template: str | None = None,
-        limits: Mapping[str, int] | None = None,
+        limits: Mapping[str, Any] | None = None,
         auto_stop_seconds: int | None = None,
         expires_in_seconds: int | None = None,
         metadata: Mapping[str, str] | None = None,
         network: bool | None = None,
+        region: str | None = None,
+        max_eur: float | None = None,
+        network_mode: str | None = None,
         idempotency_key: str | None = None,
     ) -> _AsyncSandboxHandle:
         """Level 3: make a sandbox that you keep. Stop, resume, files and
@@ -1162,21 +1649,100 @@ class _AsyncSandboxes(_SandboxesBase):
                 "expires_in_seconds": expires_in_seconds,
                 "metadata": metadata,
                 "network": network,
+                "region": region,
+                "max_eur": max_eur,
+                "network_mode": network_mode,
             },
         )
         return await self._create_handle(body, idempotency_key)
+
+    async def gpu(
+        self,
+        *,
+        gpu: str,
+        max_eur: float,
+        network_mode: str,
+        region: str | None = None,
+        disk_mib: int | None = None,
+        auto_stop_seconds: int | None = None,
+        expires_in_seconds: int | None = None,
+        metadata: Mapping[str, str] | None = None,
+        idempotency_key: str | None = None,
+        on_progress: Callable[[SandboxStartProgress], None] | None = None,
+        max_wait_ms: int = SANDBOX_GPU_START_WAIT_MS,
+        poll_ms: int = 2_000,
+        options: RequestOptions | None = None,
+    ) -> _AsyncSandboxHandle:
+        """Make a GPU sandbox and wait until it runs. The call sets the template
+        ``lbb/python-gpu`` and asks for one ``gpu``. It needs ``max_eur``, the most the
+        sandbox may cost, and ``network_mode="supplier_open"``, which accepts the open
+        network of the GPU supplier; it refuses to send a call that lacks either. Show
+        the price (from :meth:`gpu_options`) and the cap to the person before you call
+        it: the create holds the whole cap from the prepaid balance and gives back what
+        the sandbox did not use. ``max_eur`` is in the currency of your balance, up to
+        2 decimals.
+
+        The create sends an ``Idempotency-Key``, the one you give or one the SDK makes,
+        so a retry makes one sandbox. Pass your own key if you may call again after a
+        lost connection: the same key answers the same sandbox. ``on_progress`` hears
+        the start (``starting``, ``pulling_image``, ``connecting``, ``running``). The
+        wait raises :class:`SandboxStartError` when the start ends badly or takes longer
+        than ``max_wait_ms`` (20 minutes), and leaves a sandbox that is still starting:
+        read it with ``retrieve`` or end it with ``delete``.
+
+        A stop ends the pod, and the workspace with it: keep results with ``files.keep``
+        first. The refusals are :class:`SandboxGpuNotEnabledError`,
+        :class:`SandboxGpuBusyError`, :class:`SandboxCapacityUnavailableError`,
+        :class:`SandboxEgressNotAvailableError` and :class:`SandboxBalanceError`; each one
+        has a ``next_step``."""
+        body = self._gpu_body(
+            gpu=gpu,
+            max_eur=max_eur,
+            network_mode=network_mode,
+            region=region,
+            disk_mib=disk_mib,
+            auto_stop_seconds=auto_stop_seconds,
+            expires_in_seconds=expires_in_seconds,
+            metadata=metadata,
+        )
+        handle = await self._create_handle(body, idempotency_key, options)
+        await handle.wait_running(
+            max_wait_ms=max_wait_ms, poll_ms=poll_ms, on_progress=on_progress, options=options
+        )
+        return handle
+
+    async def gpu_options(self, *, options: RequestOptions | None = None) -> dict[str, Any]:
+        """The GPU types a sandbox can have (``GET /v1/sandboxes/gpu-options``), in
+        Europe: the memory, the live price of an hour in the currency of your prepaid
+        balance (``price.per_hour``) and the stock of each region (``high``, ``medium``,
+        ``low`` or ``none``). Read it before :meth:`gpu`, and show the price to the
+        person. A server without GPU sandboxes raises :class:`SandboxGpuNotEnabledError`."""
+        try:
+            answer = await self._client._request(
+                "GET", "/v1/sandboxes/gpu-options", options=options
+            )
+        except LbbError as error:
+            _reraise_balance(error, True)
+        return _gpu_options_list(answer)
 
     def scoped(
         self,
         spec: Mapping[str, Any] | None = None,
         *,
         template: str | None = None,
-        limits: Mapping[str, int] | None = None,
+        limits: Mapping[str, Any] | None = None,
         auto_stop_seconds: int | None = None,
         expires_in_seconds: int | None = None,
         metadata: Mapping[str, str] | None = None,
         network: bool | None = None,
+        region: str | None = None,
+        max_eur: float | None = None,
+        network_mode: str | None = None,
         idempotency_key: str | None = None,
+        max_wait_ms: int = SANDBOX_GPU_START_WAIT_MS,
+        poll_ms: int = 2_000,
+        on_progress: Callable[[SandboxStartProgress], None] | None = None,
+        options: RequestOptions | None = None,
     ) -> _AsyncScoped:
         """Level 3: ``async with client.sandboxes.scoped({"template":
         "normalize"}) as sb:`` makes a sandbox, hands over its handle and
@@ -1192,9 +1758,18 @@ class _AsyncSandboxes(_SandboxesBase):
                 "expires_in_seconds": expires_in_seconds,
                 "metadata": metadata,
                 "network": network,
+                "region": region,
+                "max_eur": max_eur,
+                "network_mode": network_mode,
             },
         )
-        return _AsyncScoped(self, body, idempotency_key)
+        wait = {
+            "max_wait_ms": max_wait_ms,
+            "poll_ms": poll_ms,
+            "on_progress": on_progress,
+            "options": options,
+        }
+        return _AsyncScoped(self, body, idempotency_key, wait)
 
     async def run(
         self,
@@ -1203,7 +1778,7 @@ class _AsyncSandboxes(_SandboxesBase):
         input: Any = UNSET,
         config: Any = UNSET,
         template: str | None = None,
-        limits: Mapping[str, int] | None = None,
+        limits: Mapping[str, Any] | None = None,
         auto_stop_seconds: int | None = None,
         expires_in_seconds: int | None = None,
         metadata: Mapping[str, str] | None = None,
@@ -1217,6 +1792,8 @@ class _AsyncSandboxes(_SandboxesBase):
         options: RequestOptions | None = None,
     ) -> SandboxRunResult:
         """Level 1 and 2: run code once, as the sync client's ``run`` does."""
+        if _asks_for_gpu(limits):
+            raise _gpu_run_refusal()
         body = {
             **self._create_body(
                 template=template,

@@ -4,6 +4,18 @@ All notable changes to the `littlebigbrain` Python SDK are documented here.
 
 ## Unreleased
 
+- GPU sandboxes on the sync and async clients. `sandboxes.gpu(gpu=, max_eur=, network_mode="supplier_open")` makes a
+  sandbox with the template `lbb/python-gpu`, requires the cap and the consent before it sends anything, sends an
+  idempotency key and waits until the sandbox runs (`on_progress`, `max_wait_ms`, `poll_ms`).
+  `sandboxes.gpu_options()` reads `GET /v1/sandboxes/gpu-options`. `create` and `scoped` take `limits={"gpu": ...}`,
+  `region`, `max_eur` and `network_mode`, and `handle.wait_running()` waits for a start. A record shows `backend`,
+  `gpu`, `region`, `price`, `network_mode`, `resumable`, `status_detail` and `cost.so_far`/`cost.max`. Every existing
+  call is unchanged.
+- New errors in `lbb.sandboxes`, each an `LbbError` with a `next_step`: `SandboxGpuNotEnabledError`,
+  `SandboxGpuBusyError`, `SandboxCapacityUnavailableError` and `SandboxEgressNotAvailableError` (for a create with a
+  GPU), `SandboxResumeNotSupportedError`, and `SandboxStartError` (a start that ends badly or takes too long).
+  `SandboxBalanceError.scope` is `"cap"` for a GPU create. `sandboxes.run` raises `TypeError` for a GPU.
+
 ## 0.41.0 (2026-12-13)
 
 - Compare models in one graph on both sync and async clients. `client.evals` adds `model_table`,
