@@ -166560,7 +166560,7 @@
             }
           },
           {
-            "description": "the trigger's id (404 for another)",
+            "description": "the trigger's id (404 `workflow_trigger_not_found` for another)",
             "in": "query",
             "name": "trigger",
             "required": false,
