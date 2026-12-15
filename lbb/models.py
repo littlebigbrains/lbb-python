@@ -27736,6 +27736,12 @@ class ModelCall(BaseModel):
             ge=0,
         ),
     ] = None
+    billing: Annotated[
+        str | None,
+        Field(
+            description="How the call is billed when it has no price of its own (added\n2026-12-15): `gpu_time` for a call a GPU serving pod answered. Such a\ncall writes no per-call receipt: the pod's GPU time is paid from the\nprepaid balance. Absent for every other call."
+        ),
+    ] = None
     choice: ModelCallChoice | None = None
     effort: str | None = None
     error: str | None = None
