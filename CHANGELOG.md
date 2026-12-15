@@ -2,7 +2,7 @@
 
 All notable changes to the `littlebigbrain` Python SDK are documented here.
 
-## Unreleased
+## 0.42.0 (2026-12-15)
 
 - GPU sandboxes on the sync and async clients. `sandboxes.gpu(gpu=, max_eur=, network_mode="supplier_open")` makes a
   sandbox with the template `lbb/python-gpu`, requires the cap and the consent before it sends anything, sends an
