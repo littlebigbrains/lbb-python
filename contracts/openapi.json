@@ -7783,6 +7783,15 @@
       "EvalBoxExperiment": {
         "description": "A box experiment. `get` returns it with its report; a list and the\nwrites leave the report out.",
         "properties": {
+          "active_runs": {
+            "description": "How many of its arms have a run that has not ended (`queued`,\n`starting`, `running` or `uploading`). Present with `status`.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "arms": {
             "description": "The arms, in the order they were added.",
             "items": {
@@ -7828,6 +7837,17 @@
               },
               {
                 "$ref": "#/components/schemas/EvalBoxReport"
+              }
+            ]
+          },
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalBoxExperimentStatus",
+                "description": "Where the experiment stands, from its arms as a read finds them\n([`EvalBoxExperimentStatus`]). Never stored. Absent in an answer that\ndid not read the runs of its arms (a write): absent is unknown."
               }
             ]
           }
@@ -7935,6 +7955,16 @@
           "has_more"
         ],
         "type": "object"
+      },
+      "EvalBoxExperimentStatus": {
+        "description": "Where a box experiment stands: one word for its arms together.",
+        "enum": [
+          "empty",
+          "running",
+          "failed",
+          "done"
+        ],
+        "type": "string"
       },
       "EvalBoxFalsePositives": {
         "description": "False positives of an arm, by cause (a reduced form of the TIDE\ntaxonomy). Their sum is `fp`, less the predictions an ignore region\ndropped.",
@@ -8303,6 +8333,13 @@
             "description": "What the run holds back from the prepaid balance, in the currency of\nthat balance. `reserved` is the same number with its currency.",
             "format": "double",
             "type": "number"
+          },
+          "run_id": {
+            "description": "The id of the run (`run_…`), the `id` of its row in\n`GET /v1/compute/runs` and the key of its log and its charge. Set when\na read finds the run; absent in the record the server stores and when\nthe run's own record cannot be read.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "started": {
             "description": "When the GPU was asked for, RFC 3339.",
@@ -18967,6 +19004,17 @@
             "minimum": 0,
             "type": "integer"
           },
+          "dataset_use": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalRunModelDatasetUse",
+                "description": "With `GET /v1/evals/models?dataset=`: how this model used that dataset.\nAbsent in every other list."
+              }
+            ]
+          },
           "id": {
             "description": "The id to pass as `model` (a model to run), `recipe` (a recipe to train\nwith) or `base` (a trained model, `mdl_…`).",
             "type": "string"
@@ -19016,6 +19064,35 @@
           "task",
           "min_memory_gb",
           "contract"
+        ],
+        "type": "object"
+      },
+      "EvalRunModelDatasetUse": {
+        "description": "How a model used one dataset, as the model's run recorded it. A field the\nrecord does not hold is absent: unknown, never zero.",
+        "properties": {
+          "items": {
+            "description": "The items of the dataset that the run read. Absent for an evaluation\ntarget, whose items the run does not count.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "release": {
+            "description": "The frozen version of the dataset the run used (`rel_…`), when the run\nrecorded one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "description": "`train`, `val` or `evaluate`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role"
         ],
         "type": "object"
       },
@@ -20943,6 +21020,51 @@
         ],
         "type": "object"
       },
+      "FileArtifact": {
+        "description": "What a machine-made file is and what it belongs to. Every id is optional:\na writer sets the ones it knew when it stored the file, and an absent id is\nunknown, never \"none\". The server sets every field. A request never does.\nAn artifact the server derived from a name has `derived` set and holds only\nwhat the name says.",
+        "properties": {
+          "artifact_role": {
+            "description": "The kind of file: one of [`FILE_ARTIFACT_ROLES`] (`weights`, `config`,\n`metrics`, `manifest`, `predictions`). A later release may add a role.",
+            "type": "string"
+          },
+          "derived": {
+            "description": "`true` when the server told that the file is an artifact from its name\nand its media type, because its record has no `artifact` (a file stored\nbefore the object existed). The record stores no such value: a derived\nartifact is read, never written, and it holds only what the name says\n(the role, and one of `model_id`, `experiment_id` and `gpu_run_id`).\nAbsent on an artifact its writer stated.",
+            "type": "boolean"
+          },
+          "experiment_id": {
+            "description": "The experiment (`exp_`) whose arm made the file.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gpu_run_id": {
+            "description": "The GPU run (`run_`) that made the file.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model_id": {
+            "description": "The trained model (`mdl_`) the file belongs to.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model_name": {
+            "description": "The name of that model when the file was stored.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "artifact_role"
+        ],
+        "type": "object"
+      },
       "FileCell": {
         "description": "One cell of a sheet. `value` is what the workbook stores for the cell,\nas text; `formula` is the cell's formula text, kept apart from it. LBB\nnever calculates a formula: a formula cell has the value its file stored,\nor none.",
         "properties": {
@@ -21048,6 +21170,18 @@
               "null"
             ]
           },
+          "by_category": {
+            "additionalProperties": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "description": "The same files by [`FileCategory`] (`documents`, `artifacts`); a\ncategory with no file has no key. Absent in an answer of a server from\nbefore the category.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
           "by_parse_status": {
             "additionalProperties": {
               "format": "int64",
@@ -21055,6 +21189,18 @@
               "type": "integer"
             },
             "description": "The files by `parse_status` (`parsed`, `unsupported`, `failed`), and\n`waiting` for a file with none yet.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "by_state": {
+            "additionalProperties": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "description": "The same files by [`FileState`] (`extracted`, `queued`, `stored`,\n`failed`); a state with no file has no key. Absent in an answer of a\nserver from before the state.",
             "propertyNames": {
               "type": "string"
             },
@@ -21454,6 +21600,17 @@
       "FileRecord": {
         "description": "One file of a graph.",
         "properties": {
+          "artifact": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FileArtifact",
+                "description": "What a file is that LBB made for a trained model, a GPU run or an\nexperiment (weights, a curve, a manifest, predictions). A writer that\nstored the file with the facts it knew sets it, and only the write\nthat creates the record does. A record stored without it is returned\nwith a derived artifact (`derived` is `true`) when its name starts like\na run's file (`mdl_`, `exp_` or `run_` and an id) and it is not a\ndocument type, or its name ends in a role; the stored record is\nunchanged. A generated file (one with an [`origin`](Self::origin)) is\nnever an artifact. An artifact is not an origin: the file keeps its\n`Document`, never expires and can still be a source."
+              }
+            ]
+          },
           "bytes": {
             "format": "int64",
             "minimum": 0,
@@ -29166,6 +29323,60 @@
         ],
         "type": "object"
       },
+      "ModelCallCheckSampleRequest": {
+        "additionalProperties": false,
+        "description": "`POST /v1/models/calls/check-sample`: check some of the graph's recent calls\nthat have no check. The body is optional.",
+        "properties": {
+          "job": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ModelJob",
+                "description": "Only calls of this job."
+              }
+            ]
+          },
+          "limit": {
+            "description": "The most calls to check: 1 to 25, default 10.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "ModelCallCheckSampleResponse": {
+        "description": "The answer of `POST /v1/models/calls/check-sample`.",
+        "properties": {
+          "calls": {
+            "description": "The calls queued for a check, newest first. Empty when the graph has no\nrecent call without a check, and when the request is a repeat.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "queued": {
+            "description": "How many calls this request queued: the length of `calls`.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "replayed": {
+            "description": "The request met an earlier one: the same `Idempotency-Key`, or the same\ncalls. That one queued the checks, and this one queued nothing.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "queued",
+          "calls"
+        ],
+        "type": "object"
+      },
       "ModelCallChoice": {
         "description": "Why a logged call used its model (`ModelCall::choice`): the row in force\nwhen the call resolved its model, in the row's words.",
         "properties": {
@@ -29726,6 +29937,13 @@
               }
             ]
           },
+          "run_id": {
+            "description": "The run of that workflow that made the call\n(`ModelCall.origin.run.run_id`), when its caller named one. Absent\notherwise, and on a check written before this field.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "summary": {
             "type": "string"
           },
@@ -29736,6 +29954,13 @@
             "format": "int32",
             "minimum": 0,
             "type": "integer"
+          },
+          "workflow": {
+            "description": "The named workflow the checked call counts under\n(`ModelCall.origin.workflow`; for an embed, the workflow of its run's\nidentity), as the check was written. Absent for a call of no workflow,\nand on a check written before this field: absent is unknown, so read\nthe call (`GET /v1/models/calls/get`) for its origin.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -31213,6 +31438,15 @@
           "by": {
             "type": "string"
           },
+          "open_items": {
+            "description": "How many Review inbox items of this job's calibration sessions are open\nnow: the questions people have not answered yet. Read when the answer is\nmade, never stored. Absent when the Review inbox does not file\ncalibration questions on this server, or the count could not be read:\nabsent is unknown, never zero.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "session": {
             "description": "The session it came from.",
             "type": "string"
@@ -31723,6 +31957,13 @@
       "ModelTrialListResponse": {
         "description": "`GET /v1/models/trials?graph`: trials, newest first, without their calls.",
         "properties": {
+          "next_after": {
+            "description": "Pass as `after` for the next page of the same list. Absent on the last\npage. A page can hold fewer than `limit` trials while it is set.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "trials": {
             "items": {
               "$ref": "#/components/schemas/ModelTrial"
@@ -77387,6 +77628,15 @@
             }
           },
           {
+            "description": "only the experiments whose arm A or arm B runs this model for a use (a trained model's `mdl_…`, or any model id)",
+            "in": "query",
+            "name": "model",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "description": "queued, running, done, failed or cancelled",
             "in": "query",
             "name": "status",
@@ -78269,6 +78519,15 @@
             }
           },
           {
+            "description": "only the experiments with an arm that runs this model (a trained model's `mdl_…`): the arm's `model` or the model its run uses",
+            "in": "query",
+            "name": "model",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "description": "experiments, 1 to 50; default 20",
             "in": "query",
             "name": "limit",
@@ -78510,7 +78769,7 @@
             "bearer": []
           }
         ],
-        "summary": "The graph's box experiments, newest first, without their reports",
+        "summary": "The graph's box experiments, newest first, without their reports. Each row says where it stands as of this read: `status` (`empty`: no arm; `running`: an arm has a run that has not ended; `failed`: no run is active and a run failed; `done`: otherwise) and `active_runs` (how many arms have a run that has not ended). An arm that runs a model has `run.run_id`, the id of its run in `GET /v1/compute/runs`",
         "tags": [
           "system"
         ]
@@ -84168,6 +84427,15 @@
             "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
             "in": "query",
             "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "only the models of this graph whose data named this dataset (`ds_…`) in any role, newest first: those trained here, with the dataset's `train`, `val` or `evaluate` role, its item count and the release the run recorded (each absent when the run did not record it), and those that ran outside LBB. No catalog model or recipe is listed. At most the 200 newest trained models of the first 500 runs, and the newest external models; no cursor",
+            "in": "query",
+            "name": "dataset",
             "required": false,
             "schema": {
               "type": "string"
@@ -96768,7 +97036,7 @@
             }
           },
           {
-            "description": "only the files of this parse status: `parsed`, `unsupported`, `failed`, or `waiting` for a file without one",
+            "description": "only the files of this parse status: `parsed`, `unsupported`, `failed`, or `waiting` for a file without one. `waiting` is any type: a PDF the parse has not read and every file the parse never visits (use `state=queued` for the PDFs that wait)",
             "in": "query",
             "name": "parse_status",
             "required": false,
@@ -96780,6 +97048,24 @@
             "description": "only the files whose name contains this text, in any case (at most 255 characters)",
             "in": "query",
             "name": "name",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "only the files of this tab: `documents` or `artifacts` (a file LBB made for a trained model, a GPU run or an experiment, stated by its writer or told by its name)",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "only the files in this state: `extracted`, `queued`, `stored` or `failed`; a file is in exactly one",
+            "in": "query",
+            "name": "state",
             "required": false,
             "schema": {
               "type": "string"
@@ -97009,7 +97295,7 @@
             "bearer": []
           }
         ],
-        "summary": "One page of the graph's files, newest upload first, with what the parse workflow (`documents.parse`) made of each. Without `limit`, the newest 1,000. `next` is the cursor of the next page; a page can hold fewer than `limit` files while `next` is set. With `parse_status` or `name`, one SPARQL read of the `Document` facts at the published generation finds the page, and `as_of_commit_seq` names the commit it read; a file whose record no longer matches (a rename or a parse since) is left out. With `dataset`, the files of a `boxes` dataset in the order of its items, each with its place in the dataset (`datasets`: the item's name, status and box count, in the same order as `files`); it takes no other filter. 400 for an invalid `limit`, `after`, `parse_status`, `name` or `dataset`",
+        "summary": "One page of the graph's files, newest upload first, with what the parse workflow (`documents.parse`) made of each. Without `limit`, the newest 1,000. `next` is the cursor of the next page; a page can hold fewer than `limit` files while `next` is set. With `parse_status` or `name`, one SPARQL read of the `Document` facts at the published generation finds the page, and `as_of_commit_seq` names the commit it read; a file whose record no longer matches (a rename or a parse since) is left out. With `dataset`, the files of a `boxes` dataset in the order of its items, each with its place in the dataset (`datasets`: the item's name, status and box count, in the same order as `files`); it takes no other filter. With `category` (`documents` or `artifacts`), only the files of that tab: an artifact is a file with an `artifact` object (a file that LBB made for a trained model, a GPU run or an experiment, set by the write that created the record), or a file without one whose name says it is one (`mdl_`, `exp_` or `run_` and an id at the start of the name, and a role at the end or a type that is no document type; the server derives its `artifact` with `derived: true` and does not store it), and every other file, uploaded or generated, is a document; a generated file is never an artifact. The rows, the counts and the filter use the one rule. With `state`, only the files in that state, and the four states exclude one another, so a file is in exactly one: `extracted` (the parse read it), `queued` (a PDF with no parse status yet, or one this release does not know), `stored` (any other file the parse does not read; nothing waits or is broken) and `failed` (the parse failed, or a PDF it refused as `unsupported`). `category` and `state` read the records of the list, so a page can hold fewer than `limit` files while `next` is set; with `parse_status` or `name` too, the filter reads the `Document` facts first. 400 for an invalid `limit`, `after`, `parse_status`, `name`, `category`, `state` or `dataset`",
         "tags": [
           "files"
         ]
@@ -98089,6 +98375,24 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "count only the files of this tab: `documents` or `artifacts`",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "count only the files in this state: `extracted`, `queued`, `stored` or `failed`",
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -98314,7 +98618,7 @@
             "bearer": []
           }
         ],
-        "summary": "The graph's files by parse status: a SPARQL count over the `Document` entities of the published generation, with the commit it holds (`as_of_commit_seq`). A file with no parse yet counts as `waiting`",
+        "summary": "The graph's files by parse status, by state (`extracted`, `queued`, `stored`, `failed`: one each) and by category (`documents`, `artifacts`): a SPARQL count over the `Document` entities of the published generation, with the commit it holds (`as_of_commit_seq`). A file with no parse yet counts as `waiting`. A generated file (a workflow output, a file kept from a sandbox) has no `Document` and is in no count. A file with no `artifact` whose name makes it an artifact counts as one, as in the list. With `category` or `state`, every count covers those files only and agrees with `GET /v1/files` of the same filter; 400 for another value",
         "tags": [
           "files"
         ]
@@ -116399,6 +116703,296 @@
         ]
       }
     },
+    "/v1/models/calls/check-sample": {
+      "post": {
+        "operationId": "post_v1_models_calls_check_sample",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Stable client-generated key for safely retrying mutations and supervision writes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelCallCheckSampleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelCallCheckSampleResponse"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Check some of the graph's recent calls that have no check: the newest `limit` calls (1 to 25, default 10; `job` narrows them) of the last 31 days, with no check and no skipped marker, that are not embeddings, failed calls or replays of an eval run. They go to the graph's checks workflow (`lbb.model-checks`) as one message, `check-sample-<id>`: one turn, one judge call each. It spends judge money, so it passes the gates of every check first: 429 `model_budget_exceeded` when the environment's monthly model budget is spent, 429 `model_check_budget_exhausted` when the day's check budget is spent (and a Free plan is refused as for `POST /v1/models/calls/check`); a call the budgets cannot cover once the turn runs is skipped as `budget`. The answer lists the calls queued; an empty list means the graph has none to check. Takes `Idempotency-Key`: the same key answers `replayed: true` and queues nothing, and without a key the id comes from the calls, so a repeat for the same calls does too. 503 when workflows are off or the catalog has no checker. The body is optional",
+        "tags": [
+          "system"
+        ]
+      }
+    },
     "/v1/models/calls/get": {
       "get": {
         "operationId": "get_v1_models_calls_get",
@@ -120237,6 +120831,15 @@
             "description": "one use: `extract`, `decide` or `embed`",
             "in": "query",
             "name": "use",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "only the rows that run this model now (a trained model's `mdl_…`, or any model id): the environment's and each workflow's of the graph. The cursor and the page are over the rows left",
+            "in": "query",
+            "name": "model",
             "required": false,
             "schema": {
               "type": "string"
@@ -126677,6 +127280,24 @@
             "description": "trials, 1 to 50; default 20",
             "in": "query",
             "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "only the trials that test this model or compare it with the model in use (a trained model's `mdl_…`, or any model id). A page reads at most five times `limit` trials, so it can hold fewer while `next_after` is set",
+            "in": "query",
+            "name": "model",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the `next_after` of the previous page of the same list",
+            "in": "query",
+            "name": "after",
             "required": false,
             "schema": {
               "type": "string"

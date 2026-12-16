@@ -1918,6 +1918,22 @@ class EvalBoxExperimentDeleted(BaseModel):
     object: Annotated[str, Field(description='`eval_experiment`.')]
 
 
+class EvalBoxExperimentStatus(Enum):
+    """
+    Where a box experiment stands: one word for its arms together.
+    """
+
+    empty = 'empty'
+    running = 'running'
+    failed = 'failed'
+    done = 'done'
+
+
+EvalBoxExperimentStatusOrStr = Annotated[
+    EvalBoxExperimentStatus | str, Field(union_mode='left_to_right')
+]
+
+
 class EvalBoxFalsePositives(BaseModel):
     """
     False positives of an arm, by cause (a reduced form of the TIDE
@@ -4879,57 +4895,26 @@ class EvalRunInputWeights(BaseModel):
     ]
 
 
-class EvalRunModel(BaseModel):
+class EvalRunModelDatasetUse(BaseModel):
     """
-    A model the operator lets people run on a GPU, a recipe the operator lets
-    people train with, or a model this graph trained.
+    How a model used one dataset, as the model's run recorded it. A field the
+    record does not hold is absent: unknown, never zero.
     """
 
-    contract: Annotated[
-        int,
+    items: Annotated[
+        int | None,
         Field(
-            description='The version of the input and output contract it speaks (1 for a model\nto run, 2 for a recipe).',
+            description='The items of the dataset that the run read. Absent for an evaluation\ntarget, whose items the run does not count.',
             ge=0,
         ),
-    ]
-    id: Annotated[
-        str,
-        Field(
-            description='The id to pass as `model` (a model to run), `recipe` (a recipe to train\nwith) or `base` (a trained model, `mdl_…`).'
-        ),
-    ]
-    min_memory_gb: Annotated[
-        int, Field(description='The GPU memory it needs, in GB at least.', ge=0)
-    ]
-    name: str
-    runs_with: Annotated[
+    ] = None
+    release: Annotated[
         str | None,
         Field(
-            description="The model that runs a trained model's weights (a `detect` model of the\ncatalog). Absent for the operator's catalog."
+            description='The frozen version of the dataset the run used (`rel_…`), when the run\nrecorded one.'
         ),
     ] = None
-    source: Annotated[
-        str | None,
-        Field(
-            description="`trained` for a model this graph trained. Absent for the operator's\ncatalog."
-        ),
-    ] = None
-    status: EvalModelStatus | None = None
-    task: Annotated[
-        str,
-        Field(
-            description='`detect`: boxes on images. `train`: a recipe that trains a detector.'
-        ),
-    ]
-
-
-class EvalRunModelList(BaseModel):
-    """
-    `GET /v1/evals/models`: the models a run can use.
-    """
-
-    data: list[EvalRunModel]
-    object: Annotated[str, Field(description='`list`.')]
+    role: Annotated[str, Field(description='`train`, `val` or `evaluate`.')]
 
 
 class EvalRunResultReceipt(BaseModel):
@@ -5381,6 +5366,43 @@ class FacetResult(BaseModel):
     missing: Annotated[int, Field(ge=0)]
 
 
+class FileArtifact(BaseModel):
+    """
+    What a machine-made file is and what it belongs to. Every id is optional:
+    a writer sets the ones it knew when it stored the file, and an absent id is
+    unknown, never "none". The server sets every field. A request never does.
+    An artifact the server derived from a name has `derived` set and holds only
+    what the name says.
+    """
+
+    artifact_role: Annotated[
+        str,
+        Field(
+            description='The kind of file: one of [`FILE_ARTIFACT_ROLES`] (`weights`, `config`,\n`metrics`, `manifest`, `predictions`). A later release may add a role.'
+        ),
+    ]
+    derived: Annotated[
+        bool | None,
+        Field(
+            description='`true` when the server told that the file is an artifact from its name\nand its media type, because its record has no `artifact` (a file stored\nbefore the object existed). The record stores no such value: a derived\nartifact is read, never written, and it holds only what the name says\n(the role, and one of `model_id`, `experiment_id` and `gpu_run_id`).\nAbsent on an artifact its writer stated.'
+        ),
+    ] = None
+    experiment_id: Annotated[
+        str | None,
+        Field(description='The experiment (`exp_`) whose arm made the file.'),
+    ] = None
+    gpu_run_id: Annotated[
+        str | None, Field(description='The GPU run (`run_`) that made the file.')
+    ] = None
+    model_id: Annotated[
+        str | None, Field(description='The trained model (`mdl_`) the file belongs to.')
+    ] = None
+    model_name: Annotated[
+        str | None,
+        Field(description='The name of that model when the file was stored.'),
+    ] = None
+
+
 class FileCell(BaseModel):
     """
     One cell of a sheet. `value` is what the workbook stores for the cell,
@@ -5458,12 +5480,24 @@ class FileCounts(BaseModel):
             ge=0,
         ),
     ] = None
+    by_category: Annotated[
+        dict[str, int] | None,
+        Field(
+            description='The same files by [`FileCategory`] (`documents`, `artifacts`); a\ncategory with no file has no key. Absent in an answer of a server from\nbefore the category.'
+        ),
+    ] = None
     by_parse_status: Annotated[
         dict[str, int],
         Field(
             description='The files by `parse_status` (`parsed`, `unsupported`, `failed`), and\n`waiting` for a file with none yet.'
         ),
     ]
+    by_state: Annotated[
+        dict[str, int] | None,
+        Field(
+            description='The same files by [`FileState`] (`extracted`, `queued`, `stored`,\n`failed`); a state with no file has no key. Absent in an answer of a\nserver from before the state.'
+        ),
+    ] = None
     files: Annotated[
         int, Field(description='The files: the `Document` entities.', ge=0)
     ]
@@ -5603,6 +5637,7 @@ class FileRecord(BaseModel):
     One file of a graph.
     """
 
+    artifact: FileArtifact | None = None
     bytes: Annotated[int, Field(ge=0)]
     cited_by: Annotated[
         list[FileCitation] | None,
@@ -7636,6 +7671,32 @@ class ModelCallCheckResponse(BaseModel):
     queued: bool
 
 
+class ModelCallCheckSampleResponse(BaseModel):
+    """
+    The answer of `POST /v1/models/calls/check-sample`.
+    """
+
+    calls: Annotated[
+        list[str],
+        Field(
+            description='The calls queued for a check, newest first. Empty when the graph has no\nrecent call without a check, and when the request is a repeat.'
+        ),
+    ]
+    queued: Annotated[
+        int,
+        Field(
+            description='How many calls this request queued: the length of `calls`.',
+            ge=0,
+        ),
+    ]
+    replayed: Annotated[
+        bool | None,
+        Field(
+            description='The request met an earlier one: the same `Idempotency-Key`, or the same\ncalls. That one queued the checks, and this one queued nothing.'
+        ),
+    ] = None
+
+
 class ModelCallGate(BaseModel):
     """
     A gate decision a workflow made from one answer of a logged choice call.
@@ -8090,6 +8151,13 @@ class ModelThreshold(BaseModel):
 
     at_ms: int
     by: str
+    open_items: Annotated[
+        int | None,
+        Field(
+            description="How many Review inbox items of this job's calibration sessions are open\nnow: the questions people have not answered yet. Read when the answer is\nmade, never stored. Absent when the Review inbox does not file\ncalibration questions on this server, or the count could not be read:\nabsent is unknown, never zero.",
+            ge=0,
+        ),
+    ] = None
     session: Annotated[str, Field(description='The session it came from.')]
     threshold: float
     validated: Annotated[
@@ -19134,6 +19202,60 @@ class EvalRunInput(BaseModel):
     weights: EvalRunInputWeights | None = None
 
 
+class EvalRunModel(BaseModel):
+    """
+    A model the operator lets people run on a GPU, a recipe the operator lets
+    people train with, or a model this graph trained.
+    """
+
+    contract: Annotated[
+        int,
+        Field(
+            description='The version of the input and output contract it speaks (1 for a model\nto run, 2 for a recipe).',
+            ge=0,
+        ),
+    ]
+    dataset_use: EvalRunModelDatasetUse | None = None
+    id: Annotated[
+        str,
+        Field(
+            description='The id to pass as `model` (a model to run), `recipe` (a recipe to train\nwith) or `base` (a trained model, `mdl_…`).'
+        ),
+    ]
+    min_memory_gb: Annotated[
+        int, Field(description='The GPU memory it needs, in GB at least.', ge=0)
+    ]
+    name: str
+    runs_with: Annotated[
+        str | None,
+        Field(
+            description="The model that runs a trained model's weights (a `detect` model of the\ncatalog). Absent for the operator's catalog."
+        ),
+    ] = None
+    source: Annotated[
+        str | None,
+        Field(
+            description="`trained` for a model this graph trained. Absent for the operator's\ncatalog."
+        ),
+    ] = None
+    status: EvalModelStatus | None = None
+    task: Annotated[
+        str,
+        Field(
+            description='`detect`: boxes on images. `train`: a recipe that trains a detector.'
+        ),
+    ]
+
+
+class EvalRunModelList(BaseModel):
+    """
+    `GET /v1/evals/models`: the models a run can use.
+    """
+
+    data: list[EvalRunModel]
+    object: Annotated[str, Field(description='`list`.')]
+
+
 class EvalSeedBand(BaseModel):
     """
     The noise band of a seed group on one column.
@@ -20991,6 +21113,22 @@ class ModelCalibrationThresholdEstimate(BaseModel):
     threshold: float
     why: Annotated[
         str | None, Field(description='Why it does not pass, in one sentence.')
+    ] = None
+
+
+class ModelCallCheckSampleRequest(BaseModel):
+    """
+    `POST /v1/models/calls/check-sample`: check some of the graph's recent calls
+    that have no check. The body is optional.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    job: ModelJob | None = None
+    limit: Annotated[
+        int | None,
+        Field(description='The most calls to check: 1 to 25, default 10.', ge=0),
     ] = None
 
 
@@ -27968,9 +28106,21 @@ class ModelCheck(BaseModel):
     ] = None
     provider: str
     review: ModelCheckReview | None = None
+    run_id: Annotated[
+        str | None,
+        Field(
+            description='The run of that workflow that made the call\n(`ModelCall.origin.run.run_id`), when its caller named one. Absent\notherwise, and on a check written before this field.'
+        ),
+    ] = None
     summary: str
     truth: ModelCheckTruth
     v: Annotated[int, Field(ge=0)]
+    workflow: Annotated[
+        str | None,
+        Field(
+            description="The named workflow the checked call counts under\n(`ModelCall.origin.workflow`; for an embed, the workflow of its run's\nidentity), as the check was written. Absent for a call of no workflow,\nand on a check written before this field: absent is unknown, so read\nthe call (`GET /v1/models/calls/get`) for its origin."
+        ),
+    ] = None
 
 
 class ModelCheckListResponse(BaseModel):
@@ -28123,6 +28273,12 @@ class ModelTrialListResponse(BaseModel):
     `GET /v1/models/trials?graph`: trials, newest first, without their calls.
     """
 
+    next_after: Annotated[
+        str | None,
+        Field(
+            description='Pass as `after` for the next page of the same list. Absent on the last\npage. A page can hold fewer than `limit` trials while it is set.'
+        ),
+    ] = None
     trials: list[ModelTrial]
 
 
@@ -30122,6 +30278,12 @@ class EvalBoxRun(BaseModel):
             description='What the run holds back from the prepaid balance, in the currency of\nthat balance. `reserved` is the same number with its currency.'
         ),
     ]
+    run_id: Annotated[
+        str | None,
+        Field(
+            description="The id of the run (`run_…`), the `id` of its row in\n`GET /v1/compute/runs` and the key of its log and its charge. Set when\na read finds the run; absent in the record the server stores and when\nthe run's own record cannot be read."
+        ),
+    ] = None
     started: Annotated[
         str | None, Field(description='When the GPU was asked for, RFC 3339.')
     ] = None
@@ -31497,6 +31659,13 @@ class EvalBoxExperiment(BaseModel):
     writes leave the report out.
     """
 
+    active_runs: Annotated[
+        int | None,
+        Field(
+            description='How many of its arms have a run that has not ended (`queued`,\n`starting`, `running` or `uploading`). Present with `status`.',
+            ge=0,
+        ),
+    ] = None
     arms: Annotated[
         list[EvalBoxArm], Field(description='The arms, in the order they were added.')
     ]
@@ -31512,6 +31681,7 @@ class EvalBoxExperiment(BaseModel):
     name: str
     object: Annotated[str, Field(description='`eval_experiment`.')]
     report: EvalBoxReport | None = None
+    status: EvalBoxExperimentStatusOrStr | None = None
 
 
 class EvalBoxExperimentList(BaseModel):
