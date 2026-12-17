@@ -29384,11 +29384,33 @@
             "description": "A choice applied and could not serve on the node (no key, or its\nrecord did not read): the call used the next level that could, which\nthe other fields name.",
             "type": "boolean"
           },
+          "fallback_reason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ModelFallbackReason",
+                "description": "Why the call used a later level than the one the choice named (added\n2026-12-16): one closed, task-neutral word. Present only with `fallback`,\nand only when the server could tell the cause; a call logged before has\nnone."
+              }
+            ]
+          },
           "id": {
             "description": "The row in force (`mch_…`); absent for a test's model.",
             "type": [
               "string",
               "null"
+            ]
+          },
+          "requested": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ModelTrialModel",
+                "description": "The model the choice named, when a fallback answered instead (added\n2026-12-16). Absent when the call was not a fallback, and in a call\nlogged before."
+              }
             ]
           },
           "scope": {
@@ -29634,6 +29656,13 @@
             "minimum": 0,
             "type": [
               "integer",
+              "null"
+            ]
+          },
+          "billing": {
+            "description": "How the call is billed when it has no price of its own\n(`ModelCall::billing`, added to the row 2026-12-16): `gpu_time` for a\ncall a GPU serving pod answered. A row written before has none.",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -30796,6 +30825,25 @@
           "metrics"
         ],
         "type": "object"
+      },
+      "ModelFallbackReason": {
+        "description": "Why a call that asked for one model was answered by another: a closed,\ntask-neutral set of causes. A reason says what the server could tell, never\nwhich task asked, so a reranker, a reasoning call and a decision call share\nthe words. `pod_starting` to `unavailable` are the causes of a trained model\nthat a GPU pod or a peer serves; `no_key` is a chosen model of a provider the\nenvironment holds no key for. A later version may add words: a reader of this\nversion decodes one it does not know as `unknown`.\n\n**[PIN]** every wire name below.",
+        "enum": [
+          "pod_starting",
+          "gpu_capacity",
+          "gpu_balance",
+          "gpu_cap",
+          "gpu_busy",
+          "gpu_disabled",
+          "busy",
+          "too_large",
+          "timeout",
+          "answer_refused",
+          "unavailable",
+          "no_key",
+          "unknown"
+        ],
+        "type": "string"
       },
       "ModelJob": {
         "description": "What LBB used a model for. Every call has one job.",

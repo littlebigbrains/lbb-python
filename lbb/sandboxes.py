@@ -730,6 +730,13 @@ class _SandboxHandleBase:
         self.files = self._files_type(client, record["id"])
         self.commands = _SandboxCommands(client, record["id"])
 
+    def _keep(self, record: dict[str, Any]) -> dict[str, Any]:
+        """Remember ``record`` as the last one read and give it back. ``_request`` answers
+        ``Any``; passing it through this typed parameter keeps ``return`` a ``dict`` for
+        strict mypy (2.5 narrows an ``Any`` assignment to ``self.record`` to ``Any``)."""
+        self.record = record
+        return record
+
     @property
     def id(self) -> str:
         """The sandbox id (``sbx_``)."""
@@ -770,8 +777,7 @@ class _SyncSandboxHandle(_SandboxHandleBase):
 
     def refresh(self) -> dict[str, Any]:
         """Read the sandbox again."""
-        self.record = self._client._request("GET", "/v1/sandboxes/get", params=self._params())
-        return self.record
+        return self._keep(self._client._request("GET", "/v1/sandboxes/get", params=self._params()))
 
     def wait_running(
         self,
@@ -810,18 +816,21 @@ class _SyncSandboxHandle(_SandboxHandleBase):
         """Stop the VM and keep the disk. A repeat answers the sandbox as it is. A GPU
         sandbox ends instead: its pod and its workspace are destroyed, so keep what you
         need first (``files.keep``)."""
-        self.record = self._client._request(
-            "POST", "/v1/sandboxes/stop", params=self._params(), options={"retry": True}
+        return self._keep(
+            self._client._request(
+                "POST", "/v1/sandboxes/stop", params=self._params(), options={"retry": True}
+            )
         )
-        return self.record
 
     def resume(self) -> dict[str, Any]:
         """Start a stopped sandbox from its disk. A balance that does not cover
         the first hour raises :class:`SandboxBalanceError`. A GPU sandbox cannot resume:
         :class:`SandboxResumeNotSupportedError` (``record["resumable"]`` is ``False``)."""
         try:
-            self.record = self._client._request(
-                "POST", "/v1/sandboxes/resume", params=self._params(), options={"retry": True}
+            self._keep(
+                self._client._request(
+                    "POST", "/v1/sandboxes/resume", params=self._params(), options={"retry": True}
+                )
             )
         except LbbError as error:
             _reraise_balance(error)
@@ -834,25 +843,27 @@ class _SyncSandboxHandle(_SandboxHandleBase):
         metadata: Mapping[str, str] | None = None,
     ) -> dict[str, Any]:
         """Change ``auto_stop_seconds`` or the whole ``metadata``."""
-        self.record = self._client._request(
-            "POST",
-            "/v1/sandboxes/update",
-            params=self._params(),
-            body=_drop_none(
-                {
-                    "auto_stop_seconds": auto_stop_seconds,
-                    "metadata": dict(metadata) if metadata is not None else None,
-                }
-            ),
+        return self._keep(
+            self._client._request(
+                "POST",
+                "/v1/sandboxes/update",
+                params=self._params(),
+                body=_drop_none(
+                    {
+                        "auto_stop_seconds": auto_stop_seconds,
+                        "metadata": dict(metadata) if metadata is not None else None,
+                    }
+                ),
+            )
         )
-        return self.record
 
     def delete(self) -> dict[str, Any]:
         """Destroy the VM and its disk. A repeat answers the sandbox as it is."""
-        self.record = self._client._request(
-            "DELETE", "/v1/sandboxes", params=self._params(), options={"retry": True}
+        return self._keep(
+            self._client._request(
+                "DELETE", "/v1/sandboxes", params=self._params(), options={"retry": True}
+            )
         )
-        return self.record
 
 
 class _AsyncSandboxHandle(_SandboxHandleBase):
@@ -861,10 +872,9 @@ class _AsyncSandboxHandle(_SandboxHandleBase):
 
     async def refresh(self) -> dict[str, Any]:
         """Read the sandbox again."""
-        self.record = await self._client._request(
-            "GET", "/v1/sandboxes/get", params=self._params()
+        return self._keep(
+            await self._client._request("GET", "/v1/sandboxes/get", params=self._params())
         )
-        return self.record
 
     async def wait_running(
         self,
@@ -897,17 +907,20 @@ class _AsyncSandboxHandle(_SandboxHandleBase):
         """Stop the VM and keep the disk. A repeat answers the sandbox as it is. A GPU
         sandbox ends instead: its pod and its workspace are destroyed, so keep what you
         need first (``files.keep``)."""
-        self.record = await self._client._request(
-            "POST", "/v1/sandboxes/stop", params=self._params(), options={"retry": True}
+        return self._keep(
+            await self._client._request(
+                "POST", "/v1/sandboxes/stop", params=self._params(), options={"retry": True}
+            )
         )
-        return self.record
 
     async def resume(self) -> dict[str, Any]:
         """Start a stopped sandbox from its disk. A balance that does not cover
         the first hour raises :class:`SandboxBalanceError`."""
         try:
-            self.record = await self._client._request(
-                "POST", "/v1/sandboxes/resume", params=self._params(), options={"retry": True}
+            self._keep(
+                await self._client._request(
+                    "POST", "/v1/sandboxes/resume", params=self._params(), options={"retry": True}
+                )
             )
         except LbbError as error:
             _reraise_balance(error)
@@ -920,25 +933,27 @@ class _AsyncSandboxHandle(_SandboxHandleBase):
         metadata: Mapping[str, str] | None = None,
     ) -> dict[str, Any]:
         """Change ``auto_stop_seconds`` or the whole ``metadata``."""
-        self.record = await self._client._request(
-            "POST",
-            "/v1/sandboxes/update",
-            params=self._params(),
-            body=_drop_none(
-                {
-                    "auto_stop_seconds": auto_stop_seconds,
-                    "metadata": dict(metadata) if metadata is not None else None,
-                }
-            ),
+        return self._keep(
+            await self._client._request(
+                "POST",
+                "/v1/sandboxes/update",
+                params=self._params(),
+                body=_drop_none(
+                    {
+                        "auto_stop_seconds": auto_stop_seconds,
+                        "metadata": dict(metadata) if metadata is not None else None,
+                    }
+                ),
+            )
         )
-        return self.record
 
     async def delete(self) -> dict[str, Any]:
         """Destroy the VM and its disk. A repeat answers the sandbox as it is."""
-        self.record = await self._client._request(
-            "DELETE", "/v1/sandboxes", params=self._params(), options={"retry": True}
+        return self._keep(
+            await self._client._request(
+                "DELETE", "/v1/sandboxes", params=self._params(), options={"retry": True}
+            )
         )
-        return self.record
 
 
 class _SandboxTemplates:
