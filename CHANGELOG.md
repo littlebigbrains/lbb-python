@@ -4,6 +4,14 @@ All notable changes to the `littlebigbrain` Python SDK are documented here.
 
 ## Unreleased
 
+- One environment read lists every kind of workflow. `client.workflows.environment_triggered(include=["message_workflows",
+  "activity_graph_runs"])` adds the message workflows and the activity graph runs of the same graphs to the page.
+  The models add `WorkflowEnvironmentList.message_workflows` (`WorkflowEnvironmentInstance`: the `graph_id` and the
+  `instance` as `GET /v1/workflows/instances` shows it) and `activity_graph_runs` (`WorkflowEnvironmentGraphRun`: the
+  `graph_id` and the `run`). `limit` counts the rows of every kind together, and a server that does not know `include`
+  leaves both arrays `None`. `WorkflowEnvironmentRun.cost_micro_usd` (the `last_run` of a row) is the run's model cost
+  in millionths of a US dollar, `None` when its summary recorded no model usage. Every new field is optional and
+  `None` on a record from before.
 - Files, model checks and box experiments gain optional fields. The models add `FileArtifact` and
   `FileRecord.artifact` (the `artifact_role` and the `model_id`, `model_name`, `gpu_run_id` and `experiment_id` of a
   file LBB made for a trained model, a GPU run or an experiment; `derived` is `True` on one that the server told from the

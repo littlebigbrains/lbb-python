@@ -25444,6 +25444,13 @@ class WorkflowEnvironmentRun(BaseModel):
     The newest run of a workflow that is kept.
     """
 
+    cost_micro_usd: Annotated[
+        int | None,
+        Field(
+            description="What the run's model calls cost, in millionths of a US dollar of base\ncost, as on the run summary (`usage.cost_micro_usd`). It is the\nfigure that every other model amount of the API is, so a client shows\nit in the currency of the account as it shows those. Absent when the\nrun's summary recorded no model usage (no call and no cost): a run\nthat made no model call, a worker's workflow that reported none, or a\nsummary stored before usage was kept. Absent is not zero.",
+            ge=0,
+        ),
+    ] = None
     ended_at_ms: int
     id: Annotated[
         str,
@@ -31520,34 +31527,6 @@ class WorkflowEnvironmentClaimResponse(BaseModel):
     claim: WorkflowEnvironmentClaim | None = None
 
 
-class WorkflowEnvironmentList(BaseModel):
-    """
-    `GET /v1/workflows/environment/triggered`: ordered by graph, then
-    starter, then name.
-    """
-
-    data: list[WorkflowEnvironmentRow]
-    has_more: Annotated[
-        bool,
-        Field(
-            description='More graphs or more workflows follow. A page can hold no workflow\nand still say so.'
-        ),
-    ]
-    next_cursor: Annotated[
-        str | None,
-        Field(
-            description='Pass as `cursor` for the next page; absent on the last page.'
-        ),
-    ] = None
-    object: Annotated[str, Field(description='`list`.')]
-    unread: Annotated[
-        list[WorkflowEnvironmentUnread],
-        Field(
-            description='The graphs this page covers and could not read. Their workflows are\nunknown, not none; the cursor has passed them. Read one with\n`GET /v1/workflows/triggered?graph=`.'
-        ),
-    ]
-
-
 class WorkflowGateCalibrationReport(BaseModel):
     """
     `GET /v1/workflows/triggered/calibration`: the gated workflows of the
@@ -32591,6 +32570,72 @@ class ReviewItemList(BaseModel):
 class WorkflowCompleteResponse(BaseModel):
     run: WorkflowRun
     task: WorkflowTask | None = None
+
+
+class WorkflowEnvironmentGraphRun(BaseModel):
+    """
+    One activity graph run of a graph of the environment: the run as
+    `GET /v1/workflows` shows it, with its graph.
+    """
+
+    graph_id: str
+    run: WorkflowRun
+
+
+class WorkflowEnvironmentInstance(BaseModel):
+    """
+    One message workflow of a graph of the environment: the instance as
+    `GET /v1/workflows/instances` shows it, with its graph. Every identity of
+    the graph is listed, the engine's own (`starter.<name>` and its shards)
+    included.
+    """
+
+    graph_id: str
+    instance: WorkflowInstance
+
+
+class WorkflowEnvironmentList(BaseModel):
+    """
+    `GET /v1/workflows/environment/triggered`: in a graph, the workflows with
+    a trigger first (starter, then name), then the message workflows (id),
+    then the activity graph runs (id); the graphs in order.
+    """
+
+    activity_graph_runs: Annotated[
+        list[WorkflowEnvironmentGraphRun] | None,
+        Field(
+            description="The activity graph runs of this page's graphs. Present only when the\nrequest said `include=activity_graph_runs`, as `message_workflows`."
+        ),
+    ] = None
+    data: Annotated[
+        list[WorkflowEnvironmentRow],
+        Field(description='The workflows with a trigger of this page.'),
+    ]
+    has_more: Annotated[
+        bool,
+        Field(
+            description='More graphs or more workflows follow. A page can hold no workflow\nand still say so. `limit` counts the rows of every kind together.'
+        ),
+    ]
+    message_workflows: Annotated[
+        list[WorkflowEnvironmentInstance] | None,
+        Field(
+            description="The message workflows of this page's graphs. Present, and empty when\nthe page holds none, only when the request said\n`include=message_workflows`; a server that does not know `include`\nleaves it out. Every graph of the page that is in `unread` has none."
+        ),
+    ] = None
+    next_cursor: Annotated[
+        str | None,
+        Field(
+            description='Pass as `cursor` for the next page; absent on the last page.'
+        ),
+    ] = None
+    object: Annotated[str, Field(description='`list`.')]
+    unread: Annotated[
+        list[WorkflowEnvironmentUnread],
+        Field(
+            description='The graphs this page covers and could not read. Their workflows are\nunknown, not none; the cursor has passed them. Read one with\n`GET /v1/workflows/triggered?graph=`.'
+        ),
+    ]
 
 
 class WorkflowListResponse(BaseModel):

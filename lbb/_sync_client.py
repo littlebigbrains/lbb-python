@@ -1204,10 +1204,16 @@ class _SyncWorkflowsNamespace:
         *,
         cursor: str | None = None,
         limit: int | None = None,
+        include: Sequence[str] | None = None,
         observed_writes: bool = False,
     ) -> models.WorkflowEnvironmentList:
-        """Every workflow with a trigger of the environment's graphs, one page
-        over many graphs (``GET /v1/workflows/environment/triggered``). Pass
+        """Every workflow of the environment's graphs, one page over many
+        graphs (``GET /v1/workflows/environment/triggered``). ``data`` holds
+        the workflows with a trigger. ``include`` adds the kinds
+        ``"message_workflows"`` and ``"activity_graph_runs"`` of the same
+        graphs, each as the graph's own list route shows it; ``limit`` counts
+        the rows of every kind together, and a server that does not know
+        ``include`` leaves both arrays out (they are ``None``). Pass
         ``next_cursor`` as ``cursor`` while ``has_more``; a page can be empty
         and still have more. A graph of the page that could not be read is in
         ``unread``. ``observed_writes`` adds the classes your worker's
@@ -1221,6 +1227,7 @@ class _SyncWorkflowsNamespace:
                 params={
                     "cursor": cursor,
                     "limit": limit,
+                    "include": ",".join(include) if include else None,
                     "observed_writes": observed_writes or None,
                 },
             ),

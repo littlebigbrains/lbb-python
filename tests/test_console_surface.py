@@ -219,6 +219,84 @@ def test_environment_triggered_reads_a_page_of_the_environment(asynchronous: boo
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])
+def test_environment_triggered_asks_for_the_kinds_and_reads_them(asynchronous: bool) -> None:
+    seen: list[httpx.Request] = []
+    instance = {
+        "id": "sync-1",
+        "workflow_type": "acme.sync",
+        "version": "v1",
+        "state": {},
+        "status": "idle",
+        "created_at_ms": 1,
+        "updated_at_ms": 2,
+        "sequence": 3,
+        "completed_turns": 0,
+        "pending_messages": 0,
+        "history_through": 0,
+        "current_turn": None,
+    }
+    row = {
+        "graph_id": "main",
+        "name": "crawl",
+        "starter": "workflow",
+        "workflow": {"workflow_type": "acme.crawl", "version": "v1"},
+        "runs_in": "worker",
+        "triggers": [],
+        "paused": False,
+        "status": {"state": "ready"},
+        "last_run": {
+            "id": "1796348640000-starter.crawl-1",
+            "outcome": "done",
+            "started_at_ms": 1,
+            "ended_at_ms": 2,
+            "cost_micro_usd": 4200,
+        },
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        body: dict[str, object] = {
+            "object": "list",
+            "data": [row],
+            "has_more": False,
+            "unread": [],
+        }
+        if "include" in request.url.params:
+            body["message_workflows"] = [{"graph_id": "main", "instance": instance}]
+            body["activity_graph_runs"] = []
+        return httpx.Response(200, json=body)
+
+    transport = httpx.MockTransport(handler)
+    kinds = ["message_workflows", "activity_graph_runs"]
+
+    async def run() -> tuple[models.WorkflowEnvironmentList, models.WorkflowEnvironmentList]:
+        async with AsyncLbbClient("http://h", graph="main", transport=transport) as client:
+            asked = await client.workflows.environment_triggered(include=kinds)
+            plain = await client.workflows.environment_triggered()
+            return asked, plain
+
+    if asynchronous:
+        asked, plain = asyncio.run(run())
+    else:
+        with LbbClient("http://h", graph="main", transport=transport) as client:
+            asked = client.workflows.environment_triggered(include=kinds)
+            plain = client.workflows.environment_triggered()
+
+    assert seen[0].url.params["include"] == "message_workflows,activity_graph_runs"
+    assert "include" not in seen[1].url.params
+    last_run = asked.data[0].last_run
+    assert last_run is not None
+    assert last_run.cost_micro_usd == 4200
+    assert asked.message_workflows is not None
+    assert asked.message_workflows[0].graph_id == "main"
+    assert asked.message_workflows[0].instance.id == "sync-1"
+    assert asked.activity_graph_runs == []
+    # A server that does not know `include` leaves both arrays out.
+    assert plain.message_workflows is None
+    assert plain.activity_graph_runs is None
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
 def test_workflow_lists_ask_for_observed_writes(asynchronous: bool) -> None:
     seen: list[httpx.Request] = []
     observed = {
