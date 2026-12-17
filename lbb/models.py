@@ -7974,6 +7974,34 @@ class ModelEval(BaseModel):
     ]
 
 
+class ModelFallbackReason(Enum):
+    """
+    Why a call that asked for one model was answered by another: a closed,
+    task-neutral set of causes. A reason says what the server could tell, never
+    which task asked, so a reranker, a reasoning call and a decision call share
+    the words. `pod_starting` to `unavailable` are the causes of a trained model
+    that a GPU pod or a peer serves; `no_key` is a chosen model of a provider the
+    environment holds no key for. A later version may add words: a reader of this
+    version decodes one it does not know as `unknown`.
+
+    **[PIN]** every wire name below.
+    """
+
+    pod_starting = 'pod_starting'
+    gpu_capacity = 'gpu_capacity'
+    gpu_balance = 'gpu_balance'
+    gpu_cap = 'gpu_cap'
+    gpu_busy = 'gpu_busy'
+    gpu_disabled = 'gpu_disabled'
+    busy = 'busy'
+    too_large = 'too_large'
+    timeout = 'timeout'
+    answer_refused = 'answer_refused'
+    unavailable = 'unavailable'
+    no_key = 'no_key'
+    unknown = 'unknown'
+
+
 class ModelJob(Enum):
     """
     What LBB used a model for. Every call has one job.
@@ -21144,10 +21172,12 @@ class ModelCallChoice(BaseModel):
             description='A choice applied and could not serve on the node (no key, or its\nrecord did not read): the call used the next level that could, which\nthe other fields name.'
         ),
     ] = None
+    fallback_reason: ModelFallbackReason | None = None
     id: Annotated[
         str | None,
         Field(description="The row in force (`mch_…`); absent for a test's model."),
     ] = None
+    requested: ModelTrialModel | None = None
     scope: ModelChoiceScope
     source: ModelChoiceSource
 
@@ -28027,6 +28057,12 @@ class ModelCallRow(BaseModel):
     attempt: Annotated[
         int | None,
         Field(description="The call's attempt (`ModelCall::attempt`).", ge=0),
+    ] = None
+    billing: Annotated[
+        str | None,
+        Field(
+            description='How the call is billed when it has no price of its own\n(`ModelCall::billing`, added to the row 2026-12-16): `gpu_time` for a\ncall a GPU serving pod answered. A row written before has none.'
+        ),
     ] = None
     check: ModelCheckBrief | None = None
     choice: ModelCallChoice | None = None
