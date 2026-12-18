@@ -12909,7 +12909,9 @@ class SharedModel(BaseModel):
     name: str
     not_served_because: Annotated[
         str | None,
-        Field(description='Why not: `gpu_serving_off`, `no_base` or `not_pro`.'),
+        Field(
+            description='Why not: `gpu_serving_off`, `no_base`, `not_pro`, or `flag_off` (a model of another\nenvironment of the workspace, and this cell has not turned that on).'
+        ),
     ] = None
     object: Annotated[str, Field(description='`shared_model`.')]
     scope: ModelShareScope
@@ -12930,6 +12932,12 @@ class SharedModelListResponse(BaseModel):
     """
 
     data: list[SharedModel]
+    has_more: Annotated[
+        bool | None,
+        Field(
+            description='The list reads the shares of at most 20 other environments of the workspace; `true` when\nthe workspace has more, which this page leaves out. A server of an earlier release sends none:\nread it as `false`.'
+        ),
+    ] = None
     object: Annotated[str, Field(description='`list`.')]
 
 
@@ -21744,7 +21752,9 @@ class ModelShareListResponse(BaseModel):
     object: Annotated[str, Field(description='`list`.')]
     scopes_available: Annotated[
         list[ModelShareScope],
-        Field(description='The scopes this server accepts in a `PUT`.'),
+        Field(
+            description='The scopes this server accepts in a `PUT`: `workspace` is there on a server with accounts.'
+        ),
     ]
 
 

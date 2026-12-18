@@ -4,6 +4,12 @@ All notable changes to the `littlebigbrain` Python SDK are documented here.
 
 ## Unreleased
 
+- Share a trained model with the whole workspace. `shares.set` takes `scope` `workspace` (the other environments of the
+  account in this cell use the model, each on its own GPU and paid by that environment). Only an account session can set it:
+  an environment API key gets `403 model_share_needs_session`. `shares.list` names `workspace` in `scopes_available` on a
+  server with accounts, `shared()` also lists the models of other environments of the workspace (`source.environment` has the
+  name and slug, `source.graph` is `null`) with `has_more`, and `not_served_because` can be `flag_off`. The generated types add
+  `has_more` to `SharedModelListResponse`.
 - Share a trained model with the environment. `client.models.shares.list()` lists the finished trained models of the
   graph with their scope (`graph` or `environment`), and `client.models.shares.set(model=..., scope=...)` sets it (pass
   `graph=` to name another graph than the client's). `client.models.shared()` lists the models other graphs shared with
