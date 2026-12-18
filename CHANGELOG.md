@@ -4,6 +4,16 @@ All notable changes to the `littlebigbrain` Python SDK are documented here.
 
 ## Unreleased
 
+- Share a trained model with the environment. `client.models.shares.list()` lists the finished trained models of the
+  graph with their scope (`graph` or `environment`), and `client.models.shares.set(model=..., scope=...)` sets it (pass
+  `graph=` to name another graph than the client's). `client.models.shared()` lists the models other graphs shared with
+  the environment, with the source and whether a GPU pod of the environment serves each one. The models add `ModelShare`,
+  `ModelShareListResponse`, `ModelShareScope`, `ModelShareSource`, `ModelShareEnvironment`, `SharedModel`,
+  `SharedModelListResponse` and the optional `ModelTrialCandidate.shared` (`None` on a model that is not shared). A
+  shared model can be the environment's model of a use (`models.choices.put` without `workflow`) and a candidate of each
+  job its config serves. New error codes: `model_share_invalid`, `model_share_unsupported`,
+  `model_share_scope_unavailable`, `model_share_limit_reached`, `model_share_record_unsupported` and
+  `model_share_contended`.
 - One environment read lists every kind of workflow. `client.workflows.environment_triggered(include=["message_workflows",
   "activity_graph_runs"])` adds the message workflows and the activity graph runs of the same graphs to the page.
   The models add `WorkflowEnvironmentList.message_workflows` (`WorkflowEnvironmentInstance`: the `graph_id` and the

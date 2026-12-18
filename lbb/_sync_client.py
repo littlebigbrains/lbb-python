@@ -72,6 +72,7 @@ from ._client_base import (
     _missing_route,
     _ModelCalibrationNamespace,
     _ModelChoicesNamespace,
+    _ModelSharesNamespace,
     _ModelSwitchesNamespace,
     _ModelTrialsNamespace,
     _NamedWorkflowsNamespace,
@@ -511,6 +512,22 @@ class _SyncModelChoicesNamespace(_ModelChoicesNamespace):
         )
 
 
+class _SyncModelSharesNamespace(_ModelSharesNamespace):
+    __doc__ = _ModelSharesNamespace.__doc__
+
+    def list(self, *, graph: str | None = None) -> models.ModelShareListResponse:
+        return cast(models.ModelShareListResponse, super().list(graph=graph))
+
+    def set(
+        self,
+        *,
+        model: str,
+        scope: str | models.ModelShareScope,
+        graph: str | None = None,
+    ) -> models.ModelShare:
+        return cast(models.ModelShare, super().set(model=model, scope=scope, graph=graph))
+
+
 class _SyncModelCalibrationNamespace(_ModelCalibrationNamespace):
     __doc__ = _ModelCalibrationNamespace.__doc__
 
@@ -554,15 +571,31 @@ class _SyncModelCalibrationNamespace(_ModelCalibrationNamespace):
 class _SyncModelsNamespace:
     """The models of the graph's uses: trials of other models
     (:attr:`trials`), switches (:attr:`switches`), the model choices of
-    the workflow uses (:attr:`choices`), and calibration sessions
-    (:attr:`calibration`)."""
+    the workflow uses (:attr:`choices`), the sharing of trained models with
+    the environment (:attr:`shares`, :meth:`shared`), and calibration
+    sessions (:attr:`calibration`)."""
 
     def __init__(self, client: _BaseLbbClient) -> None:
         self._client = client
         self.trials = _SyncModelTrialsNamespace(client)
         self.switches = _SyncModelSwitchesNamespace(client)
         self.choices = _SyncModelChoicesNamespace(client)
+        self.shares = _SyncModelSharesNamespace(client)
         self.calibration = _SyncModelCalibrationNamespace(client)
+
+    def shared(self) -> models.SharedModelListResponse:
+        """The trained models other graphs shared with this environment
+        (``GET /v1/models/shared``): per model its name, base and task, the
+        tasks it serves, the source (environment and graph), whether a GPU
+        serving pod of this environment can serve it now (``served_here``)
+        and, if not, why (``not_served_because``: ``gpu_serving_off``,
+        ``no_base``, ``not_pro``). Use one with ``models.choices.put``."""
+        return cast(
+            models.SharedModelListResponse,
+            self._client._model_request(
+                models.SharedModelListResponse, "GET", "/v1/models/shared"
+            ),
+        )
 
     def thresholds(self) -> models.ModelThresholdsResponse:
         """The applied thresholds of ``route`` and ``fit``, and a workflow's
