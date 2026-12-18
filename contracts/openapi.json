@@ -42606,7 +42606,7 @@
         "type": "string"
       },
       "ReviewItemList": {
-        "description": "`GET /v1/reviews`: newest update first.",
+        "description": "`GET /v1/reviews`: newest update first (`updated` descending, then `id`).",
         "properties": {
           "data": {
             "items": {
@@ -42619,6 +42619,7 @@
             "type": "boolean"
           },
           "next_cursor": {
+            "description": "Opaque: pass it as `cursor` for the next page. Its form can change.",
             "type": [
               "string",
               "null"
@@ -42627,6 +42628,15 @@
           "object": {
             "description": "Always `list`.",
             "type": "string"
+          },
+          "total_count": {
+            "description": "The items that match the filters on all pages, the cursor not\napplied. Absent when this read did not cover the whole inbox (an\nindex still being built): follow `next_cursor` to reach every item.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
@@ -144191,6 +144201,24 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "RFC 3339: items updated at or after it",
+            "in": "query",
+            "name": "updated_since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "RFC 3339: items updated before it",
+            "in": "query",
+            "name": "updated_until",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -144416,7 +144444,7 @@
             "bearer": []
           }
         ],
-        "summary": "List review items of every kind, the latest update first. The canonical list: /v1/ontology/suggestions is the view of kind change. Pass next_cursor as cursor for the next page",
+        "summary": "List review items of every kind, the latest update first (`updated` descending, then `id`). The canonical list: /v1/ontology/suggestions is the view of kind change. Every filter applies before `limit`, so a page is full while more items match. Pass next_cursor as cursor for the next page; the cursor is opaque and its form can change. `total_count` is the number of items that match the filters on all pages (absent while the summary index is still being built; then follow the cursors). To read a large inbox in parallel, or only what changed, split it by `updated_since` and `updated_until`",
         "tags": [
           "system"
         ]

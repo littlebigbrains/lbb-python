@@ -5,6 +5,7 @@ from __future__ import annotations
 import inspect
 import json
 import unittest
+from datetime import datetime, timezone
 from typing import Any
 from unittest.mock import patch
 
@@ -3660,6 +3661,24 @@ class ModelChecksAndTuningTests(unittest.TestCase):
         )
         self.assertEqual(dict(seen[1].url.params), {"status": "open", "eval_id": "s1"})
         self.assertEqual(dict(seen[2].url.params), {"eval_id": "call_1"})
+
+    def test_reviews_list_takes_an_update_time_range(self) -> None:
+        seen: list[httpx.Request] = []
+        responses = [{"json": {"object": "list", "data": [], "has_more": False}}]
+        with LbbClient("http://h", transport=capturing_transport(seen, responses)) as client:
+            client.reviews.list(
+                status="open",
+                updated_since=datetime(2026, 12, 1, tzinfo=timezone.utc),
+                updated_until="2026-12-02T00:00:00Z",
+            )
+        self.assertEqual(
+            dict(seen[0].url.params),
+            {
+                "status": "open",
+                "updated_since": "2026-12-01T00:00:00+00:00",
+                "updated_until": "2026-12-02T00:00:00Z",
+            },
+        )
 
     def test_reviews_all_pages_and_writes_send_a_key_of_their_own(self) -> None:
         seen: list[httpx.Request] = []

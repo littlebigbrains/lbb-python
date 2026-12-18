@@ -32718,15 +32718,27 @@ class ReviewItemCreateRequest(BaseModel):
 
 class ReviewItemList(BaseModel):
     """
-    `GET /v1/reviews`: newest update first.
+    `GET /v1/reviews`: newest update first (`updated` descending, then `id`).
     """
 
     data: list[ReviewItem]
     has_more: Annotated[
         bool, Field(description='More items match: pass `next_cursor` as `cursor`.')
     ]
-    next_cursor: str | None = None
+    next_cursor: Annotated[
+        str | None,
+        Field(
+            description='Opaque: pass it as `cursor` for the next page. Its form can change.'
+        ),
+    ] = None
     object: Annotated[str, Field(description='Always `list`.')]
+    total_count: Annotated[
+        int | None,
+        Field(
+            description='The items that match the filters on all pages, the cursor not\napplied. Absent when this read did not cover the whole inbox (an\nindex still being built): follow `next_cursor` to reach every item.',
+            ge=0,
+        ),
+    ] = None
 
 
 class WorkflowCompleteResponse(BaseModel):
