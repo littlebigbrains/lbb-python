@@ -9085,6 +9085,71 @@ class _ModelChoicesNamespace:
         )
 
 
+class _ModelSharesNamespace:
+    """Shared trained models: who can use a model trained in one graph. A
+    model is used by its own graph (``graph`` scope) until you share it with
+    the environment (``environment`` scope): then every graph of the
+    environment can use it, as the environment's model for a use
+    (``models.choices.put`` without ``workflow``), in any workflow, and in
+    model trials and switches. It runs on the environment's own GPU serving
+    pod: no weights are copied, and the calls are logged in the graph that
+    makes them.
+
+    Example::
+
+        rows = client.models.shares.list().data
+        client.models.shares.set(model=rows[0].model, scope="environment")
+        shared = client.models.shared()
+    """
+
+    def __init__(self, client: _BaseLbbClient) -> None:
+        self._client = client
+
+    def list(self, *, graph: str | None = None) -> models.ModelShareListResponse:
+        """The finished trained models of the graph (``GET
+        /v1/models/shares``; at most 50, newest first) and how widely each is
+        shared (``scope``), whether it can be shared (``shareable``) and, if
+        not, why (``not_shareable_because``: ``full_weights``,
+        ``base_not_servable``, ``not_finished``, ``no_config``).
+        ``scopes_available`` lists the scopes :meth:`set` takes. ``graph``
+        names another graph than the client's."""
+        return self._client._model_request(
+            models.ModelShareListResponse,
+            "GET",
+            "/v1/models/shares",
+            params={"graph": graph},
+        )
+
+    def set(
+        self,
+        *,
+        model: str,
+        scope: str | models.ModelShareScope,
+        graph: str | None = None,
+    ) -> models.ModelShare:
+        """Set how widely a trained model of the graph is shared (``PUT
+        /v1/models/shares``). The same scope again changes nothing and
+        returns the row. Narrowing is live at once on the node that took the
+        request and within five seconds on every other: a call that used the
+        model in another graph runs the next model.
+
+        Raises :class:`LbbError`: 400 ``model_share_invalid`` (an unknown
+        field, scope or model id), 400 ``model_share_unsupported`` (not a
+        finished LoRA model of this graph with a readable config and a
+        servable base), 409 ``model_share_scope_unavailable`` (``workspace``
+        is not offered yet), 409 ``model_share_limit_reached`` (64 shared
+        models), 409 ``model_share_record_unsupported``, 409
+        ``model_share_contended`` (send it again).
+        """
+        return self._client._model_request(
+            models.ModelShare,
+            "PUT",
+            "/v1/models/shares",
+            params={"graph": graph},
+            body={"model": model, "scope": _enum_value(scope)},
+        )
+
+
 class _InstructionsNamespace:
     """Instructions: your notes and worked examples for a use of a model
     (``ask``: the answer loop of ``query.ask``), kept as content-addressed

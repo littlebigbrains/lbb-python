@@ -31338,6 +31338,174 @@
         ],
         "type": "object"
       },
+      "ModelShare": {
+        "description": "One trained model of a graph and how widely it is shared\n(`GET /v1/models/shares`, `PUT /v1/models/shares`).",
+        "properties": {
+          "base": {
+            "description": "The base the model was trained on.",
+            "type": "string"
+          },
+          "by": {
+            "description": "Who set the scope (`account:<id>` or `key:<id>`); `null` for a model never shared.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "description": "The model id, `mdl_` and 24 hex characters.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The name of the training run.",
+            "type": "string"
+          },
+          "not_shareable_because": {
+            "description": "Why it cannot: `full_weights`, `base_not_servable`, `not_finished` or `no_config`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "object": {
+            "description": "`model_share`.",
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ModelShareScope"
+          },
+          "serves": {
+            "description": "The tasks the model's config serves.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "shareable": {
+            "description": "The scope can be set above `graph`.",
+            "type": "boolean"
+          },
+          "since": {
+            "description": "When the scope was set, RFC 3339; `null` for a model that was never shared.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "task": {
+            "description": "The task the model was trained for (`decide`, `rerank`, `generate`).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object",
+          "model",
+          "name",
+          "base",
+          "task",
+          "serves",
+          "scope",
+          "shareable"
+        ],
+        "type": "object"
+      },
+      "ModelShareEnvironment": {
+        "description": "An environment as a consumer sees another: its name and slug, never its id.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "slug"
+        ],
+        "type": "object"
+      },
+      "ModelShareListResponse": {
+        "description": "`GET /v1/models/shares?graph`.",
+        "properties": {
+          "data": {
+            "description": "The finished trained models of the graph (at most 50), newest first.",
+            "items": {
+              "$ref": "#/components/schemas/ModelShare"
+            },
+            "type": "array"
+          },
+          "object": {
+            "description": "`list`.",
+            "type": "string"
+          },
+          "scopes_available": {
+            "description": "The scopes this server accepts in a `PUT`.",
+            "items": {
+              "$ref": "#/components/schemas/ModelShareScope"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "object",
+          "scopes_available",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ModelShareRequest": {
+        "additionalProperties": false,
+        "description": "`PUT /v1/models/shares?graph`.",
+        "properties": {
+          "model": {
+            "description": "The model id of a finished trained model of the graph.",
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ModelShareScope"
+          }
+        },
+        "required": [
+          "model",
+          "scope"
+        ],
+        "type": "object"
+      },
+      "ModelShareScope": {
+        "description": "Who can use a trained model.",
+        "enum": [
+          "graph",
+          "environment",
+          "workspace"
+        ],
+        "type": "string"
+      },
+      "ModelShareSource": {
+        "description": "Where a shared model comes from.",
+        "properties": {
+          "environment": {
+            "$ref": "#/components/schemas/ModelShareEnvironment",
+            "description": "The environment the model was trained in."
+          },
+          "graph": {
+            "description": "The graph the model was trained in. `null` for a model of another environment.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ModelShareScope",
+            "description": "How wide the model is shared: `environment` or `workspace`."
+          }
+        },
+        "required": [
+          "scope",
+          "environment"
+        ],
+        "type": "object"
+      },
       "ModelSignature": {
         "properties": {
           "alg": {
@@ -31914,6 +32082,17 @@
           },
           "provider": {
             "type": "string"
+          },
+          "shared": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ModelShareSource",
+                "description": "Set on a trained model another graph of this environment shared: where it comes\nfrom. Absent on every other model, including the graph's own."
+              }
+            ]
           },
           "switchable": {
             "description": "A trial of it that meets the bar can switch the task to it: the task\ncan run on this provider (`ask`: Claude; `route`: Jev).",
@@ -49074,6 +49253,82 @@
           "champion_names",
           "challenger_names",
           "overlap_at_k"
+        ],
+        "type": "object"
+      },
+      "SharedModel": {
+        "description": "A model other graphs shared with this environment (`GET /v1/models/shared`).",
+        "properties": {
+          "base": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "not_served_because": {
+            "description": "Why not: `gpu_serving_off`, `no_base` or `not_pro`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "object": {
+            "description": "`shared_model`.",
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ModelShareScope"
+          },
+          "served_here": {
+            "description": "A GPU serving pod of this environment can serve the model now.",
+            "type": "boolean"
+          },
+          "serves": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ModelShareSource"
+          },
+          "task": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "object",
+          "model",
+          "name",
+          "base",
+          "task",
+          "serves",
+          "scope",
+          "source",
+          "served_here"
+        ],
+        "type": "object"
+      },
+      "SharedModelListResponse": {
+        "description": "`GET /v1/models/shared`.",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/SharedModel"
+            },
+            "type": "array"
+          },
+          "object": {
+            "description": "`list`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object",
+          "data"
         ],
         "type": "object"
       },
@@ -121197,7 +121452,7 @@
             "bearer": []
           }
         ],
-        "summary": "Which model each use of a workflow runs. Without `workflow`: the environment's row of each use (`extract`, `decide`, `embed`), then each workflow's own choice on the graph. With `workflow`: the row in force for each use of that workflow, its own, else the environment's, else the use's default (`source: default`). A row names its `scope` (`environment` or `workflow`), the `model`, how it was chosen (`source`: `person`, or `default`), `since`, `by`, the model before (`previous`), the use's `default` and the models it can run on this server (`options`, with efforts, list prices and whether the server holds their key). 404 `named_workflow_not_found`",
+        "summary": "Which model each use of a workflow runs. Without `workflow`: the environment's row of each use (`extract`, `decide`, `embed`), then each workflow's own choice on the graph. With `workflow`: the row in force for each use of that workflow, its own, else the environment's, else the use's default (`source: default`). A row names its `scope` (`environment` or `workflow`), the `model`, how it was chosen (`source`: `person`, or `default`), `since`, `by`, the model before (`previous`), the use's `default` and the models it can run on this server (`options`, with efforts, list prices and whether the server holds their key; a workflow's row also lists the trained models of the graph and the models other graphs shared with the environment, and the environment's row lists the shared models, each with `shared`). 404 `named_workflow_not_found`",
         "tags": [
           "system"
         ]
@@ -121476,7 +121731,7 @@
             "bearer": []
           }
         ],
-        "summary": "Choose the model of a use, for the environment or for one workflow of the graph (`workflow`): from the next call on (a step of LBB's workflows from its next step; other nodes within 30 s), the use runs that model and each call names the choice in the call log (`choice`). The model is one of the row's `options`, with an effort it takes. The same request again changes nothing. Takes `Idempotency-Key`: a repeat answers the saved row, and the same key with another request is 409 `idempotency_conflict`. 400 `model_choice_unsupported` (`param` `use` for `embed` or an unknown use, `model` for a model the use cannot run), 409 `model_choice_unavailable` when this server holds no key for the provider or cannot price the model, 404 `named_workflow_not_found`",
+        "summary": "Choose the model of a use, for the environment or for one workflow of the graph (`workflow`): from the next call on (a step of LBB's workflows from its next step; other nodes within 30 s), the use runs that model and each call names the choice in the call log (`choice`). The model is one of the row's `options`, with an effort it takes; the environment's row (no `workflow`) takes a trained model only when it is shared with the environment (`PUT /v1/models/shares`). The same request again changes nothing. Takes `Idempotency-Key`: a repeat answers the saved row, and the same key with another request is 409 `idempotency_conflict`. 400 `model_choice_unsupported` (`param` `use` for `embed` or an unknown use, `model` for a model the use cannot run, or a trained model of one graph that is not shared with the environment), 409 `model_choice_unavailable` when this server holds no key for the provider or cannot price the model, or no GPU serving pod of this environment can serve the shared model, 404 `named_workflow_not_found`",
         "tags": [
           "system"
         ]
@@ -123643,6 +123898,827 @@
         ]
       }
     },
+    "/v1/models/shared": {
+      "get": {
+        "operationId": "get_v1_models_shared",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedModelListResponse"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The trained models other graphs shared with this environment (`graph` is ignored): per model its name, base, task, the tasks it serves, the scope and the source (`environment` and `graph`), whether a GPU serving pod of this environment can serve it now (`served_here`) and, if not, why (`not_served_because`: `gpu_serving_off`, `no_base` or `not_pro`). A model whose source graph was reset or deleted is not listed",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/models/shares": {
+      "get": {
+        "operationId": "get_v1_models_shares",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelShareListResponse"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The finished trained models of the graph (at most 50, newest first) and how widely each is shared: `graph` (only this graph), or `environment` (every graph of this environment, on the environment's GPU). A row says who set the scope and when (`by`, `since`), whether it can be shared (`shareable`) and, if not, why (`not_shareable_because`: `full_weights`, `base_not_servable`, `not_finished` or `no_config`). `scopes_available` lists the scopes a `PUT` takes on this server",
+        "tags": [
+          "system"
+        ]
+      },
+      "put": {
+        "operationId": "put_v1_models_shares",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelShareRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelShare"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set how widely a trained model of the graph is shared: `graph` or `environment`. An environment-wide model is used by every graph of the environment: as the environment's model for a use (`PUT /v1/models/choices`), in any workflow, and in model trials and switches. It runs on the environment's own GPU serving pod; no weights are copied. The same scope again changes nothing and answers the row. Narrowing is live at once on this node and within 5 s on every other: a call that used the model in another graph runs the next model. 400 `model_share_invalid` (unknown field, scope or model id), 400 `model_share_unsupported` (not a finished LoRA model of this graph with a readable config and a servable base), 409 `model_share_scope_unavailable` (`workspace` is not offered yet), 409 `model_share_limit_reached` (64 shared models in the environment), 409 `model_share_record_unsupported` (the record was written by a newer version of the server), 409 `model_share_contended` (too many concurrent writes; send it again)",
+        "tags": [
+          "system"
+        ]
+      }
+    },
     "/v1/models/split-audit": {
       "get": {
         "operationId": "get_v1_models_split_audit",
@@ -124485,7 +125561,7 @@
             "bearer": []
           }
         ],
-        "summary": "Switch a task of the graph to the candidate of a trial that meets the bar: from the next call on, the task uses that model (and effort) on this graph. `ask` switches to a Claude model, `route` to a Jev model. 409 `trial_not_qualified` when the trial does not meet the bar, 409 `switch_unsupported` when the task cannot run on the candidate's provider, 409 `trial_outdated` when the trial compared the candidate with another model than the one the task uses now (test it again). A switch or a revert ends the task's open trials that compare with another model",
+        "summary": "Switch a task of the graph to the candidate of a trial that meets the bar: from the next call on, the task uses that model (and effort) on this graph. `ask` switches to a Claude model, `route` to a Jev model, and `route`, `fit`, `rerank` and `label` to a trained model that serves the job (the graph's own, or one another graph shared with the environment). 409 `trial_not_qualified` when the trial does not meet the bar, 409 `switch_unsupported` when the task cannot run on the candidate's provider, 409 `trial_outdated` when the trial compared the candidate with another model than the one the task uses now (test it again). A switch or a revert ends the task's open trials that compare with another model",
         "tags": [
           "system"
         ]
@@ -129064,7 +130140,7 @@
             "bearer": []
           }
         ],
-        "summary": "What a model trial can test on the graph: per job (route, fit, rerank, label, ask) the model it uses now, its checked calls of the last three months, and the candidate models with their efforts, prices and whether this server holds their key; whether trials can run here (workflows and a checker), and the default and largest cost limit of one trial",
+        "summary": "What a model trial can test on the graph: per job (route, fit, rerank, label, ask) the model it uses now, its checked calls of the last three months, and the candidate models with their efforts, prices and whether this server holds their key (a trained model of the graph, or one that another graph shared with the environment (`shared`), is a candidate of each job its config serves); whether trials can run here (workflows and a checker), and the default and largest cost limit of one trial",
         "tags": [
           "system"
         ]

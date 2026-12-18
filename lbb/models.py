@@ -8129,6 +8129,48 @@ class ModelKeyPutRequest(BaseModel):
     ] = None
 
 
+class ModelShareEnvironment(BaseModel):
+    """
+    An environment as a consumer sees another: its name and slug, never its id.
+    """
+
+    name: str
+    slug: str
+
+
+class ModelShareScope(Enum):
+    """
+    Who can use a trained model.
+    """
+
+    graph = 'graph'
+    environment = 'environment'
+    workspace = 'workspace'
+
+
+class ModelShareSource(BaseModel):
+    """
+    Where a shared model comes from.
+    """
+
+    environment: Annotated[
+        ModelShareEnvironment,
+        Field(description='The environment the model was trained in.'),
+    ]
+    graph: Annotated[
+        str | None,
+        Field(
+            description='The graph the model was trained in. `null` for a model of another environment.'
+        ),
+    ] = None
+    scope: Annotated[
+        ModelShareScope,
+        Field(
+            description='How wide the model is shared: `environment` or `workspace`.'
+        ),
+    ]
+
+
 class ModelSignature(BaseModel):
     alg: str
     key_id: str
@@ -8279,6 +8321,7 @@ class ModelTrialCandidate(BaseModel):
         ),
     ] = None
     provider: str
+    shared: ModelShareSource | None = None
     switchable: Annotated[
         bool | None,
         Field(
@@ -12854,6 +12897,40 @@ class ShadowQueryResult(BaseModel):
         Field(description='|champion ∩ challenger| / k over the returned top-k names.'),
     ]
     query: str
+
+
+class SharedModel(BaseModel):
+    """
+    A model other graphs shared with this environment (`GET /v1/models/shared`).
+    """
+
+    base: str
+    model: str
+    name: str
+    not_served_because: Annotated[
+        str | None,
+        Field(description='Why not: `gpu_serving_off`, `no_base` or `not_pro`.'),
+    ] = None
+    object: Annotated[str, Field(description='`shared_model`.')]
+    scope: ModelShareScope
+    served_here: Annotated[
+        bool,
+        Field(
+            description='A GPU serving pod of this environment can serve the model now.'
+        ),
+    ]
+    serves: list[str]
+    source: ModelShareSource
+    task: str
+
+
+class SharedModelListResponse(BaseModel):
+    """
+    `GET /v1/models/shared`.
+    """
+
+    data: list[SharedModel]
+    object: Annotated[str, Field(description='`list`.')]
 
 
 class SignalIngestResponse(BaseModel):
@@ -21608,6 +21685,81 @@ class ModelServingDefaults(BaseModel):
     fusion: FusionServingDefaults | None = None
     suggest: SuggestServingDefaults | None = None
     v: Annotated[int, Field(description='Format version. Currently `1`.', ge=0)]
+
+
+class ModelShare(BaseModel):
+    """
+    One trained model of a graph and how widely it is shared
+    (`GET /v1/models/shares`, `PUT /v1/models/shares`).
+    """
+
+    base: Annotated[str, Field(description='The base the model was trained on.')]
+    by: Annotated[
+        str | None,
+        Field(
+            description='Who set the scope (`account:<id>` or `key:<id>`); `null` for a model never shared.'
+        ),
+    ] = None
+    model: Annotated[
+        str, Field(description='The model id, `mdl_` and 24 hex characters.')
+    ]
+    name: Annotated[str, Field(description='The name of the training run.')]
+    not_shareable_because: Annotated[
+        str | None,
+        Field(
+            description='Why it cannot: `full_weights`, `base_not_servable`, `not_finished` or `no_config`.'
+        ),
+    ] = None
+    object: Annotated[str, Field(description='`model_share`.')]
+    scope: ModelShareScope
+    serves: Annotated[
+        list[str], Field(description="The tasks the model's config serves.")
+    ]
+    shareable: Annotated[bool, Field(description='The scope can be set above `graph`.')]
+    since: Annotated[
+        str | None,
+        Field(
+            description='When the scope was set, RFC 3339; `null` for a model that was never shared.'
+        ),
+    ] = None
+    task: Annotated[
+        str,
+        Field(
+            description='The task the model was trained for (`decide`, `rerank`, `generate`).'
+        ),
+    ]
+
+
+class ModelShareListResponse(BaseModel):
+    """
+    `GET /v1/models/shares?graph`.
+    """
+
+    data: Annotated[
+        list[ModelShare],
+        Field(
+            description='The finished trained models of the graph (at most 50), newest first.'
+        ),
+    ]
+    object: Annotated[str, Field(description='`list`.')]
+    scopes_available: Annotated[
+        list[ModelShareScope],
+        Field(description='The scopes this server accepts in a `PUT`.'),
+    ]
+
+
+class ModelShareRequest(BaseModel):
+    """
+    `PUT /v1/models/shares?graph`.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    model: Annotated[
+        str, Field(description='The model id of a finished trained model of the graph.')
+    ]
+    scope: ModelShareScope
 
 
 class ModelTrialCall(BaseModel):
