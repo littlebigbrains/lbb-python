@@ -31440,7 +31440,7 @@
             "type": "string"
           },
           "scopes_available": {
-            "description": "The scopes this server accepts in a `PUT`.",
+            "description": "The scopes this server accepts in a `PUT`: `workspace` is there on a server with accounts.",
             "items": {
               "$ref": "#/components/schemas/ModelShareScope"
             },
@@ -49269,7 +49269,7 @@
             "type": "string"
           },
           "not_served_because": {
-            "description": "Why not: `gpu_serving_off`, `no_base` or `not_pro`.",
+            "description": "Why not: `gpu_serving_off`, `no_base`, `not_pro`, or `flag_off` (a model of another\nenvironment of the workspace, and this cell has not turned that on).",
             "type": [
               "string",
               "null"
@@ -49320,6 +49320,10 @@
               "$ref": "#/components/schemas/SharedModel"
             },
             "type": "array"
+          },
+          "has_more": {
+            "description": "The list reads the shares of at most 20 other environments of the workspace; `true` when\nthe workspace has more, which this page leaves out. A server of an earlier release sends none:\nread it as `false`.",
+            "type": "boolean"
           },
           "object": {
             "description": "`list`.",
