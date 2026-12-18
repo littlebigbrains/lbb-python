@@ -4,6 +4,10 @@ All notable changes to the `littlebigbrain` Python SDK are documented here.
 
 ## Unreleased
 
+- Read the review list by update time. `client.reviews.list(updated_since=..., updated_until=...)` (RFC 3339 or an aware `datetime`) keeps the items updated at or after `updated_since` and before
+  `updated_until`, so a large inbox can be read in parallel ranges. The list is now one order over the whole inbox (newest
+  update first, then by id), and the generated `ReviewItemList` adds the optional `total_count`: the items that match
+  the filters on all pages. The cursor stays opaque. Every existing field and call is unchanged.
 - Share a trained model with the whole workspace. `shares.set` takes `scope` `workspace` (the other environments of the
   account in this cell use the model, each on its own GPU and paid by that environment). Only an account session can set it:
   an environment API key gets `403 model_share_needs_session`. `shares.list` names `workspace` in `scopes_available` on a

@@ -1092,6 +1092,11 @@ def _jitter_above_floor(floor: float) -> float:
     return min(floor + random.uniform(0.0, floor), _RETRY_DELAY_CAP_SECONDS)
 
 
+def _rfc3339(value: str | datetime | None) -> str | None:
+    """A time parameter: a ``datetime`` in RFC 3339, a string as it is."""
+    return value.isoformat() if isinstance(value, datetime) else value
+
+
 def _parse_retry_after_header(value: str, now: datetime | None) -> float | None:
     """Parse a Retry-After delta-seconds or HTTP-date value into seconds (may be
     negative for a past date; ``None`` when unparseable)."""
@@ -7973,13 +7978,18 @@ class _ReviewsNamespace:
         cursor: str | None = None,
         key: str | Sequence[str] | None = None,
         eval_id: str | None = None,
+        updated_since: str | datetime | None = None,
+        updated_until: str | datetime | None = None,
     ) -> Any:
         """One page of items, the latest update first: ``{object: "list",
-        data, has_more, next_cursor}``. ``kind`` is one kind or several;
-        ``key`` one producer key or several (at most 100); ``eval_id`` the
-        items of one owner record Evals filed for (a calibration session, a
-        model call's check, a golden). Pass ``next_cursor`` as ``cursor``
-        for the next page."""
+        data, has_more, next_cursor, total_count}``. ``kind`` is one kind or
+        several; ``key`` one producer key or several (at most 100);
+        ``eval_id`` the items of one owner record Evals filed for (a
+        calibration session, a model call's check, a golden);
+        ``updated_since`` (at or after) and ``updated_until`` (before) a
+        time range, in RFC 3339 or as an aware ``datetime``. Pass
+        ``next_cursor`` as ``cursor`` for the next page; the cursor is
+        opaque. ``total_count`` counts the matches on all pages."""
         if kind is not None and not isinstance(kind, str):
             kind = ",".join(_enum_value(each) for each in kind)
         if key is not None and not isinstance(key, str):
@@ -7998,6 +8008,8 @@ class _ReviewsNamespace:
                 "cursor": cursor,
                 "key": key,
                 "eval_id": eval_id,
+                "updated_since": _rfc3339(updated_since),
+                "updated_until": _rfc3339(updated_until),
             },
         )
 
