@@ -9494,17 +9494,67 @@ class _EmbeddingsNamespace:
             body["iris"] = list(iris)
         return self._client._request("POST", "/v1/embeddings/preview", body=body)
 
-    def set_model(self, model: str, *, dim: int | None = None) -> Any:
+    def set_model(
+        self,
+        model: str,
+        *,
+        dim: int | None = None,
+        provider: str | None = None,
+        availability: str | None = None,
+    ) -> Any:
         """Move every embedding of the graph to another model (``PUT /v1/embeddings/model``).
 
         A graph has one embedding model. Each embedding builds a new version
         with it; the graph switches at once when every embedding has it
-        ready, so a search never mixes two models.
+        ready, so a search never mixes two models. ``provider="lbb"`` moves
+        onto an open embedding model of the cell (``base:<slug>``) or a trained
+        embedder (``mdl_…``); ``availability`` (``cpu_query``, ``warm`` or
+        ``on_demand``) says how a search finds an LBB model while its GPU pod
+        is cold. The answer carries ``estimate`` (GPU time, shown, never held).
         """
         body: dict[str, Any] = {"model": model}
         if dim is not None:
             body["dim"] = dim
+        if provider is not None:
+            body["provider"] = provider
+        if availability is not None:
+            body["availability"] = availability
         return self._client._request("PUT", "/v1/embeddings/model", body=body)
+
+    def revert(self) -> Any:
+        """Go back to the model the last move left (``POST /v1/embeddings/model/revert``).
+
+        While the 14-day burn-in holds the previous vectors, the move back
+        reuses them and embeds only the texts that changed.
+        """
+        return self._client._request("POST", "/v1/embeddings/model/revert")
+
+    def finalize(self) -> Any:
+        """End the burn-in of the last model move now (``POST /v1/embeddings/model/finalize``).
+
+        The previous vectors are reclaimed; no revert is possible after it.
+        """
+        return self._client._request("POST", "/v1/embeddings/model/finalize")
+
+    def check(
+        self,
+        *,
+        queries: Sequence[str] | None = None,
+        max_graded: int | None = None,
+    ) -> Any:
+        """The ``retrieve`` check of the model move now building (``POST /v1/embeddings/model/check``).
+
+        The same queries (yours, or the graph's search goldens) are searched in
+        the serving space and the shadow space at one snapshot, the pooled top
+        hits graded, and both scored with a paired bootstrap interval. A move
+        onto a trained embedder switches only after a passing check.
+        """
+        body: dict[str, Any] = {}
+        if queries is not None:
+            body["queries"] = list(queries)
+        if max_graded is not None:
+            body["max_graded"] = max_graded
+        return self._client._request("POST", "/v1/embeddings/model/check", body=body)
 
     def refresh(self, name: str) -> Any:
         """Run one bounded step of the embed job now."""

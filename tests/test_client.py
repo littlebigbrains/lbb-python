@@ -3316,6 +3316,43 @@ class SearchAndEvalsNamespaceTests(unittest.TestCase):
         self.assertIs(search["rerank"], True)
         self.assertEqual(self._body(seen[9]), {"rerank": False})
 
+    def test_an_embedding_move_onto_an_lbb_model_revert_finalize_and_check(self) -> None:
+        seen: list[httpx.Request] = []
+        with self._client(seen) as client:
+            client.embeddings.set_model(
+                "base:qwen3-embedding-0.6b",
+                provider="lbb",
+                dim=512,
+                availability="on_demand",
+            )
+            client.embeddings.check(queries=["fraud checks", "refunds"], max_graded=60)
+            client.embeddings.check()
+            client.embeddings.revert()
+            client.embeddings.finalize()
+        self.assertEqual(
+            [(request.method, request.url.path) for request in seen],
+            [
+                ("PUT", "/v1/embeddings/model"),
+                ("POST", "/v1/embeddings/model/check"),
+                ("POST", "/v1/embeddings/model/check"),
+                ("POST", "/v1/embeddings/model/revert"),
+                ("POST", "/v1/embeddings/model/finalize"),
+            ],
+        )
+        self.assertEqual(
+            self._body(seen[0]),
+            {
+                "model": "base:qwen3-embedding-0.6b",
+                "dim": 512,
+                "provider": "lbb",
+                "availability": "on_demand",
+            },
+        )
+        self.assertEqual(
+            self._body(seen[1]), {"queries": ["fraud checks", "refunds"], "max_graded": 60}
+        )
+        self.assertEqual(self._body(seen[2]), {})
+
     def test_a_search_sends_the_apps_cut_for_its_eval_trace(self) -> None:
         seen: list[httpx.Request] = []
         with self._client(seen) as client:
