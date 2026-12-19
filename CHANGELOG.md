@@ -4,6 +4,8 @@ All notable changes to the `littlebigbrain` Python SDK are documented here.
 
 ## Unreleased
 
+- Move a graph onto an LBB embedding model and back. `client.embeddings.set_model(model, provider="lbb", availability=...)` takes an open base (`base:<slug>`) or a trained embedder (`mdl_…`) and answers with `estimate` (GPU time, shown and never held); `client.embeddings.check(queries=..., max_graded=...)` runs the `retrieve` check of the move now building, `revert()` goes back within the 14-day burn-in (only changed texts are embedded again) and `finalize()` ends it. The generated models add `EmbeddingCheck`, `EmbeddingCheckRequest`, `EmbeddingMoveEstimate`, `EmbeddingAvailability` and `SearchSpace`, and the list response adds the burn-in fields. Every existing field and call is unchanged. The routes need a server with `LBB_EMBED_SERVING` on.
+
 ## 0.43.0 (2026-12-19)
 
 - Read the review list by update time. `client.reviews.list(updated_since=..., updated_until=...)` (RFC 3339 or an aware `datetime`) keeps the items updated at or after `updated_since` and before

@@ -1391,6 +1391,17 @@ class EmbedActivityResponse(BaseModel):
     ]
 
 
+class EmbeddingAvailability(Enum):
+    """
+    How a search finds an embedding model that runs on a GPU pod while the pod is cold (U12, U14 of
+    Slice 2). The setting of the environment.
+    """
+
+    cpu_query = 'cpu_query'
+    warm = 'warm'
+    on_demand = 'on_demand'
+
+
 class EmbeddingBackfill(BaseModel):
     """
     A pass over every instance of the class: the first backfill of a
@@ -1424,6 +1435,38 @@ class EmbeddingCandidateKind(Enum):
     text = 'text'
     value = 'value'
     link = 'link'
+
+
+class EmbeddingCheckRequest(BaseModel):
+    """
+    Run the `retrieve` check of the move now building (`POST /v1/embeddings/model/check`).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    max_graded: Annotated[
+        int | None,
+        Field(
+            description='Pairs the judge may grade, at most 200 (the default).', ge=0
+        ),
+    ] = None
+    queries: Annotated[
+        list[str] | None,
+        Field(
+            description="Held-out queries to search (at most 40). Without them the check uses the graph's search\ngoldens."
+        ),
+    ] = None
+
+
+class EmbeddingCheckScores(BaseModel):
+    """
+    The scores of one space of an [`EmbeddingCheck`].
+    """
+
+    mrr: float
+    ndcg_at_k: float
+    recall_at_k: float
 
 
 class EmbeddingField(BaseModel):
@@ -1467,11 +1510,56 @@ class EmbeddingModelRequest(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
+    availability: EmbeddingAvailability | None = None
     dim: Annotated[
         int | None,
-        Field(description="The vector dimension; the model's when absent.", ge=0),
+        Field(
+            description="The vector dimension; the model's when absent (an LBB model's native size).",
+            ge=0,
+        ),
     ] = None
-    model: str
+    model: Annotated[
+        str,
+        Field(
+            description='A catalog model, or an LBB model: `base:<slug>` (an open embedding model of the cell) or\n`mdl_…` (a trained embedder).'
+        ),
+    ]
+    provider: Annotated[
+        str | None,
+        Field(
+            description='`lbb` for a `base:<slug>` or `mdl_…` model (U12, Slice 2); absent or `openrouter` for a\ncatalog model, as before.'
+        ),
+    ] = None
+
+
+class EmbeddingMoveEstimate(BaseModel):
+    """
+    The estimate of a model move (never a hold): instances × average tokens ÷ the rate of the pod
+    × the hourly price of its GPU.
+    """
+
+    avg_tokens: Annotated[int, Field(description='Tokens a text has on average.', ge=0)]
+    basis: Annotated[
+        str,
+        Field(
+            description="`default` (the node's figure; nothing was measured for the model) or `measured`."
+        ),
+    ]
+    gpu_seconds: Annotated[float, Field(description='GPU seconds the move takes.')]
+    texts: Annotated[
+        int,
+        Field(
+            description='Texts the move embeds: the entries of the serving versions.',
+            ge=0,
+        ),
+    ]
+    tokens_per_second: Annotated[
+        float, Field(description='Tokens the pod embeds in a second.')
+    ]
+    usd: Annotated[float, Field(description='The estimate in USD.')]
+    usd_per_hour: Annotated[
+        float, Field(description='The hourly price of the GPU in USD (pinned).')
+    ]
 
 
 class EmbeddingPaused(BaseModel):
@@ -1482,7 +1570,7 @@ class EmbeddingPaused(BaseModel):
     reason: Annotated[
         str,
         Field(
-            description="`model_budget`: the environment's monthly model budget is spent."
+            description="Why nothing new is built. `model_budget`: the environment's monthly model budget is spent.\nFor an embedding model that runs on a GPU pod (`base:<slug>` or `mdl_…`, U12 of Slice 2):\n`model_starting` (the pod starts), `gpu_cap` (the environment's monthly GPU limit is reached;\n`resumes_at` is the first day of the next month), `gpu_capacity` (the supplier has no GPU\nnow), `gpu_busy` (another call or job holds the GPU), `gpu_balance` (the balance cannot hold\nmore GPU time) or `gpu_disabled` (GPU serving is off for the environment). Two more words\nare final until a person acts: `embedding_model_lost` (the trained model's source data was\nerased; the graph moves back by itself) and `artifact_changed` (the base or adapter of the\nmodel no longer matches what the version was built with; move to another model)."
         ),
     ]
     resumes_at: Annotated[
@@ -12495,6 +12583,15 @@ class SearchSignalWeights(BaseModel):
     vector: float | None = None
 
 
+class SearchSpace(Enum):
+    """
+    The vectors a search reads (`space` of [`SearchRequest`]).
+    """
+
+    serving = 'serving'
+    next = 'next'
+
+
 class SearchTargetMatch(Enum):
     """
     How a `to` value matched an entity.
@@ -17223,6 +17320,61 @@ class EmbeddingCandidate(BaseModel):
             description='The path as a recipe stores it: one predicate IRI, or a link and the\npredicate read on the linked entity.'
         ),
     ]
+
+
+class EmbeddingCheck(BaseModel):
+    """
+    The `retrieve` check of a model move (U11, Slice 2): the same queries searched in the serving
+    space and the shadow space at one snapshot, the pooled top hits graded, and the two scored.
+    """
+
+    at_seq: CommitSeq | None = None
+    created_at: str
+    graded_pairs: Annotated[
+        int, Field(description='Pairs the judge graded for this check.', ge=0)
+    ]
+    judged_at_k: Annotated[
+        float,
+        Field(
+            description="The share of the pooled hits that have a grade (a person's, a golden's or the judge's)."
+        ),
+    ]
+    k: Annotated[int, Field(description='`k` of every `@k` figure.', ge=0)]
+    ndcg_ci_high: float
+    ndcg_ci_low: float
+    ndcg_delta: Annotated[
+        float,
+        Field(
+            description='`next − serving` for nDCG@k, with the paired bootstrap 95% interval.'
+        ),
+    ]
+    next: EmbeddingCheckScores
+    next_dim: Annotated[int, Field(ge=0)]
+    next_model_id: Annotated[
+        str,
+        Field(
+            description='The model the move goes to when the check ran; a check of another model is no check of the\nmove now building.'
+        ),
+    ]
+    passed: Annotated[
+        bool,
+        Field(
+            description='The move passes when the low end of the nDCG@k delta is above 0, recall@k is not worse\nbeyond its interval and `judged_at_k` is at least 0.6.'
+        ),
+    ]
+    queries: Annotated[
+        int, Field(description='Queries with a graded hit, of those searched.', ge=0)
+    ]
+    reasons: Annotated[
+        list[str] | None, Field(description='Why it did not pass, in plain words.')
+    ] = None
+    recall_ci_high: float
+    recall_ci_low: float
+    recall_delta: Annotated[float, Field(description='The same for recall@k.')]
+    searched: Annotated[int, Field(ge=0)]
+    serving: EmbeddingCheckScores
+    serving_dim: Annotated[int, Field(ge=0)]
+    serving_model_id: Annotated[str, Field(description='The model the graph serves.')]
 
 
 class EmbeddingDeclareRequest(BaseModel):
@@ -24786,6 +24938,7 @@ class SearchRequest(BaseModel):
         ),
     ] = None
     shown: SearchShown | None = None
+    space: SearchSpace | None = None
     text: Annotated[
         str | None,
         Field(description="The query text; embedded with the serving version's model."),
@@ -26887,18 +27040,39 @@ class EmbeddingIndexSpaceView(BaseModel):
 
 
 class EmbeddingListResponse(BaseModel):
+    burn_in_until: Annotated[
+        str | None,
+        Field(description='When the burn-in ends (RFC 3339): 14 days after the move.'),
+    ] = None
+    check: EmbeddingCheck | None = None
     dim: Annotated[int | None, Field(ge=0)] = None
     embeddings: list[EmbeddingStatus]
+    estimate: EmbeddingMoveEstimate | None = None
     model_id: Annotated[
         str | None,
         Field(
             description="The embedding model of the graph: every serving embedding of the\ngraph uses it, so one query vector serves a search over all classes.\nAbsent before the first declaration (the catalog's model applies then)."
         ),
     ] = None
+    moved_at: Annotated[
+        str | None,
+        Field(description='When the last move switched the graph (RFC 3339).'),
+    ] = None
+    next_dim: Annotated[
+        int | None,
+        Field(description='The vector size of the model a move goes to.', ge=0),
+    ] = None
     next_model_id: Annotated[
         str | None,
         Field(
             description='The model a move goes to: every embedding builds a version with it,\nand the graph switches when all are ready (the search keeps\n`model_id` until then).'
+        ),
+    ] = None
+    previous_dim: Annotated[int | None, Field(ge=0)] = None
+    previous_model_id: Annotated[
+        str | None,
+        Field(
+            description='The burn-in of the last move (U10, Slice 2): the model the graph served before it moved.\nIts vectors stay held until `burn_in_until`; `POST /v1/embeddings/model/revert` goes back to\nthem, and `POST /v1/embeddings/model/finalize` ends the burn-in at once.'
         ),
     ] = None
 
