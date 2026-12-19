@@ -4,6 +4,8 @@ All notable changes to the `littlebigbrain` Python SDK are documented here.
 
 ## Unreleased
 
+## 0.43.0 (2026-12-19)
+
 - Read the review list by update time. `client.reviews.list(updated_since=..., updated_until=...)` (RFC 3339 or an aware `datetime`) keeps the items updated at or after `updated_since` and before
   `updated_until`, so a large inbox can be read in parallel ranges. The list is now one order over the whole inbox (newest
   update first, then by id), and the generated `ReviewItemList` adds the optional `total_count`: the items that match
