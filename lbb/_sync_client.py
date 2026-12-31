@@ -7,7 +7,7 @@ import os
 import time
 from collections.abc import Callable, Generator, Iterable, Iterator, Mapping, Sequence
 from itertools import chain
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import httpx
 
@@ -100,7 +100,13 @@ from ._client_base import (
     _write_coco_download,
 )
 from ._examples_models import EvalExampleSplit, EvalExampleStatus, EvalExampleSummary
+from ._ordinary_import import EvalOrdinaryImportPreview, _ordinary_window
 from ._records import RecordsNamespace
+from ._review_imports import (
+    EvalImportPreview,
+    EvalSyntheticRoutesImported,
+    _synthetic_routes,
+)
 from ._versions import _SyncEvalVersionsNamespace
 from ._workflow_execution import WorkflowTurnReader
 from .integrations import IntegrationsNamespace
@@ -880,6 +886,57 @@ class _SyncEvalDatasetsNamespace(_EvalDatasetsNamespace):
 
 class _SyncEvalExamplesNamespace(_EvalExamplesNamespace):
     __doc__ = _EvalExamplesNamespace.__doc__
+
+    def route_comparison_estimate(
+        self,
+        request: models.EvalExamplesRouteComparisonEstimateRequest | Mapping[str, Any],
+        *,
+        expected_graph_epoch: str | None = None,
+        options: Mapping[str, Any] | None = None,
+    ) -> models.EvalExamplesRouteComparisonEstimate:
+        return super().route_comparison_estimate(
+            request, expected_graph_epoch=expected_graph_epoch, options=options
+        )
+
+    def route_comparison(
+        self,
+        request: models.EvalExamplesRouteComparisonRequest | Mapping[str, Any],
+        *,
+        expected_graph_epoch: str | None = None,
+        options: Mapping[str, Any] | None = None,
+    ) -> models.EvalExamplesRouteComparison:
+        return super().route_comparison(
+            request, expected_graph_epoch=expected_graph_epoch, options=options
+        )
+
+    def preview_ordinary_import(
+        self,
+        dataset: str,
+        source: Mapping[str, Any],
+        *,
+        mapping: Mapping[str, Any] | None = None,
+        via: Literal["mcp"] | None = None,
+        idempotency_key: str | None = None,
+        expected_source_digest: str | None = None,
+    ) -> EvalOrdinaryImportPreview:
+        """Preview one guarded window. Call confirm() only after approval of this window."""
+        return _ordinary_window(
+            self._client, dataset, source, mapping, via, idempotency_key, expected_source_digest
+        ).preview()
+
+    def preview_synthetic_routes(
+        self,
+        dataset: str,
+        *,
+        seed: int,
+        per_route: int,
+        via: Literal["mcp"] | None = None,
+        idempotency_key: str | None = None,
+    ) -> EvalImportPreview[EvalSyntheticRoutesImported, EvalSyntheticRoutesImported]:
+        """Preview review items for a synthetic-origin text.route dataset. No model is called."""
+        return _synthetic_routes(
+            self._client, dataset, seed, per_route, via, idempotency_key
+        ).preview()
 
     def all(
         self,

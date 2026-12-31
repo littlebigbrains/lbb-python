@@ -10,6 +10,7 @@ import unittest
 from typing import Any
 
 import httpx
+from pydantic import ValidationError
 
 import lbb
 from lbb import AsyncLbbClient, LbbClient, LbbError, models
@@ -720,6 +721,253 @@ CAPABLE: dict[str, Any] = {"capabilities": ["evals_measurements_v1"]}
 
 def group_row(name: str) -> dict[str, Any]:
     return {"key": {"group": name}, "value": 1.0, "examples": 1, "annotations": 1}
+
+
+REPORT_INPUT = {
+    "release": "rel_" + "a" * 24,
+    "root_digest": "blake3:" + SHA,
+    "graph_epoch": "18446744073709551615",
+    "task": "route",
+    "baseline_sha256": SHA,
+    "candidate_sha256": "b" * 64,
+}
+REPORT_ARM = dict(
+    examples=1, predicted=0, failed=1, accuracy=0, macro_f1=0, calibrated=0, ece=None, brier=None
+)
+REPORT = dict(
+    object="example_classification_report",
+    dataset=DS,
+    release=REPORT_INPUT["release"],
+    root_digest=REPORT_INPUT["root_digest"],
+    graph_epoch=REPORT_INPUT["graph_epoch"],
+    task="route",
+    split="test",
+    attribution="unverified",
+    promotion_eligible=False,
+    groups=1,
+    baseline=dict(REPORT_ARM, sha256=SHA),
+    candidate=dict(REPORT_ARM, sha256="b" * 64),
+    accuracy_delta=0,
+    ci_low=None,
+    ci_high=None,
+    scorer="classify#c1",
+    params="fixture",
+)
+REPORT_CAP = {"capabilities": ["examples_classification_report_v1"]}
+
+
+class ClassificationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_report_uses_the_same_pins_sync_and_async(self) -> None:
+        seen: list[httpx.Request] = []
+        transport = capturing_transport(seen, [REPORT_CAP, REPORT, REPORT_CAP, REPORT])
+        with LbbClient("http://h", graph="plans", transport=transport) as client:
+            report = client.evals.examples.classification_report(DS, **REPORT_INPUT)
+        async with AsyncLbbClient("http://h", graph="plans", transport=transport) as other:
+            self.assertEqual(
+                await other.evals.examples.classification_report(DS, **REPORT_INPUT), report
+            )
+        self.assertIsInstance(report, lbb.EvalClassificationReport)
+        self.assertFalse(report.promotion_eligible)
+        self.assertIsNone(report.ci_low)
+        self.assertIsNone(report.baseline.ece)
+        self.assertEqual(len(seen), 4)
+        for req in seen[1::2]:
+            self.assertEqual(req.method, "GET")
+            self.assertEqual(req.content, b"")
+            self.assertEqual(req.url.path, "/v1/evals/examples/classification-report")
+            self.assertEqual(dict(req.url.params), dict(REPORT_INPUT, graph="plans", dataset=DS))
+
+    def test_missing_report_capability(self) -> None:
+        seen: list[httpx.Request] = []
+        with LbbClient("http://h", transport=capturing_transport(seen, [CAPABLE])) as client:
+            with self.assertRaises(lbb.LbbCapabilityError):
+                client.evals.examples.classification_report(DS, **REPORT_INPUT)
+        self.assertEqual([r.url.path for r in seen], ["/version"])
+
+
+ROUTE_CAP = {"capabilities": ["examples_route_comparison_v1"]}
+ROUTE_PATH = "/v1/evals/examples/route-comparison"
+ROUTE_RELEASE = {
+    "dataset": DS,
+    "release": "rel_" + "a" * 24,
+    "root_digest": "blake3:" + SHA,
+    "graph_epoch": "18446744073709551615",
+}
+ROUTE_PINS = {
+    "model": "mdl_" + "1" * 24,
+    "adapter_sha256": SHA,
+    "base_sha256": "b" * 64,
+    "config_sha256": "c" * 64,
+}
+ROUTE_ESTIMATE_INPUT = {**ROUTE_RELEASE, "model": ROUTE_PINS["model"]}
+ROUTE_RUN_INPUT = {
+    **ROUTE_RELEASE,
+    "expected_jev": {"provider": "typesafe", "model": "jev-latest"},
+    "pins": ROUTE_PINS,
+    "expected_estimate_digest": "d" * 64,
+    "stop_micro_usd": 1000,
+}
+ROUTE_REQUESTS = [
+    ("route_comparison_estimate", ROUTE_ESTIMATE_INPUT),
+    ("route_comparison", ROUTE_RUN_INPUT),
+]
+ROUTE_COMMON = {
+    **ROUTE_RELEASE,
+    "baseline": ROUTE_RUN_INPUT["expected_jev"],
+    "candidate": ROUTE_PINS,
+    "destination": "gpu_pod",
+    "processor": "route-pod",
+    "diagnostic_only": True,
+    "qualifies": False,
+    "test_rows": 2,
+}
+ROUTE_SPEND = {
+    "estimated_micro_usd": 100, "baseline_ceiling_verified": False, "gpu_time_separate": True,
+}
+ROUTE_ESTIMATE = {
+    **ROUTE_COMMON,
+    "object": "example_route_comparison_estimate",
+    "estimate_digest": ROUTE_RUN_INPUT["expected_estimate_digest"],
+    "verified_training_sources": 1,
+    "overlapping_test_rows": 0,
+    "suggested_stop_micro_usd": 1000,
+    "spend": {
+        **ROUTE_SPEND,
+        "baseline_estimated_micro_usd": 100,
+        "candidate_estimated_micro_usd": 0,
+        "candidate_per_call_micro_usd": 0,
+    },
+}
+ROUTE_RESULT = {
+    **ROUTE_COMMON,
+    "object": "example_route_comparison",
+    "metrics": {"accuracy_delta": 0.5},
+    "spend": {**ROUTE_SPEND, "actual_micro_usd": 85, "stop_micro_usd": 1000},
+}
+
+
+class RouteComparisonTests(unittest.IsolatedAsyncioTestCase):
+    def test_new_baseline_fields_round_trip_in_responses_but_not_in_requests(self) -> None:
+        baseline = {**ROUTE_RUN_INPUT["expected_jev"], "region": "eu"}
+        for model, payload in (
+            (lbb.EvalExamplesRouteComparisonEstimate, ROUTE_ESTIMATE),
+            (lbb.EvalExamplesRouteComparison, ROUTE_RESULT),
+        ):
+            with self.subTest(response=model.__name__):
+                read = model.model_validate({**payload, "baseline": baseline})
+                self.assertIsInstance(read.baseline, models.ModelTrialModel)
+                dumped = read.model_dump(mode="json", exclude_unset=True)
+                self.assertEqual(dumped["baseline"], baseline)
+        with self.assertRaises(ValidationError):
+            lbb.EvalExamplesRouteComparisonRequest.model_validate(
+                {**ROUTE_RUN_INPUT, "expected_jev": baseline}
+            )
+
+    async def test_estimate_and_run_send_exact_pins_without_idempotency_keys(self) -> None:
+        seen: list[httpx.Request] = []
+        transport = capturing_transport(seen, [ROUTE_CAP, ROUTE_ESTIMATE, ROUTE_RESULT] * 2)
+        headers = {"iDeMpOtEnCy-KeY": "unsupported", "x-trace-id": "trace"}
+        options = {"headers": headers, "idempotency_key": "unsupported", "retry": True}
+        epoch = ROUTE_RELEASE["graph_epoch"]
+        with LbbClient("http://h", graph="plans", transport=transport) as client:
+            estimate = client.evals.examples.route_comparison_estimate(
+                lbb.EvalExamplesRouteComparisonEstimateRequest.model_validate(ROUTE_ESTIMATE_INPUT),
+                expected_graph_epoch=epoch,
+                options=options,
+            )
+            result = client.evals.examples.route_comparison(
+                {**ROUTE_RUN_INPUT, "idempotency_key": "unsupported"},
+                expected_graph_epoch=epoch,
+                options=options,
+            )
+        async with AsyncLbbClient("http://h", graph="plans", transport=transport) as other:
+            async_estimate = await other.evals.examples.route_comparison_estimate(
+                {**ROUTE_ESTIMATE_INPUT, "idempotency_key": "unsupported"},
+                expected_graph_epoch=epoch,
+                options=options,
+            )
+            async_result = await other.evals.examples.route_comparison(
+                lbb.EvalExamplesRouteComparisonRequest.model_validate(ROUTE_RUN_INPUT),
+                expected_graph_epoch=epoch,
+                options=options,
+            )
+        self.assertEqual(async_estimate, estimate)
+        self.assertEqual(async_result, result)
+        self.assertIsInstance(estimate, lbb.EvalExamplesRouteComparisonEstimate)
+        self.assertIsInstance(estimate.candidate, lbb.EvalExamplesRouteComparisonCandidatePins)
+        self.assertIsInstance(estimate.spend, lbb.EvalExamplesRouteComparisonEstimateSpend)
+        self.assertEqual(estimate.estimate_digest, ROUTE_RUN_INPUT["expected_estimate_digest"])
+        self.assertIsInstance(result, lbb.EvalExamplesRouteComparison)
+        self.assertIsInstance(result.spend, lbb.EvalExamplesRouteComparisonSpend)
+        self.assertEqual(result.spend.actual_micro_usd, 85)
+        self.assertEqual(
+            [(r.method, r.url.path) for r in seen],
+            [("GET", "/version"), ("POST", ROUTE_PATH + "/estimate"), ("POST", ROUTE_PATH)] * 2,
+        )
+        for req in (seen[1], seen[2], seen[4], seen[5]):
+            body = ROUTE_RUN_INPUT if req.url.path == ROUTE_PATH else ROUTE_ESTIMATE_INPUT
+            self.assertEqual(json.loads(req.content), body)
+            self.assertEqual(dict(req.url.params), {"graph": "plans", "expected_graph_epoch": epoch})
+            self.assertNotIn("Idempotency-Key", req.headers)
+            self.assertEqual(req.headers["x-trace-id"], "trace")
+        self.assertTrue(options["retry"])
+        self.assertIn("iDeMpOtEnCy-KeY", headers)
+
+    async def test_both_routes_require_the_route_comparison_capability(self) -> None:
+        for method, body in ROUTE_REQUESTS:
+            with self.subTest(method=method):
+                seen: list[httpx.Request] = []
+                transport = capturing_transport(seen, [REPORT_CAP, REPORT_CAP])
+                with LbbClient("http://h", transport=transport) as client:
+                    with self.assertRaises(lbb.LbbCapabilityError) as sync_error:
+                        getattr(client.evals.examples, method)(body)
+                async with AsyncLbbClient("http://h", transport=transport) as other:
+                    with self.assertRaises(lbb.LbbCapabilityError) as async_error:
+                        await getattr(other.evals.examples, method)(body)
+                for error in (sync_error.exception, async_error.exception):
+                    self.assertEqual(error.capability, "examples_route_comparison_v1")
+                self.assertEqual([r.url.path for r in seen], ["/version", "/version"])
+
+    async def test_conflicting_epochs_are_rejected_even_before_capability_lookup(self) -> None:
+        seen: list[httpx.Request] = []
+        transport = capturing_transport(seen, [])
+        for method, body in ROUTE_REQUESTS:
+            with self.subTest(method=method):
+                with LbbClient("http://h", transport=transport) as client:
+                    with self.assertRaisesRegex(ValueError, "expected_graph_epoch"):
+                        getattr(client.evals.examples, method)(body, expected_graph_epoch="1")
+                async with AsyncLbbClient("http://h", transport=transport) as other:
+                    with self.assertRaisesRegex(ValueError, "expected_graph_epoch"):
+                        await getattr(other.evals.examples, method)(body, expected_graph_epoch="1")
+        self.assertEqual(seen, [])
+
+    async def test_paid_dispatch_never_retries_on_503(self) -> None:
+        await self._check_run_error(503, "unavailable")
+
+    async def test_paid_dispatch_surfaces_estimate_drift(self) -> None:
+        await self._check_run_error(409, "route_comparison_estimate_changed")
+
+    async def _check_run_error(self, status: int, code: str) -> None:
+        seen: list[httpx.Request] = []
+
+        def handler(req: httpx.Request) -> httpx.Response:
+            seen.append(req)
+            if req.url.path == "/version":
+                return httpx.Response(200, json=ROUTE_CAP)
+            return httpx.Response(status, json={"error": {"code": code, "message": code}})
+
+        options = {"retry": True, "max_retries": 3}
+        transport = httpx.MockTransport(handler)
+        with LbbClient("http://h", retry_delay=0, transport=transport) as client:
+            with self.assertRaises(LbbError) as sync_error:
+                client.evals.examples.route_comparison(ROUTE_RUN_INPUT, options=options)
+        async with AsyncLbbClient("http://h", retry_delay=0, transport=transport) as other:
+            with self.assertRaises(LbbError) as async_error:
+                await other.evals.examples.route_comparison(ROUTE_RUN_INPUT, options=options)
+        for error in (sync_error.exception, async_error.exception):
+            self.assertEqual((error.status_code, error.code), (status, code))
+        self.assertEqual([r.url.path for r in seen], ["/version", ROUTE_PATH] * 2)
+        self.assertTrue(all("expected_graph_epoch" not in r.url.params for r in seen))
 
 
 class MeasurementsTests(unittest.TestCase):

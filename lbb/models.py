@@ -2263,6 +2263,55 @@ class EvalBoxVerdictRequest(BaseModel):
     verdict: EvalBoxVerdictKind
 
 
+class EvalClassificationArm(BaseModel):
+    """
+    Aggregate scores for one submitted prediction File. Missing predictions count as failures.
+    """
+
+    accuracy: float
+    brier: float | None
+    calibrated: Annotated[
+        int, Field(description='Number of distributions used for calibration.', ge=0)
+    ]
+    ece: float | None
+    examples: Annotated[int, Field(ge=0)]
+    failed: Annotated[int, Field(ge=0)]
+    macro_f1: float
+    predicted: Annotated[int, Field(ge=0)]
+    sha256: str
+
+
+class EvalClassificationReport(BaseModel):
+    """
+    Diagnostic comparison of two submitted Files, not verified evidence of model identity.
+    """
+
+    accuracy_delta: Annotated[
+        float, Field(description='Candidate accuracy minus baseline accuracy.')
+    ]
+    attribution: Annotated[str, Field(description='Always unverified.')]
+    baseline: EvalClassificationArm
+    candidate: EvalClassificationArm
+    ci_high: float | None
+    ci_low: Annotated[
+        float | None,
+        Field(
+            description='Both bounds are null when there are too few independent groups.'
+        ),
+    ]
+    dataset: str
+    graph_epoch: str
+    groups: Annotated[int, Field(ge=0)]
+    object: Annotated[str, Field(description='Always example_classification_report.')]
+    params: str
+    promotion_eligible: Annotated[bool, Field(description='Always false.')]
+    release: str
+    root_digest: str
+    scorer: str
+    split: Annotated[str, Field(description='Always test.')]
+    task: str
+
+
 class EvalCocoAnnotation(BaseModel):
     """
     One box. `bbox` is `[x, y, width, height]` in pixels, as COCO has it.
@@ -3199,6 +3248,14 @@ class EvalExamplesImportMapping(BaseModel):
     ] = None
 
 
+class EvalExamplesImportObject(Enum):
+    """
+    Object type discriminator for examples import responses (`example_import`).
+    """
+
+    example_import = 'example_import'
+
+
 class EvalExamplesImportRights(BaseModel):
     """
     The rights the imported examples start with.
@@ -3252,6 +3309,23 @@ class EvalExamplesImportSource(BaseModel):
             ge=0,
         ),
     ] = None
+
+
+class EvalExamplesImportState(Enum):
+    """
+    `dry_run` when nothing was written, or `done` when the import completed.
+    """
+
+    dry_run = 'dry_run'
+    done = 'done'
+
+
+class EvalExamplesImportVia(Enum):
+    """
+    Caller attribution tag (`mcp` when an agent imports through MCP tools).
+    """
+
+    mcp = 'mcp'
 
 
 class EvalExamplesLabel(BaseModel):
@@ -3310,6 +3384,112 @@ class EvalExamplesReport(BaseModel):
     object: Annotated[str, Field(description='`examples_report`.')]
     profile_rev: Annotated[int, Field(ge=0)]
     queues: EvalExamplesQueues
+
+
+class EvalExamplesRouteComparisonCandidatePins(BaseModel):
+    """
+    The exact local route adapter, rather than a mutable display name.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    adapter_sha256: str
+    base_sha256: str
+    config_sha256: str
+    model: str
+
+
+class EvalExamplesRouteComparisonEstimateRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    dataset: str
+    graph_epoch: Annotated[str, Field(description='Decimal u64 graph incarnation.')]
+    model: str
+    release: str
+    root_digest: str
+
+
+class EvalExamplesRouteComparisonEstimateSpend(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    baseline_ceiling_verified: Annotated[
+        bool,
+        Field(
+            description='Always false: the hosted processor meters input after the call.'
+        ),
+    ]
+    baseline_estimated_micro_usd: Annotated[int, Field(ge=0)]
+    candidate_estimated_micro_usd: Annotated[int, Field(ge=0)]
+    candidate_per_call_micro_usd: Annotated[int, Field(ge=0)]
+    estimated_micro_usd: Annotated[int, Field(ge=0)]
+    gpu_time_separate: bool
+
+
+class EvalExamplesRouteComparisonSpend(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    actual_micro_usd: Annotated[int, Field(ge=0)]
+    baseline_ceiling_verified: bool
+    estimated_micro_usd: Annotated[int, Field(ge=0)]
+    gpu_time_separate: bool
+    stop_micro_usd: Annotated[int, Field(ge=0)]
+
+
+class EvalExamplesSyntheticRoutesImportKind(Enum):
+    """
+    Discriminator selecting deterministic synthetic routing question generation (`synthetic_routes`). Requires `LBB_EXAMPLES_DATASETS`.
+    """
+
+    synthetic_routes = 'synthetic_routes'
+
+
+class EvalExamplesSyntheticRoutesImportMapping(BaseModel):
+    """
+    Empty object `{}` only. `synthetic_routes` accepts no field or label mapping (non-empty objects and `null` return 400).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+
+
+class EvalExamplesSyntheticRoutesImportSource(BaseModel):
+    """
+    Deterministic starter recipe for the six Ask routes about a fictional graph. Reads no customer text, File, or model call.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    kind: EvalExamplesSyntheticRoutesImportKind
+    per_route: Annotated[
+        int,
+        Field(
+            description='Questions generated per route across the 6 Ask routes: 1 to 8 (6 to 48 unlabelled `todo` items in one batch).',
+            ge=1,
+            le=8,
+        ),
+    ]
+    seed: Annotated[
+        int,
+        Field(
+            description='Unsigned 32-bit seed selecting the deterministic question batch.',
+            ge=0,
+            le=4294967295,
+        ),
+    ]
+
+
+class EvalExamplesSyntheticRoutesRecipe(Enum):
+    """
+    Deterministic synthetic routing recipe identifier (`route/1`).
+    """
+
+    route_1 = 'route/1'
 
 
 class EvalExperimentApplied(BaseModel):
@@ -3595,6 +3775,44 @@ class EvalImportFieldCount(BaseModel):
     conflicts: Annotated[int, Field(ge=0)]
     known: Annotated[int, Field(ge=0)]
     unknown: Annotated[int, Field(ge=0)]
+
+
+class Mode(Enum):
+    preview = 'preview'
+
+
+class EvalImportGuard1(BaseModel):
+    """
+    With examples_import_guard_v1, send mode preview and dry_run true for up to 50 mapped rows. For dry_run false echo the returned confirm guard unchanged with the same Idempotency-Key, caller and inputs. Ordered revisions pin existing rows or absence (null). Approve each window separately. At nonzero offsets pass the first source_digest as guard.expected_source_digest on preview. A changed source returns 409 import_preview_changed. Guarded JSONL permits 500 distinct File references; paginated guarded COCO needs source.files covering all image basenames. Omit guard for legacy imports; null is invalid.
+    """
+
+    expected_source_digest: Annotated[
+        str | None,
+        Field(
+            description='64 lowercase hex characters from a previous window; required at a nonzero offset.'
+        ),
+    ] = None
+    mode: Mode
+
+
+class Mode1(Enum):
+    confirm = 'confirm'
+
+
+class EvalImportGuard2(BaseModel):
+    """
+    With examples_import_guard_v1, send mode preview and dry_run true for up to 50 mapped rows. For dry_run false echo the returned confirm guard unchanged with the same Idempotency-Key, caller and inputs. Ordered revisions pin existing rows or absence (null). Approve each window separately. At nonzero offsets pass the first source_digest as guard.expected_source_digest on preview. A changed source returns 409 import_preview_changed. Guarded JSONL permits 500 distinct File references; paginated guarded COCO needs source.files covering all image basenames. Omit guard for legacy imports; null is invalid.
+    """
+
+    expected_preview_digest: str
+    mode: Mode1
+    revisions: list[str | None]
+    source_digest: Annotated[
+        str,
+        Field(
+            description='64 lowercase hex characters identifying the whole ordered source, independent of the window.'
+        ),
+    ]
 
 
 class EvalImportIssue(BaseModel):
@@ -18553,6 +18771,12 @@ class EvalExamplesImportRequest(BaseModel):
         bool | None,
         Field(description='Answer what would be imported, and write nothing.'),
     ] = None
+    guard: Annotated[
+        EvalImportGuard1 | EvalImportGuard2 | None,
+        Field(
+            description='With examples_import_guard_v1, send mode preview and dry_run true for up to 50 mapped rows. For dry_run false echo the returned confirm guard unchanged with the same Idempotency-Key, caller and inputs. Ordered revisions pin existing rows or absence (null). Approve each window separately. At nonzero offsets pass the first source_digest as guard.expected_source_digest on preview. A changed source returns 409 import_preview_changed. Guarded JSONL permits 500 distinct File references; paginated guarded COCO needs source.files covering all image basenames. Omit guard for legacy imports; null is invalid.'
+        ),
+    ] = None
     mapping: EvalExamplesImportMapping | None = None
     source: EvalExamplesImportSource
     via: Annotated[
@@ -18572,6 +18796,12 @@ class EvalExamplesImported(BaseModel):
     counts: EvalExamplesImportCounts
     dataset: str
     dry_run: bool
+    guard: Annotated[
+        EvalImportGuard1 | EvalImportGuard2 | None,
+        Field(
+            description='With examples_import_guard_v1, send mode preview and dry_run true for up to 50 mapped rows. For dry_run false echo the returned confirm guard unchanged with the same Idempotency-Key, caller and inputs. Ordered revisions pin existing rows or absence (null). Approve each window separately. At nonzero offsets pass the first source_digest as guard.expected_source_digest on preview. A changed source returns 409 import_preview_changed. Guarded JSONL permits 500 distinct File references; paginated guarded COCO needs source.files covering all image basenames. Omit guard for legacy imports; null is invalid.'
+        ),
+    ] = None
     id: Annotated[
         str,
         Field(
@@ -18609,6 +18839,78 @@ class EvalExamplesImported(BaseModel):
             description='Source labels no label of the profile takes, and the mapping does not name.'
         ),
     ] = None
+
+
+class EvalExamplesRouteComparison(BaseModel):
+    """
+    Diagnostic scores only. This response never qualifies a model or switches routing.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    baseline: ModelTrialModelRead
+    candidate: EvalExamplesRouteComparisonCandidatePins
+    dataset: str
+    destination: str
+    diagnostic_only: bool
+    graph_epoch: str
+    metrics: dict[str, Any]
+    object: str
+    processor: str | None
+    qualifies: bool
+    release: str
+    root_digest: str
+    spend: EvalExamplesRouteComparisonSpend
+    test_rows: Annotated[int, Field(ge=0)]
+
+
+class EvalExamplesRouteComparisonEstimate(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    baseline: ModelTrialModelRead
+    candidate: EvalExamplesRouteComparisonCandidatePins
+    dataset: str
+    destination: Annotated[str, Field(description='`cell` or `gpu_pod`.')]
+    diagnostic_only: bool
+    estimate_digest: Annotated[
+        str,
+        Field(
+            description='Confirm this digest to request a paid run; an estimate reserves nothing.'
+        ),
+    ]
+    graph_epoch: str
+    object: str
+    overlapping_test_rows: Annotated[int, Field(ge=0)]
+    processor: str | None
+    qualifies: bool
+    release: str
+    root_digest: str
+    spend: EvalExamplesRouteComparisonEstimateSpend
+    suggested_stop_micro_usd: Annotated[int, Field(ge=0)]
+    test_rows: Annotated[int, Field(ge=0)]
+    verified_training_sources: Annotated[int, Field(ge=0)]
+
+
+class EvalExamplesRouteComparisonRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    dataset: str
+    expected_estimate_digest: str
+    expected_jev: ModelTrialModel
+    graph_epoch: str
+    pins: EvalExamplesRouteComparisonCandidatePins
+    release: str
+    root_digest: str
+    stop_micro_usd: Annotated[
+        int,
+        Field(
+            description='Stop further dispatch when headroom is insufficient; not a verified Jev ceiling.',
+            ge=0,
+        ),
+    ]
 
 
 class EvalExamplesSaveRequest(BaseModel):
@@ -18650,6 +18952,92 @@ class EvalExamplesSaved(BaseModel):
     dataset: str
     object: Annotated[str, Field(description='`example_save`.')]
     results: list[EvalExampleSaved]
+
+
+class EvalExamplesSyntheticRoutesGeneration(BaseModel):
+    """
+    Generation metadata proving the batch is deterministic, made zero model calls, and requires human review.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    model_calls: Annotated[
+        int,
+        Field(
+            description='Always `0`: generated deterministically with no model calls.',
+            ge=0,
+            le=0,
+        ),
+    ]
+    recipe: EvalExamplesSyntheticRoutesRecipe
+    review_required: Annotated[
+        bool,
+        Field(
+            description='Always `true`: generated items start as unlabelled `todo` items requiring human review.'
+        ),
+    ]
+
+
+class EvalExamplesSyntheticRoutesImportRequest(BaseModel):
+    """
+    Deterministic synthetic routing starter request (`source.kind: "synthetic_routes"`) on `POST /v1/evals/examples/import`. Gated by `LBB_EXAMPLES_DATASETS`. Requires branch `main`, a conditional owned-write head, and a destination dataset with `origin.kind: "synthetic"` and the unmodified `text.route` template profile permitting internal `label` and `evaluate` actions. `dry_run` is required (never inferred). Not preview-pinned: does not accept `expected_preview_digest` and returns no `preview_digest`; confirmation is create-only (409 `example_rev_mismatch` if any existing item differs).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    dataset: Annotated[
+        str,
+        Field(
+            description='Destination examples dataset id (`ds_…`) created with `template: "text.route"` and `origin: {"kind": "synthetic"}`.'
+        ),
+    ]
+    dry_run: Annotated[
+        bool,
+        Field(
+            description='Required explicit flag: `true` previews without writing; `false` creates the batch in one conditional owned-write commit. Omitting `dry_run` or sending `null` returns 400.'
+        ),
+    ]
+    mapping: EvalExamplesSyntheticRoutesImportMapping | None = None
+    source: EvalExamplesSyntheticRoutesImportSource
+    via: Annotated[
+        EvalExamplesImportVia | None,
+        Field(
+            description='Optional attribution tag (`mcp`). Explicit `null` or any other value returns 400.'
+        ),
+    ] = None
+
+
+class EvalExamplesSyntheticRoutesImported(BaseModel):
+    """
+    Response for a deterministic synthetic routing starter import (`source.kind: "synthetic_routes"`). Returns up to six unlabelled `todo` sample items, full `EvalExamplesImportCounts`, destination rights, and `generation` metadata; returns no `preview_digest`.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    counts: EvalExamplesImportCounts
+    dataset: str
+    dry_run: bool
+    generation: EvalExamplesSyntheticRoutesGeneration
+    id: Annotated[
+        str,
+        Field(
+            description='`imp_` and 24 hex characters derived from `route/1`, the dataset id, and `source`.'
+        ),
+    ]
+    mapping: EvalExamplesSyntheticRoutesImportMapping
+    object: EvalExamplesImportObject
+    rights: EvalExamplesImportRights
+    sample: Annotated[
+        list[EvalExampleWrite],
+        Field(
+            description='Up to six unlabelled `todo` review items (`state` and `instructions` slots, opaque hashed `key` and `independence`, no annotations or split).'
+        ),
+    ]
+    source: EvalExamplesSyntheticRoutesImportSource
+    state: EvalExamplesImportState
 
 
 class EvalExperimentArm(BaseModel):
@@ -27422,6 +27810,28 @@ class EvalExampleRead(BaseModel):
         ),
     ]
     saving: EvalExampleSaving | None = None
+
+
+class EvalExamplesImportRequestBody(
+    RootModel[EvalExamplesImportRequest | EvalExamplesSyntheticRoutesImportRequest]
+):
+    root: Annotated[
+        EvalExamplesImportRequest | EvalExamplesSyntheticRoutesImportRequest,
+        Field(
+            description='Request body for `POST /v1/evals/examples/import`, dispatched on `source.kind` before decoding. Ordinary imports (`EvalExamplesImportRequest`) take an optional nested `guard`, not a top-level `expected_preview_digest`. Synthetic routing starters (`EvalExamplesSyntheticRoutesImportRequest`, gated by `LBB_EXAMPLES_DATASETS` only) require an explicit `dry_run` boolean and take no `expected_preview_digest`.'
+        ),
+    ]
+
+
+class EvalExamplesImportResponseBody(
+    RootModel[EvalExamplesImported | EvalExamplesSyntheticRoutesImported]
+):
+    root: Annotated[
+        EvalExamplesImported | EvalExamplesSyntheticRoutesImported,
+        Field(
+            description='Response body for `POST /v1/evals/examples/import`: disjoint shapes matching `source.kind` (ordinary `EvalExamplesImported` or `EvalExamplesSyntheticRoutesImported` with deterministic `generation` metadata).'
+        ),
+    ]
 
 
 class EvalExpectedValue(BaseModel):

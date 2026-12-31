@@ -44,6 +44,7 @@ from typing import (
     NoReturn,
     TypedDict,
     TypeVar,
+    cast,
     overload,
 )
 
@@ -6089,6 +6090,104 @@ class _EvalExamplesNamespace:
             params={"dataset": dataset, "example": example, "limit": limit, "cursor": cursor},
         )
 
+    def classification_report(
+        self,
+        dataset: str,
+        *,
+        release: str,
+        root_digest: str,
+        graph_epoch: str,
+        task: str,
+        baseline_sha256: str,
+        candidate_sha256: str,
+    ) -> models.EvalClassificationReport:
+        """Compare two uploaded prediction Files on the frozen test split.
+
+        Attribution is unverified. This read never authorizes promotion.
+        """
+        return self._after_read_capability(
+            lambda: self._client._model_request(
+                models.EvalClassificationReport,
+                "GET",
+                "/v1/evals/examples/classification-report",
+                params={
+                    "dataset": dataset,
+                    "release": release,
+                    "root_digest": root_digest,
+                    "graph_epoch": graph_epoch,
+                    "task": task,
+                    "baseline_sha256": baseline_sha256,
+                    "candidate_sha256": candidate_sha256,
+                },
+            ),
+            "examples_classification_report_v1",
+        )
+
+    @staticmethod
+    def _route_comparison_inputs(
+        request: Body, expected_graph_epoch: str | None, options: Mapping[str, Any] | None
+    ) -> tuple[dict[str, Any], RequestOptions]:
+        body = dict(_coerce_body(request))
+        if expected_graph_epoch is not None and expected_graph_epoch != body.get("graph_epoch"):
+            raise ValueError("expected_graph_epoch must match graph_epoch in the request")
+        # Neither route supports replay by key, including a key supplied as a custom header.
+        body.pop("idempotency_key", None)
+        opts = dict(options or {})
+        opts.pop("idempotency_key", None)
+        if "headers" in opts:
+            headers = httpx.Headers(opts["headers"])
+            headers.pop("Idempotency-Key", None)
+            opts["headers"] = headers
+        return body, cast(RequestOptions, opts)
+
+    def route_comparison_estimate(
+        self,
+        request: models.EvalExamplesRouteComparisonEstimateRequest | Mapping[str, Any],
+        *,
+        expected_graph_epoch: str | None = None,
+        options: Mapping[str, Any] | None = None,
+    ) -> models.EvalExamplesRouteComparisonEstimate:
+        """Estimate the cost of comparing the pinned routes on the frozen test split.
+        The estimate reserves nothing and dispatches neither model.
+        """
+        body, opts = self._route_comparison_inputs(request, expected_graph_epoch, options)
+        return self._after_read_capability(
+            lambda: self._client._model_request(
+                models.EvalExamplesRouteComparisonEstimate,
+                "POST",
+                "/v1/evals/examples/route-comparison/estimate",
+                body=body,
+                params={"expected_graph_epoch": expected_graph_epoch},
+                options=_read_options(opts),
+            ),
+            "examples_route_comparison_v1",
+        )
+
+    def route_comparison(
+        self,
+        request: models.EvalExamplesRouteComparisonRequest | Mapping[str, Any],
+        *,
+        expected_graph_epoch: str | None = None,
+        options: Mapping[str, Any] | None = None,
+    ) -> models.EvalExamplesRouteComparison:
+        """Run the paid diagnostic comparison once. Repeating it can spend again.
+        On 409 ``route_comparison_estimate_changed``, review a fresh estimate before calling again.
+        """
+        body, opts = self._route_comparison_inputs(request, expected_graph_epoch, options)
+        opts["retry"] = False
+        opts["max_retries"] = 0
+        return self._after_read_capability(
+            lambda: self._client._model_request(
+                models.EvalExamplesRouteComparison,
+                "POST",
+                "/v1/evals/examples/route-comparison",
+                body=body,
+                params={"expected_graph_epoch": expected_graph_epoch},
+                options=opts,
+            ),
+            "examples_route_comparison_v1",
+        )
+
     def measurements(
         self,
         dataset: str,
@@ -6115,7 +6214,7 @@ class _EvalExamplesNamespace:
         a 404 is never read as "no data". A server where the feature is off for
         the environment raises :class:`LbbError` 409 ``examples_not_enabled``; a
         ``sum`` over values in two units, 400 ``measurement_units_mixed``."""
-        return self._after_measurements_capability(
+        return self._after_read_capability(
             lambda: self._client._model_request(
                 EvalMeasurements,
                 "GET",
@@ -6159,7 +6258,7 @@ class _EvalExamplesNamespace:
         ``complete``, says whether any done example or shape was left out. The
         answer also holds the ``account``."""
         return self._csv_checked(
-            self._after_measurements_capability(
+            self._after_read_capability(
                 lambda: self._client._model_request(
                     EvalMeasurements,
                     "GET",
@@ -6185,10 +6284,12 @@ class _EvalExamplesNamespace:
             raise ValueError("the server answered no csv for measurements_csv")
         return answer
 
-    def _after_measurements_capability(self, read: Callable[[], Any]) -> Any:
+    def _after_read_capability(
+        self, read: Callable[[], Any], name: str = "evals_measurements_v1"
+    ) -> Any:
         # The capability is checked before the request, so a server without the
         # route is a capability error and never a swallowed 404.
-        capability = self._client._require_capability("evals_measurements_v1")
+        capability = self._client._require_capability(name)
         if inspect.isawaitable(capability):
 
             async def checked() -> Any:
