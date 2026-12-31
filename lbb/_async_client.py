@@ -130,7 +130,13 @@ from ._examples_models import (
     EvalExampleSummary,
     EvalMeasurements,
 )
+from ._ordinary_import import AsyncEvalOrdinaryImportPreview, _ordinary_window
 from ._records import RecordsNamespace
+from ._review_imports import (
+    EvalImportPreview,
+    EvalSyntheticRoutesImported,
+    _synthetic_routes,
+)
 from ._versions import (
     EvalExamplesImported,
     _AsyncEvalRightsNamespace,
@@ -2131,6 +2137,35 @@ class _AsyncEvalDatasetsNamespace(_EvalDatasetsNamespace):
 class _AsyncEvalExamplesNamespace(_EvalExamplesNamespace):
     __doc__ = _EvalExamplesNamespace.__doc__
 
+    def preview_ordinary_import(
+        self,
+        dataset: str,
+        source: Mapping[str, Any],
+        *,
+        mapping: Mapping[str, Any] | None = None,
+        via: Literal["mcp"] | None = None,
+        idempotency_key: str | None = None,
+        expected_source_digest: str | None = None,
+    ) -> Awaitable[AsyncEvalOrdinaryImportPreview]:
+        """Snapshot inputs now; await the dry run and approve this window before confirm()."""
+        return _ordinary_window(
+            self._client, dataset, source, mapping, via, idempotency_key, expected_source_digest
+        ).preview_async()
+
+    async def preview_synthetic_routes(
+        self,
+        dataset: str,
+        *,
+        seed: int,
+        per_route: int,
+        via: Literal["mcp"] | None = None,
+        idempotency_key: str | None = None,
+    ) -> EvalImportPreview[EvalSyntheticRoutesImported, Awaitable[EvalSyntheticRoutesImported]]:
+        """Preview review items for a synthetic-origin text.route dataset. No model is called."""
+        return await _synthetic_routes(
+            self._client, dataset, seed, per_route, via, idempotency_key
+        ).preview_async()
+
     async def save(
         self,
         dataset: str,
@@ -2215,6 +2250,58 @@ class _AsyncEvalExamplesNamespace(_EvalExamplesNamespace):
         return cast(
             EvalExampleHistory,
             await super().history(dataset, example, limit=limit, cursor=cursor),
+        )
+
+    async def classification_report(
+        self,
+        dataset: str,
+        *,
+        release: str,
+        root_digest: str,
+        graph_epoch: str,
+        task: str,
+        baseline_sha256: str,
+        candidate_sha256: str,
+    ) -> models.EvalClassificationReport:
+        return cast(
+            models.EvalClassificationReport,
+            await super().classification_report(
+                dataset,
+                release=release,
+                root_digest=root_digest,
+                graph_epoch=graph_epoch,
+                task=task,
+                baseline_sha256=baseline_sha256,
+                candidate_sha256=candidate_sha256,
+            ),
+        )
+
+    async def route_comparison_estimate(
+        self,
+        request: models.EvalExamplesRouteComparisonEstimateRequest | Mapping[str, Any],
+        *,
+        expected_graph_epoch: str | None = None,
+        options: Mapping[str, Any] | None = None,
+    ) -> models.EvalExamplesRouteComparisonEstimate:
+        return cast(
+            models.EvalExamplesRouteComparisonEstimate,
+            await super().route_comparison_estimate(
+                request, expected_graph_epoch=expected_graph_epoch, options=options
+            ),
+        )
+
+    async def route_comparison(
+        self,
+        request: models.EvalExamplesRouteComparisonRequest | Mapping[str, Any],
+        *,
+        expected_graph_epoch: str | None = None,
+        options: Mapping[str, Any] | None = None,
+    ) -> models.EvalExamplesRouteComparison:
+        return cast(
+            models.EvalExamplesRouteComparison,
+            await super().route_comparison(
+                request, expected_graph_epoch=expected_graph_epoch, options=options
+            ),
         )
 
     async def measurements(

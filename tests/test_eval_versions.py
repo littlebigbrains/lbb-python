@@ -22,6 +22,7 @@ import httpx
 import lbb
 from lbb import AsyncLbbClient, LbbClient, LbbError
 
+IMPORT_PREVIEWS = {"preview_ordinary_import", "preview_synthetic_routes"}
 DS = "ds_1765263000000a1b2c3d4e5f6"
 REL = "rel_c9010ce7392c57e41328f47e"
 SHA = "0" * 64
@@ -521,6 +522,84 @@ class IntakeTests(unittest.TestCase):
         self.assertEqual(done.source.offset, 0)
 
 
+def synthetic_routes(dry: bool = True) -> dict[str, Any]:
+    return {
+        "object": "example_import",
+        "id": "imp_routes",
+        "dataset": DS,
+        "dry_run": dry,
+        "state": "dry_run" if dry else "done",
+        "source": {"kind": "synthetic_routes", "seed": 2**32 - 1, "per_route": 8},
+        "mapping": {},
+        "generation": {"recipe": "route/1", "model_calls": 0, "review_required": True},
+        "counts": {"total": 48, "read": 48, "created": 48, "updated": 0, "unchanged": 0},
+        "sample": [
+            {
+                "key": f"scene-{i}",
+                "independence": f"scene-{i}",
+                "status": "todo",
+                "slots": [
+                    {"name": "state", "text": "Fictional town"},
+                    {"name": "instructions", "text": "Find the station"},
+                ],
+                "annotations": [],
+            }
+            for i in range(6)
+        ],
+        "rights": {"origin": "synthetic", "trainable_by_default": False},
+    }
+
+
+class ReviewImportTests(unittest.TestCase):
+    def test_synthetic_confirmation_reuses_the_scoped_request_and_key(self) -> None:
+        seen: list[httpx.Request] = []
+        answers = [synthetic_routes(), synthetic_routes(False)]
+        with LbbClient("http://h", graph="plans", transport=capturing(seen, answers)) as client:
+            plan = client.evals.examples.preview_synthetic_routes(
+                DS, seed=2**32 - 1, per_route=8, idempotency_key="routes"
+            )
+            body = {"dataset": DS, "source": synthetic_routes()["source"]}
+            self.assertEqual([body_of(r) for r in seen], [{**body, "dry_run": True}])
+            plan.preview.source.seed = 0
+            self.assertEqual(plan.confirm().state, "done")
+        self.assertEqual(body_of(seen[1]), {**body, "dry_run": False})
+        for req in seen:
+            self.assertEqual((req.method, req.url.path), ("POST", "/v1/evals/examples/import"))
+            self.assertEqual(req.url.params["graph"], "plans")
+            self.assertEqual(req.headers["idempotency-key"], "routes")
+
+    def test_invalid_source_bounds_and_generic_write_cannot_send_a_request(self) -> None:
+        seen: list[httpx.Request] = []
+        with LbbClient("http://h", graph="plans", transport=capturing(seen, [])) as client:
+            ex = client.evals.examples
+            for seed, count in [(-1, 1), (2**32, 1), (True, 1), (0, 0), (0, 9), (0, 1.5)]:
+                with self.assertRaises(ValueError):
+                    ex.preview_synthetic_routes(DS, seed=seed, per_route=count)
+            for extra in [{"graph": "other"}, {"labels": {"pick": "gold"}}]:
+                with self.assertRaises(TypeError):
+                    ex.preview_synthetic_routes(DS, seed=7, per_route=1, **extra)
+            self.assertEqual({n for n in dir(ex) if n.startswith("preview_")}, IMPORT_PREVIEWS)
+            with self.assertRaisesRegex(ValueError, "unsupported ordinary import source"):
+                ex.import_examples(DS, {"kind": "unknown"})
+            with self.assertRaisesRegex(ValueError, "preview_synthetic_routes"):
+                ex.import_examples(DS, {"kind": "synthetic_routes"})
+        self.assertEqual(seen, [])
+
+    def test_a_mismatched_source_echo_never_yields_a_confirmation(self) -> None:
+        seen: list[httpx.Request] = []
+        with LbbClient("http://h", transport=capturing(seen, [synthetic_routes()])) as client:
+            with self.assertRaisesRegex(ValueError, "unexpected"):
+                client.evals.examples.preview_synthetic_routes(DS, seed=1, per_route=8)
+        self.assertEqual([body_of(r)["dry_run"] for r in seen], [True])
+
+    def test_gates_are_returned_without_any_fallback(self) -> None:
+        for status, code in [(400, "import_source_unsupported"), (409, "examples_not_enabled")]:
+            with LbbClient("http://h", transport=refusing(status, code)) as client:
+                with self.assertRaises(LbbError) as caught:
+                    client.evals.examples.preview_synthetic_routes(DS, seed=0, per_route=1)
+                self.assertEqual(caught.exception.code, code)
+
+
 class RefusalTests(unittest.TestCase):
     def test_a_refused_grant_is_a_permission_error_with_its_code(self) -> None:
         with LbbClient(
@@ -556,6 +635,39 @@ class RefusalTests(unittest.TestCase):
 
 
 class AsyncDatasetVersionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_async_synthetic_preview_and_explicit_confirmation(self) -> None:
+        seen: list[httpx.Request] = []
+        replay = synthetic_routes(False)
+        replay["counts"].update(created=0, unchanged=48)
+        answers = [synthetic_routes(), synthetic_routes(False), replay]
+        async with AsyncLbbClient(
+            "http://h", graph="plans", transport=capturing(seen, answers)
+        ) as client:
+            plan = await client.evals.examples.preview_synthetic_routes(
+                DS, seed=2**32 - 1, per_route=8, via="mcp"
+            )
+            body = {"dataset": DS, "source": synthetic_routes()["source"], "via": "mcp"}
+            self.assertEqual([body_of(r) for r in seen], [{**body, "dry_run": True}])
+            self.assertEqual(plan.preview.generation.model_calls, 0)
+            self.assertTrue(plan.preview.generation.review_required)
+            self.assertEqual(len(plan.preview.sample), 6)
+            self.assertEqual(plan.preview.sample[0].status.value, "todo")
+            self.assertEqual(plan.preview.sample[0].annotations, [])
+            plan.preview.source.seed = 0
+            self.assertEqual((await plan.confirm()).counts.created, 48)
+            self.assertEqual((await plan.confirm()).counts.unchanged, 48)
+            self.assertEqual([body_of(r) for r in seen[1:]], [{**body, "dry_run": False}] * 2)
+            self.assertEqual(len({r.headers["idempotency-key"] for r in seen}), 1)
+
+    async def test_async_import_accepts_only_supported_sources(self) -> None:
+        seen: list[httpx.Request] = []
+        async with AsyncLbbClient("http://h", transport=capturing(seen, [])) as client:
+            ex = client.evals.examples
+            self.assertEqual({n for n in dir(ex) if n.startswith("preview_")}, IMPORT_PREVIEWS)
+            with self.assertRaisesRegex(ValueError, "unsupported ordinary import source"):
+                await ex.import_examples(DS, {"kind": "unknown"})
+        self.assertEqual(seen, [])
+
     async def test_the_async_client_awaits_each_method(self) -> None:
         seen: list[httpx.Request] = []
         answers: list[dict[str, Any]] = [

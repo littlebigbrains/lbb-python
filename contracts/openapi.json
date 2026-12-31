@@ -9147,6 +9147,162 @@
         ],
         "type": "object"
       },
+      "EvalClassificationArm": {
+        "description": "Aggregate scores for one submitted prediction File. Missing predictions count as failures.",
+        "properties": {
+          "accuracy": {
+            "format": "double",
+            "type": "number"
+          },
+          "brier": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "calibrated": {
+            "description": "Number of distributions used for calibration.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ece": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "examples": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "failed": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "macro_f1": {
+            "format": "double",
+            "type": "number"
+          },
+          "predicted": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sha256",
+          "examples",
+          "predicted",
+          "failed",
+          "accuracy",
+          "macro_f1",
+          "calibrated",
+          "ece",
+          "brier"
+        ],
+        "type": "object"
+      },
+      "EvalClassificationReport": {
+        "description": "Diagnostic comparison of two submitted Files, not verified evidence of model identity.",
+        "properties": {
+          "accuracy_delta": {
+            "description": "Candidate accuracy minus baseline accuracy.",
+            "format": "double",
+            "type": "number"
+          },
+          "attribution": {
+            "description": "Always unverified.",
+            "type": "string"
+          },
+          "baseline": {
+            "$ref": "#/components/schemas/EvalClassificationArm"
+          },
+          "candidate": {
+            "$ref": "#/components/schemas/EvalClassificationArm"
+          },
+          "ci_high": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "ci_low": {
+            "description": "Both bounds are null when there are too few independent groups.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "dataset": {
+            "type": "string"
+          },
+          "graph_epoch": {
+            "type": "string"
+          },
+          "groups": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "object": {
+            "description": "Always example_classification_report.",
+            "type": "string"
+          },
+          "params": {
+            "type": "string"
+          },
+          "promotion_eligible": {
+            "description": "Always false.",
+            "type": "boolean"
+          },
+          "release": {
+            "type": "string"
+          },
+          "root_digest": {
+            "type": "string"
+          },
+          "scorer": {
+            "type": "string"
+          },
+          "split": {
+            "description": "Always test.",
+            "type": "string"
+          },
+          "task": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "object",
+          "dataset",
+          "release",
+          "root_digest",
+          "graph_epoch",
+          "task",
+          "split",
+          "attribution",
+          "promotion_eligible",
+          "baseline",
+          "candidate",
+          "groups",
+          "accuracy_delta",
+          "ci_low",
+          "ci_high",
+          "scorer",
+          "params"
+        ],
+        "type": "object"
+      },
       "EvalCocoAnnotation": {
         "description": "One box. `bbox` is `[x, y, width, height]` in pixels, as COCO has it.",
         "properties": {
@@ -12565,6 +12721,13 @@
         },
         "type": "object"
       },
+      "EvalExamplesImportObject": {
+        "description": "Object type discriminator for examples import responses (`example_import`).",
+        "enum": [
+          "example_import"
+        ],
+        "type": "string"
+      },
       "EvalExamplesImportRequest": {
         "additionalProperties": false,
         "description": "`POST /v1/evals/examples/import`.",
@@ -12576,6 +12739,9 @@
           "dry_run": {
             "description": "Answer what would be imported, and write nothing.",
             "type": "boolean"
+          },
+          "guard": {
+            "$ref": "#/components/schemas/EvalImportGuard"
           },
           "mapping": {
             "$ref": "#/components/schemas/EvalExamplesImportMapping"
@@ -12596,6 +12762,28 @@
           "source"
         ],
         "type": "object"
+      },
+      "EvalExamplesImportRequestBody": {
+        "description": "Request body for `POST /v1/evals/examples/import`, dispatched on `source.kind` before decoding. Ordinary imports (`EvalExamplesImportRequest`) take an optional nested `guard`, not a top-level `expected_preview_digest`. Synthetic routing starters (`EvalExamplesSyntheticRoutesImportRequest`, gated by `LBB_EXAMPLES_DATASETS` only) require an explicit `dry_run` boolean and take no `expected_preview_digest`.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/EvalExamplesImportRequest"
+          },
+          {
+            "$ref": "#/components/schemas/EvalExamplesSyntheticRoutesImportRequest"
+          }
+        ]
+      },
+      "EvalExamplesImportResponseBody": {
+        "description": "Response body for `POST /v1/evals/examples/import`: disjoint shapes matching `source.kind` (ordinary `EvalExamplesImported` or `EvalExamplesSyntheticRoutesImported` with deterministic `generation` metadata).",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/EvalExamplesImported"
+          },
+          {
+            "$ref": "#/components/schemas/EvalExamplesSyntheticRoutesImported"
+          }
+        ]
       },
       "EvalExamplesImportRights": {
         "description": "The rights the imported examples start with.",
@@ -12667,6 +12855,21 @@
         ],
         "type": "object"
       },
+      "EvalExamplesImportState": {
+        "description": "`dry_run` when nothing was written, or `done` when the import completed.",
+        "enum": [
+          "dry_run",
+          "done"
+        ],
+        "type": "string"
+      },
+      "EvalExamplesImportVia": {
+        "description": "Caller attribution tag (`mcp` when an agent imports through MCP tools).",
+        "enum": [
+          "mcp"
+        ],
+        "type": "string"
+      },
       "EvalExamplesImported": {
         "description": "The answer to an import: the id, the counts, a sample of three examples, the\nrights the examples get and the mapping that was used.",
         "properties": {
@@ -12678,6 +12881,9 @@
           },
           "dry_run": {
             "type": "boolean"
+          },
+          "guard": {
+            "$ref": "#/components/schemas/EvalImportGuard"
           },
           "id": {
             "description": "`imp_` and 24 hex of the dataset and the Idempotency-Key (the request's\nown digest without one).",
@@ -12863,6 +13069,337 @@
         ],
         "type": "object"
       },
+      "EvalExamplesRouteComparison": {
+        "additionalProperties": false,
+        "description": "Diagnostic scores only. This response never qualifies a model or switches routing.",
+        "properties": {
+          "baseline": {
+            "$ref": "#/components/schemas/ModelTrialModel"
+          },
+          "candidate": {
+            "$ref": "#/components/schemas/EvalExamplesRouteComparisonCandidatePins"
+          },
+          "dataset": {
+            "type": "string"
+          },
+          "destination": {
+            "type": "string"
+          },
+          "diagnostic_only": {
+            "type": "boolean"
+          },
+          "graph_epoch": {
+            "type": "string"
+          },
+          "metrics": {
+            "type": "object"
+          },
+          "object": {
+            "type": "string"
+          },
+          "processor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "qualifies": {
+            "type": "boolean"
+          },
+          "release": {
+            "type": "string"
+          },
+          "root_digest": {
+            "type": "string"
+          },
+          "spend": {
+            "$ref": "#/components/schemas/EvalExamplesRouteComparisonSpend"
+          },
+          "test_rows": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "object",
+          "diagnostic_only",
+          "qualifies",
+          "dataset",
+          "release",
+          "root_digest",
+          "graph_epoch",
+          "baseline",
+          "candidate",
+          "destination",
+          "processor",
+          "test_rows",
+          "spend",
+          "metrics"
+        ],
+        "type": "object"
+      },
+      "EvalExamplesRouteComparisonCandidatePins": {
+        "additionalProperties": false,
+        "description": "The exact local route adapter, rather than a mutable display name.",
+        "properties": {
+          "adapter_sha256": {
+            "type": "string"
+          },
+          "base_sha256": {
+            "type": "string"
+          },
+          "config_sha256": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "model",
+          "base_sha256",
+          "config_sha256",
+          "adapter_sha256"
+        ],
+        "type": "object"
+      },
+      "EvalExamplesRouteComparisonEstimate": {
+        "additionalProperties": false,
+        "properties": {
+          "baseline": {
+            "$ref": "#/components/schemas/ModelTrialModel"
+          },
+          "candidate": {
+            "$ref": "#/components/schemas/EvalExamplesRouteComparisonCandidatePins"
+          },
+          "dataset": {
+            "type": "string"
+          },
+          "destination": {
+            "description": "`cell` or `gpu_pod`.",
+            "type": "string"
+          },
+          "diagnostic_only": {
+            "type": "boolean"
+          },
+          "estimate_digest": {
+            "description": "Confirm this digest to request a paid run; an estimate reserves nothing.",
+            "type": "string"
+          },
+          "graph_epoch": {
+            "type": "string"
+          },
+          "object": {
+            "type": "string"
+          },
+          "overlapping_test_rows": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "processor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "qualifies": {
+            "type": "boolean"
+          },
+          "release": {
+            "type": "string"
+          },
+          "root_digest": {
+            "type": "string"
+          },
+          "spend": {
+            "$ref": "#/components/schemas/EvalExamplesRouteComparisonEstimateSpend"
+          },
+          "suggested_stop_micro_usd": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "test_rows": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "verified_training_sources": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "object",
+          "diagnostic_only",
+          "qualifies",
+          "dataset",
+          "release",
+          "root_digest",
+          "graph_epoch",
+          "baseline",
+          "candidate",
+          "destination",
+          "processor",
+          "test_rows",
+          "verified_training_sources",
+          "overlapping_test_rows",
+          "spend",
+          "suggested_stop_micro_usd",
+          "estimate_digest"
+        ],
+        "type": "object"
+      },
+      "EvalExamplesRouteComparisonEstimateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "dataset": {
+            "type": "string"
+          },
+          "graph_epoch": {
+            "description": "Decimal u64 graph incarnation.",
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "release": {
+            "type": "string"
+          },
+          "root_digest": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "dataset",
+          "release",
+          "root_digest",
+          "graph_epoch",
+          "model"
+        ],
+        "type": "object"
+      },
+      "EvalExamplesRouteComparisonEstimateSpend": {
+        "additionalProperties": false,
+        "properties": {
+          "baseline_ceiling_verified": {
+            "description": "Always false: the hosted processor meters input after the call.",
+            "type": "boolean"
+          },
+          "baseline_estimated_micro_usd": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "candidate_estimated_micro_usd": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "candidate_per_call_micro_usd": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "estimated_micro_usd": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "gpu_time_separate": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "estimated_micro_usd",
+          "baseline_estimated_micro_usd",
+          "candidate_per_call_micro_usd",
+          "candidate_estimated_micro_usd",
+          "gpu_time_separate",
+          "baseline_ceiling_verified"
+        ],
+        "type": "object"
+      },
+      "EvalExamplesRouteComparisonRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "dataset": {
+            "type": "string"
+          },
+          "expected_estimate_digest": {
+            "type": "string"
+          },
+          "expected_jev": {
+            "$ref": "#/components/schemas/ModelTrialModel"
+          },
+          "graph_epoch": {
+            "type": "string"
+          },
+          "pins": {
+            "$ref": "#/components/schemas/EvalExamplesRouteComparisonCandidatePins"
+          },
+          "release": {
+            "type": "string"
+          },
+          "root_digest": {
+            "type": "string"
+          },
+          "stop_micro_usd": {
+            "description": "Stop further dispatch when headroom is insufficient; not a verified Jev ceiling.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataset",
+          "release",
+          "root_digest",
+          "graph_epoch",
+          "expected_jev",
+          "pins",
+          "expected_estimate_digest",
+          "stop_micro_usd"
+        ],
+        "type": "object"
+      },
+      "EvalExamplesRouteComparisonSpend": {
+        "additionalProperties": false,
+        "properties": {
+          "actual_micro_usd": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "baseline_ceiling_verified": {
+            "type": "boolean"
+          },
+          "estimated_micro_usd": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "gpu_time_separate": {
+            "type": "boolean"
+          },
+          "stop_micro_usd": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "estimated_micro_usd",
+          "actual_micro_usd",
+          "stop_micro_usd",
+          "gpu_time_separate",
+          "baseline_ceiling_verified"
+        ],
+        "type": "object"
+      },
       "EvalExamplesSaveRequest": {
         "additionalProperties": false,
         "description": "`POST /v1/evals/examples`: save up to 50 examples in one commit.",
@@ -12930,6 +13467,169 @@
           "results"
         ],
         "type": "object"
+      },
+      "EvalExamplesSyntheticRoutesGeneration": {
+        "additionalProperties": false,
+        "description": "Generation metadata proving the batch is deterministic, made zero model calls, and requires human review.",
+        "properties": {
+          "model_calls": {
+            "description": "Always `0`: generated deterministically with no model calls.",
+            "format": "int64",
+            "maximum": 0,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "recipe": {
+            "$ref": "#/components/schemas/EvalExamplesSyntheticRoutesRecipe"
+          },
+          "review_required": {
+            "description": "Always `true`: generated items start as unlabelled `todo` items requiring human review.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "recipe",
+          "model_calls",
+          "review_required"
+        ],
+        "type": "object"
+      },
+      "EvalExamplesSyntheticRoutesImportKind": {
+        "description": "Discriminator selecting deterministic synthetic routing question generation (`synthetic_routes`). Requires `LBB_EXAMPLES_DATASETS`.",
+        "enum": [
+          "synthetic_routes"
+        ],
+        "type": "string"
+      },
+      "EvalExamplesSyntheticRoutesImportMapping": {
+        "additionalProperties": false,
+        "description": "Empty object `{}` only. `synthetic_routes` accepts no field or label mapping (non-empty objects and `null` return 400).",
+        "properties": {},
+        "type": "object"
+      },
+      "EvalExamplesSyntheticRoutesImportRequest": {
+        "additionalProperties": false,
+        "description": "Deterministic synthetic routing starter request (`source.kind: \"synthetic_routes\"`) on `POST /v1/evals/examples/import`. Gated by `LBB_EXAMPLES_DATASETS`. Requires branch `main`, a conditional owned-write head, and a destination dataset with `origin.kind: \"synthetic\"` and the unmodified `text.route` template profile permitting internal `label` and `evaluate` actions. `dry_run` is required (never inferred). Not preview-pinned: does not accept `expected_preview_digest` and returns no `preview_digest`; confirmation is create-only (409 `example_rev_mismatch` if any existing item differs).",
+        "properties": {
+          "dataset": {
+            "description": "Destination examples dataset id (`ds_…`) created with `template: \"text.route\"` and `origin: {\"kind\": \"synthetic\"}`.",
+            "type": "string"
+          },
+          "dry_run": {
+            "description": "Required explicit flag: `true` previews without writing; `false` creates the batch in one conditional owned-write commit. Omitting `dry_run` or sending `null` returns 400.",
+            "type": "boolean"
+          },
+          "mapping": {
+            "$ref": "#/components/schemas/EvalExamplesSyntheticRoutesImportMapping"
+          },
+          "source": {
+            "$ref": "#/components/schemas/EvalExamplesSyntheticRoutesImportSource"
+          },
+          "via": {
+            "$ref": "#/components/schemas/EvalExamplesImportVia",
+            "description": "Optional attribution tag (`mcp`). Explicit `null` or any other value returns 400."
+          }
+        },
+        "required": [
+          "dataset",
+          "source",
+          "dry_run"
+        ],
+        "type": "object"
+      },
+      "EvalExamplesSyntheticRoutesImportSource": {
+        "additionalProperties": false,
+        "description": "Deterministic starter recipe for the six Ask routes about a fictional graph. Reads no customer text, File, or model call.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/EvalExamplesSyntheticRoutesImportKind"
+          },
+          "per_route": {
+            "description": "Questions generated per route across the 6 Ask routes: 1 to 8 (6 to 48 unlabelled `todo` items in one batch).",
+            "format": "int32",
+            "maximum": 8,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "seed": {
+            "description": "Unsigned 32-bit seed selecting the deterministic question batch.",
+            "format": "int64",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "seed",
+          "per_route"
+        ],
+        "type": "object"
+      },
+      "EvalExamplesSyntheticRoutesImported": {
+        "additionalProperties": false,
+        "description": "Response for a deterministic synthetic routing starter import (`source.kind: \"synthetic_routes\"`). Returns up to six unlabelled `todo` sample items, full `EvalExamplesImportCounts`, destination rights, and `generation` metadata; returns no `preview_digest`.",
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/EvalExamplesImportCounts"
+          },
+          "dataset": {
+            "type": "string"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "generation": {
+            "$ref": "#/components/schemas/EvalExamplesSyntheticRoutesGeneration"
+          },
+          "id": {
+            "description": "`imp_` and 24 hex characters derived from `route/1`, the dataset id, and `source`.",
+            "type": "string"
+          },
+          "mapping": {
+            "$ref": "#/components/schemas/EvalExamplesSyntheticRoutesImportMapping"
+          },
+          "object": {
+            "$ref": "#/components/schemas/EvalExamplesImportObject"
+          },
+          "rights": {
+            "$ref": "#/components/schemas/EvalExamplesImportRights"
+          },
+          "sample": {
+            "description": "Up to six unlabelled `todo` review items (`state` and `instructions` slots, opaque hashed `key` and `independence`, no annotations or split).",
+            "items": {
+              "$ref": "#/components/schemas/EvalExampleWrite"
+            },
+            "type": "array"
+          },
+          "source": {
+            "$ref": "#/components/schemas/EvalExamplesSyntheticRoutesImportSource"
+          },
+          "state": {
+            "$ref": "#/components/schemas/EvalExamplesImportState"
+          }
+        },
+        "required": [
+          "object",
+          "id",
+          "dataset",
+          "source",
+          "mapping",
+          "dry_run",
+          "state",
+          "counts",
+          "sample",
+          "rights",
+          "generation"
+        ],
+        "type": "object"
+      },
+      "EvalExamplesSyntheticRoutesRecipe": {
+        "description": "Deterministic synthetic routing recipe identifier (`route/1`).",
+        "enum": [
+          "route/1"
+        ],
+        "type": "string"
       },
       "EvalExpectedValue": {
         "description": "One value of an item: a value a correct run writes, or, in `leave_out`,\none it must not write.",
@@ -14273,6 +14973,65 @@
           "conflicts"
         ],
         "type": "object"
+      },
+      "EvalImportGuard": {
+        "description": "With examples_import_guard_v1, send mode preview and dry_run true for up to 50 mapped rows. For dry_run false echo the returned confirm guard unchanged with the same Idempotency-Key, caller and inputs. Ordered revisions pin existing rows or absence (null). Approve each window separately. At nonzero offsets pass the first source_digest as guard.expected_source_digest on preview. A changed source returns 409 import_preview_changed. Guarded JSONL permits 500 distinct File references; paginated guarded COCO needs source.files covering all image basenames. Omit guard for legacy imports; null is invalid.",
+        "oneOf": [
+          {
+            "properties": {
+              "expected_source_digest": {
+                "description": "64 lowercase hex characters from a previous window; required at a nonzero offset.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "mode": {
+                "enum": [
+                  "preview"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "mode"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "expected_preview_digest": {
+                "type": "string"
+              },
+              "mode": {
+                "enum": [
+                  "confirm"
+                ],
+                "type": "string"
+              },
+              "revisions": {
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": "array"
+              },
+              "source_digest": {
+                "description": "64 lowercase hex characters identifying the whole ordered source, independent of the window.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "source_digest",
+              "expected_preview_digest",
+              "revisions",
+              "mode"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "EvalImportIssue": {
         "description": "An item an import refuses.",
@@ -77946,6 +78705,349 @@
         ]
       }
     },
+    "/v1/evals/examples/classification-report": {
+      "get": {
+        "operationId": "get_v1_evals_examples_classification_report",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional decimal u64 graph incarnation from /v1/workflows/scope. A changed incarnation returns 409 graph_epoch_changed; a graph missing at admission returns 404. Synchronous writes and CAS retries cannot mutate a replacement incarnation; detached jobs are outside this precondition.",
+            "in": "query",
+            "name": "expected_graph_epoch",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "examples dataset id",
+            "in": "query",
+            "name": "dataset",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "frozen version id",
+            "in": "query",
+            "name": "release",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "exact release digest including blake3: prefix",
+            "in": "query",
+            "name": "root_digest",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "decimal graph incarnation",
+            "in": "query",
+            "name": "graph_epoch",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "classify/1 task id",
+            "in": "query",
+            "name": "task",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "baseline File SHA-256, lower-case hex",
+            "in": "query",
+            "name": "baseline_sha256",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "candidate File SHA-256, lower-case hex",
+            "in": "query",
+            "name": "candidate_sha256",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalClassificationReport"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Compare two uploaded prediction Files on the entire frozen classify/1 test split. Requires authentication and current Evaluate permission. Pass each parameter once and no body. The two JSON arrays together must not exceed 4 MiB. Attribution is unverified. This report cannot authorize promotion.",
+        "tags": [
+          "system"
+        ]
+      }
+    },
     "/v1/evals/examples/get": {
       "get": {
         "operationId": "get_v1_evals_examples_get",
@@ -78606,7 +79708,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/EvalExamplesImportRequest"
+                "$ref": "#/components/schemas/EvalExamplesImportRequestBody"
               }
             }
           },
@@ -78617,7 +79719,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EvalExamplesImported"
+                  "$ref": "#/components/schemas/EvalExamplesImportResponseBody"
                 }
               }
             },
@@ -78645,7 +79747,7 @@
                 }
               }
             },
-            "description": "Bad request",
+            "description": "Bad request: invalid body, profile or mapping (`invalid_request`, `example_invalid`, `agent_write_on_held_out`), unsupported source (`import_source_unsupported`: `query`, `workflow_runs`, or `reviews`), unknown fields, or an omitted `dry_run`, non-empty `mapping`, or `null` `via` on `synthetic_routes`.",
             "headers": {
               "Lbb-Version": {
                 "description": "API contract version used for the response",
@@ -78736,12 +79838,53 @@
           "409": {
             "content": {
               "application/json": {
+                "examples": {
+                  "example_rev_mismatch": {
+                    "summary": "Create-only import met a differing existing example",
+                    "value": {
+                      "error": {
+                        "code": "example_rev_mismatch",
+                        "doc_url": null,
+                        "message": "an agent's import only creates examples: 1 example(s) already exist and are not what this import would write",
+                        "param": "examples",
+                        "request_id": null,
+                        "type": "conflict_error"
+                      }
+                    }
+                  },
+                  "examples_not_enabled": {
+                    "summary": "Examples datasets disabled for this environment",
+                    "value": {
+                      "error": {
+                        "code": "examples_not_enabled",
+                        "doc_url": null,
+                        "message": "examples datasets are off on this server (LBB_EXAMPLES_DATASETS), so every examples route answers 409 examples_not_enabled",
+                        "param": null,
+                        "request_id": null,
+                        "type": "conflict_error"
+                      }
+                    }
+                  },
+                  "import_preview_changed": {
+                    "summary": "Guarded import window changed since preview",
+                    "value": {
+                      "error": {
+                        "code": "import_preview_changed",
+                        "doc_url": null,
+                        "message": "the import source or window changed; preview again",
+                        "param": "guard",
+                        "request_id": null,
+                        "type": "conflict_error"
+                      }
+                    }
+                  }
+                },
                 "schema": {
                   "$ref": "#/components/schemas/LbbErrorEnvelope"
                 }
               }
             },
-            "description": "Conflict",
+            "description": "Conflict: `examples_not_enabled` when examples datasets (`LBB_EXAMPLES_DATASETS`) are disabled for the environment; `import_preview_changed` when a guarded ordinary import no longer matches the reviewed window or destination (preview again with a fresh key; child Files can already exist after a late conflict); `example_rev_mismatch` when a create-only import (`synthetic_routes` or an ordinary import with `via: \"mcp\"`) meets an existing example whose state differs; `idempotency_conflict` when `Idempotency-Key` was already bound to another request; or `conflict` on a concurrent graph head, epoch, or profile-revision change.",
             "headers": {
               "Lbb-Version": {
                 "description": "API contract version used for the response",
@@ -78835,7 +79978,7 @@
             "bearer": []
           }
         ],
-        "summary": "Import a source into an examples dataset. `source.kind` is `files` (one example for each File, `files`), `archive` (an archive File of a batch upload, `.tar` or `.tar.zst`: each regular file becomes a File and an example), `dataset` (a boxes or values dataset, copied with stable ids; the original stays), `coco` (a COCO object detection File) or `jsonl` (one example a line); `query`, `workflow_runs` and `reviews` are 400 `import_source_unsupported`. `mapping` is one object: `key` (a source field, or `{from, strip_ext}`), `slots` (slot name to a source field or `file`), `labels` (source label to profile label; an unmapped label is listed and refused unless `drop_unmapped`), `group`, `independence`, `as` (`gold`). Every example is checked against the profile as a save checks it (400 `example_invalid`). With `dry_run` it answers the counts, a sample of three examples, the rights and the mapping it used, and writes nothing. Without it the examples are saved in batches of 50 (at most 500 in one import), idempotent under the `Idempotency-Key`. A source of an archive, a COCO File, a JSON Lines File or a dataset holds up to 5,000 examples: `source.offset` and `source.limit` (1 to 500) take a window of it in its own order, the answer's `counts.total` is the size of the source and its `next_offset` is the offset of the next window until the source is done. An entry the import cannot take (an image the graph has no File for) is counted in `counts.skipped` and named in `problems`. `via: \"mcp\"` records an agent's import and refuses its gold on an example that holds a `test` or `holdout` split (400 `example_invalid`, code `agent_write_on_held_out`). 409 `examples_not_enabled`",
+        "summary": "Import a source into an examples dataset, dispatched on `source.kind`. Ordinary sources (`EvalExamplesImportRequest` -> `EvalExamplesImported`, optional `guard` for one reviewed window of at most 50 mapped items; without it the window is not preview-pinned): `files` (one example for each File, `files`), `archive` (an archive File of a batch upload, `.tar` or `.tar.zst`: each regular file becomes a File and an example), `dataset` (a boxes or values dataset, copied with stable ids; the original stays), `coco` (a COCO object detection File) or `jsonl` (one example a line); `query`, `workflow_runs` and `reviews` are 400 `import_source_unsupported`. `mapping` is one object: `key` (a source field, or `{from, strip_ext}`), `slots` (slot name to a source field or `file`), `labels` (source label to profile label; an unmapped label is listed and refused unless `drop_unmapped`), `group`, `independence`, `as` (`gold`). Every example is checked against the profile as a save checks it (400 `example_invalid`). With `dry_run` it answers the counts, a sample of three examples, the rights and the mapping it used, and writes nothing. Without it the examples are saved in batches of 50 (at most 500 in one import), idempotent under the `Idempotency-Key`. A source of an archive, a COCO File, a JSON Lines File or a dataset holds up to 5,000 examples: `source.offset` and `source.limit` (1 to 500) take a window of it in its own order, `counts.total` is the size of the source and `next_offset` is the offset of the next window until done. An entry the import cannot take (an image the graph has no File for) is counted in `counts.skipped` and named in `problems`. `via: \"mcp\"` records an agent's import, is create-only (409 `example_rev_mismatch` on a differing existing example) and refuses gold on an example holding a `test` or `holdout` split (400 `example_invalid`, code `agent_write_on_held_out`). Synthetic routing starter (`source.kind: \"synthetic_routes\"`, `EvalExamplesSyntheticRoutesImportRequest` -> `EvalExamplesSyntheticRoutesImported`): requires `LBB_EXAMPLES_DATASETS`, branch `main`, a conditional owned-write head, and a destination with `origin.kind: \"synthetic\"` and the unmodified `text.route` profile permitting `label` and `evaluate`. Takes `source.seed` (uint32), `source.per_route` (1 to 8, generating 6 to 48 unlabelled `todo` review items across the 6 Ask routes with 0 model calls), a required explicit `dry_run` boolean, optional empty `mapping: {}` only, and optional `via: \"mcp\"` (explicit `null` refused); not preview-pinned (no `preview_digest` or `expected_preview_digest`), create-only (409 `example_rev_mismatch` on a differing existing item). 409 `examples_not_enabled` when examples datasets are off for the environment",
         "tags": [
           "system"
         ]
@@ -79126,6 +80269,586 @@
           }
         ],
         "summary": "A rater's judgments of one example, in the rater's own scope with the stance `judgment`: raters never overwrite one another. Only for a dataset whose profile has `raters.count` of 2 or more. The rater is the caller, or `<caller>:<rater>` with `rater`. A rater judges an example once (409 `rater_twice`: another set of judgments, or more than one preference or abstention in one save; the same set again replays). With `raters.adjudication: majority`, the save adjudicates once `raters.count` raters have judged: an item gets gold when at least two raters agree and they are more than half of those who did not abstain. Judge models (`judge:…`, `model:…`) count only with `judges_count`. Takes `Idempotency-Key`. 409 `examples_not_enabled`",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/evals/examples/route-comparison": {
+      "post": {
+        "operationId": "post_v1_evals_examples_route_comparison",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional decimal u64 graph incarnation. It must match graph_epoch in the request body (400 on disagreement).",
+            "in": "query",
+            "name": "expected_graph_epoch",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalExamplesRouteComparisonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalExamplesRouteComparison"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "An authenticated graph is required, including in single mode.",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "`examples_not_enabled` when examples datasets are off; `route_comparison_estimate_changed` when the digest or pins differ. Review a new estimate before running.",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit or model spending threshold exceeded (`model_budget_exceeded`).",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Run the paid frozen route comparison (`examples_route_comparison_v1`). Send the estimate's exact `baseline` as `expected_jev`, `candidate` as `pins`, and `estimate_digest` as `expected_estimate_digest`. Set `stop_micro_usd` to stop further dispatch, not to cap the final Jev bill (`baseline_ceiling_verified: false`). GPU pod time is billed separately when `gpu_time_separate` is true. Scores are `diagnostic_only: true`, `qualifies: false`; no routing switch is made. Repeating a confirmed request can spend again.",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/v1/evals/examples/route-comparison/estimate": {
+      "post": {
+        "operationId": "post_v1_evals_examples_route_comparison_estimate",
+        "parameters": [
+          {
+            "description": "Graph name (default `main`)",
+            "in": "query",
+            "name": "graph",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility.",
+            "in": "header",
+            "name": "Lbb-Version",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies.",
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.",
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional decimal u64 graph incarnation. It must match graph_epoch in the request body (400 on disagreement).",
+            "in": "query",
+            "name": "expected_graph_epoch",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalExamplesRouteComparisonEstimateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalExamplesRouteComparisonEstimate"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "An authenticated graph is required, including in single mode.",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "`examples_not_enabled` when examples datasets are off.",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit or model spending threshold exceeded (`model_budget_exceeded`).",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LbbErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable",
+            "headers": {
+              "Lbb-Version": {
+                "description": "API contract version used for the response",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation id",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Estimate a frozen test split comparison between the configured Jev baseline and a trained route model (`examples_route_comparison_v1`). This read-only estimate makes no model calls, reserves nothing and creates no pod demand. The result is `diagnostic_only: true`, `qualifies: false`. Jev meters usage after the call (`baseline_ceiling_verified: false`); GPU pod time is billed separately when `gpu_time_separate` is true.",
         "tags": [
           "system"
         ]

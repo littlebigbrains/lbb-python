@@ -49,6 +49,16 @@ from ._examples_models import (
     EvalMeasurementsAccount,
 )
 from ._hash import stable_hash_hex
+from ._ordinary_import import (
+    AsyncEvalOrdinaryImportPreview,
+    EvalOrdinaryImportGuard,
+    EvalOrdinaryImportPreview,
+    EvalOrdinaryImportReviewed,
+)
+from ._review_imports import (
+    EvalImportPreview,
+    EvalSyntheticRoutesImported,
+)
 from ._version import __version__ as __version__
 from ._versions import (
     EvalDatasetVersion,
@@ -105,6 +115,17 @@ from .client import (
 from .entities import entity_id_from_iri, entity_ref
 from .local import LbbCommandError, LbbLocalClient, LbbLocalSearchRetiredError
 from .model_run import AsyncModelRun, ModelRun, sync_model_journal, sync_model_journal_async
+from .models import (
+    EvalClassificationArm,
+    EvalClassificationReport,
+    EvalExamplesRouteComparison,
+    EvalExamplesRouteComparisonCandidatePins,
+    EvalExamplesRouteComparisonEstimate,
+    EvalExamplesRouteComparisonEstimateRequest,
+    EvalExamplesRouteComparisonEstimateSpend,
+    EvalExamplesRouteComparisonRequest,
+    EvalExamplesRouteComparisonSpend,
+)
 
 __all__ = [
     "LbbClient",
@@ -165,9 +186,18 @@ __all__ = [
     "EvalExamplesLabel",
     "EvalExamplesQueues",
     "EvalExamplesReport",
+    "EvalExamplesRouteComparison",
+    "EvalExamplesRouteComparisonCandidatePins",
+    "EvalExamplesRouteComparisonEstimate",
+    "EvalExamplesRouteComparisonEstimateRequest",
+    "EvalExamplesRouteComparisonEstimateSpend",
+    "EvalExamplesRouteComparisonRequest",
+    "EvalExamplesRouteComparisonSpend",
     "EvalExamplesSaved",
     "EvalMeasurementGroup",
     "EvalMeasurementLeftOut",
+    "EvalClassificationArm",
+    "EvalClassificationReport",
     "EvalMeasurements",
     "EvalMeasurementsAccount",
     "EvalDatasetVersion",
@@ -189,6 +219,12 @@ __all__ = [
     "EvalDatasetVersionState",
     "EvalDatasetVersionSummary",
     "EvalDatasetVersionTestOnly",
+    "AsyncEvalOrdinaryImportPreview",
+    "EvalOrdinaryImportGuard",
+    "EvalOrdinaryImportPreview",
+    "EvalOrdinaryImportReviewed",
+    "EvalImportPreview",
+    "EvalSyntheticRoutesImported",
     "EvalExamplesImportCounts",
     "EvalExamplesImportMapping",
     "EvalExamplesImportRights",

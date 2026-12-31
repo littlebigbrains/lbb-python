@@ -436,8 +436,8 @@ class EvalExamplesImportCounts(_ExamplesModel):
 
 
 class EvalExamplesImportRights(_ExamplesModel):
-    """The rights the imported items start with: ``trainable_by_default`` is ``True`` unless
-    a "do not train" mark on the dataset or a File says otherwise."""
+    """Origin and the server's default policy decision for this window. This is not a
+    training-ready dataset version or a grant to send data to a processor."""
 
     origin: str
     trainable_by_default: bool
@@ -1039,8 +1039,22 @@ def _request_import(
     via: str | None,
     idempotency_key: str | None,
 ) -> Any:
-    """``client.evals.examples.import_examples``; the route's literal lives here."""
-    body: dict[str, Any] = {"dataset": dataset, "source": dict(source)}
+    """Send only ordinary import sources through this write path."""
+    src = dict(source)
+    if src.get("kind") == "synthetic_routes":
+        raise ValueError("use preview_synthetic_routes for this source")
+    if src.get("kind") not in (
+        "files",
+        "archive",
+        "dataset",
+        "coco",
+        "jsonl",
+        "query",
+        "workflow_runs",
+        "reviews",
+    ):
+        raise ValueError("unsupported ordinary import source")
+    body: dict[str, Any] = {"dataset": dataset, "source": src}
     if mapping is not None:
         body["mapping"] = dict(mapping)
     if dry_run is not None:
